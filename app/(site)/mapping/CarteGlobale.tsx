@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import VideoDeblocage from "@/app/_components/VideoDeblocage";
 import { COULEUR_CHAMBRE } from "@/lib/couleurs";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
+import type Sigma from "sigma";
 import type { GrapheGlobal } from "@/lib/mappingGlobal";
 
 // Carte globale du mapping : tout le référentiel sur une seule carte, dessinée
@@ -46,7 +47,7 @@ export default function CarteGlobale() {
   useEffect(() => {
     if (!graphe || !conteneur.current) return;
     let detruit = false;
-    let renderer: { kill: () => void; on: (e: string, f: (d: unknown) => void) => void } | null = null;
+    let renderer: Sigma | null = null;
     let raf = 0;
     (async () => {
       try {
@@ -84,7 +85,7 @@ export default function CarteGlobale() {
           if (g.hasNode(a) && g.hasNode(b)) g.addEdge(a, b, { color: COULEUR_LIEN_COLLEGUES, size: 0.5 });
         }
 
-        renderer = new Sigma(g, conteneur.current, {
+        const rendu = new Sigma(g, conteneur.current, {
           renderEdgeLabels: false,
           labelSize: 12,
           labelDensity: 0.4,
@@ -93,10 +94,11 @@ export default function CarteGlobale() {
           minCameraRatio: 0.02,
           maxCameraRatio: 20,
         });
-        renderer.on("clickNode", ({ node }: { node: string }) => {
+        rendu.on("clickNode", ({ node }) => {
           const href = g.getNodeAttribute(node, "href") as string | undefined;
           if (href) window.location.assign(href);
         });
+        renderer = rendu;
 
         // Simulation de forces, itération par itération : la carte « se pose »
         // progressivement au lieu de bloquer le navigateur d'un coup. Coupée
