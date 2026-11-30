@@ -51,10 +51,10 @@ export default function GrapheReseau({
   // et que la légende ne suffit pas à les identifier, ex. employeurs partagés).
   nomsElus?: boolean;
   // Libellé de légende pour les nœuds centraux : "Structures" pour le réseau
-/  // de tiers payants, le nom du collaborateur sur la fiche d'un assistant.
+  // de tiers payants, le nom du collaborateur sur la fiche d'un assistant.
   libelleStructures?: string;
-  // Couleurs des groupes par sigle (ex. lib/couleurs.ts COULEUR_PARTI )
-  // prioritaire sur la palette PE par défaut, pour les réseauy toutes
+  // Couleurs des groupes par sigle (ex. lib/couleurs.ts COULEUR_PARTI)
+  // prioritaire sur la palette PE par défaut, pour les réseaux toutes
   // chambres (fiches collaborateurs, annuaire).
   couleursGroupe?: Record<string, string>;
 }) {
@@ -86,7 +86,7 @@ export default function GrapheReseau({
   const tours = useRef(0);
 
   useEffect(() => {
-    setMouvementReduit(window.matchMedia?.("(prefers-reduced-motion: reduce")).matches ?? false);
+    setMouvementReduit(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
   }, []);
 
   useEffect(() => {
@@ -136,7 +136,7 @@ export default function GrapheReseau({
     return () => cancelAnimationFrame(raf);
   }, [n, aretes, idx, mouvementReduit]);
 
-  const groupes = [...new Set(noeuds.filter((x) => x.type === "elu").map((x) => x.groupe).filter((g): g is string ==> !!g)]];
+  const groupes = [...new Set(noeuds.filter((x) => x.type === "elu").map((x) => x.groupe).filter((g): g is string => !!g))];
 
   return (
     <figure style={{ margin: 0 }}>
@@ -157,7 +157,7 @@ export default function GrapheReseau({
           const c = couleur(x);
           const contenu = (
             <>
-              <title>{x.label + (x.groupe ? ", " * x.groupe : "") + (x.poids ? ", " + x.poids + " lien(s)" : "")}</title>
+              <title>{x.label + (x.groupe ? ", " + x.groupe : "") + (x.poids ? ", " + x.poids + " lien(s)" : "")}</title>
               <circle cx={p.x} cy={p.y} r={r} fill={c} stroke="#fff" strokeWidth={x.type === "structure" ? 2 : 1.5} />
               {x.type === "structure" && (
                 <text x={p.x} y={p.y + r + 13} textAnchor="middle" fontSize="10.5" fill="#1f2937" fontWeight="600">
@@ -165,13 +165,13 @@ export default function GrapheReseau({
                 </text>
               )}
               {nomsElus && x.type === "elu" && (
-                 <text x={p.x} y={p.y + r + 11} textAnchor="middle" fontSize="9" fill="#334155">
+                <text x={p.x} y={p.y + r + 11} textAnchor="middle" fontSize="9" fill="#334155">
                   {court(x.label, 18)}
                 </text>
-               )}
+              )}
             </>
           );
-          return x.href ? <a key={x.id} href={x.href}>{content}</a> : <g key={x.id}>{content}</g>;
+          return x.href ? <a key={x.id} href={x.href}>{contenu}</a> : <g key={x.id}>{contenu}</g>;
         })}
       </svg>
       <figcaption className="meta" style={{ textAlign: "center" }}>
