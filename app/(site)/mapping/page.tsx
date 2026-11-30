@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CarteGlobale from "./CarteGlobale";
 import MappingRecherche from "./MappingRecherche";
 
 // Page /mapping : vue réseau d'une personne (mapping individuel), élus comme
@@ -20,6 +21,7 @@ export default function PageMapping() {
         gratuits : chaque trait est une affectation documentée, d&apos;après les listes officielles.
       </p>
       <MappingRecherche />
+      <CarteGlobale />
       <p className="meta" style={{ marginTop: 24 }}>
         Une relation professionnelle n&apos;est jamais une proximité politique ou personnelle. Les homonymies ne sont pas
         distinguées. Pour rectifier une information : <a href="/contact?suite=rgpd">formulaire de contact</a>.
