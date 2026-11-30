@@ -19,7 +19,12 @@ jobs:
       # refusent lors d'un npm ci. À réparer en régénérant le lock localement.
       - run: npm install --no-audit --no-fund
       - name: Contrôle des types
-        run: npx tsc --noEmit 2>&1 | tee typecheck.log
+        # Le code de sortie doit être celui de tsc, pas celui de tee :
+        # sans pipefail, une erreur de types passait inaperçue (incident du
+        # 30/11/2026 : fichiers corrompus mergés avec CI verte).
+        run: |
+          npx tsc --noEmit 2>&1 | tee typecheck.log
+          exit ${PIPESTATUS[0]}
       - name: Journal (artefact, 30 jours)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

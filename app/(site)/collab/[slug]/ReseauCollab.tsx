@@ -5,7 +5,7 @@ import { reseauPersonne, type PeriodeMapping } from "@/lib/mapping";
 
 // Réseau local du collaborateur (« mapping individuel ») : toutes chambres et
 // toutes périodes confondues, d'après les affectations du parcours sourcé.
-// Réservé aux comptes : rendu par ParcoursCollab, derrhère la même barrière
+// Réservé aux comptes : rendu par ParcoursCollab, derrière la même barrière
 // que le parcours complet. Une arête = une affectation documentée (fonction et
 // période au survol), jamais une proximité : règle éditoriale absolue.
 export default function ReseauCollab({ nom, periodes }: { nom: string; periodes: PeriodeMapping[] }) {
