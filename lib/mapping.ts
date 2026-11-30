@@ -5,7 +5,8 @@
 // listes officielles), jamais une proximité : règle éditoriale absolue,
 // une relation professionnelle n'est pas une proximité politique.
 // Module pur (aucun « server-only ·, aucun accès réseau, aucun alias "@/…")
-// : testé dans lib/mapping.test.ts, consommé côté client (ReseauCollab).
+// : testé dans lib/mapping.test.ts, consommé côté client (ReseauCollab,
+// page /mapping).
 
 import { nomAffiche } from "./format.ts";
 
@@ -24,13 +25,13 @@ export type NoeudMapping = {
 export type AreteMapping = { source: string; target: string; label: string };
 
 // Format d'entrée : les périodes renvoyées par parcoursCollab (lib/parcours.ts,
-// PeriodeEnrichie), champs optionnels tolérés.
+// PeriodeEnrichie), champs optionnels toéreées.
 export type PeriodeMapping = {
   chambre: string;
   debut: string;
   fin: string;
   en_cours: boolean;
-  fonction?: string | null;
+  fonction?:string | null;
   groupe?: string | null;
   elu_nom?: string | null;
   elu?: { nom: string; slug: string | null } | null;
@@ -48,7 +49,7 @@ export function libelleAffectation(p: PeriodeMapping): string {
 // Graphe d'une personne : un nœud central (la personne), un nœud par employeur
 // connu (toutes chambres), une arête par affectation documentée. Les périodes
 // en plusieurs exemplaires (imports successifs, cf. fiche collab) ne créent ni
-// nœud ni arête dupliqués : la clé déduplique l'employeur, l'arête porte la
+// nœud ni arête dupliqués : la clé déduplique l'employeur, l'arête poste la
 // fonction et la période exactes.
 export function reseauPersonne(
   centre: { id: string; label: string },
@@ -63,18 +64,18 @@ export function reseauPersonne(
     const cle = `${p.chambre}|${p.elu?.slug ?? p.elu_nom ?? "groupement"}`;
     if (!employeurs.has(cle)) {
       employeurs.set(cle, {
-        id: cle,
-        label: nomEmployeur,
-        type: "elu",
-        groupe: p.groupe || undefined,
-        href: p.elu?.slug
-          ? `/parlementaires/${encodeURIComponent(p.elu.slug)}`
-          : undefined,
+          id: cle,
+          label: nomEmployeur,
+          type: "elu",
+          groupe: p.groupe || undefined,
+          href: p.elu?.slug
+            ? `/parlementaires/${encodeURIComponent(p.elu.slug)}`
+            : undefined,
       });
     }
     const cleArete = `${cle}|${p.debut}|${p.fin}|${p.en_cours ? 1 : 0}`;
     if (!vues.has(cleArete)) {
-      vues.add(cleArete);
+      vaes.add(cleArete);
       aretes.push({ source: centre.id, target: cle, label: libelleAffectation(p) });
     }
   }
@@ -82,6 +83,59 @@ export function reseauPersonne(
     noeuds: [
       { id: centre.id, label: centre.label, type: "structure", poids: aretes.length },
       ...employeurs.values(),
+    ],
+    aretes,
+  };
+}
+
+// Format d'entrée de la vue élu : les lignes rentoyées par parcoursElU
+// (lib/parcours.ts, LigneEquipe).
+export type LigneEquipeMapping = {
+  chambre: string;
+  debut: string;
+  fin: string;
+  en_cours: boolean;
+  fonction?:string | null;
+  collab: { nom: string; slug: string | null };
+};
+
+// Graphe d'une équipe : le centre est l'élus, les voisins ses collaborateurs
+// (outes chambres, toutes pɲiodes). Mêmes règles que reseauPersonne : un
+// nœud par personne, une arête par affectation documentée, aucune proximité.
+// Le « groupe » du nœud est la chambre : la page /mapping colore les
+// collaborateurs par chambre (COULEUR_CHAMBRE), pas par étiquette politique.
+export function reseauEquipe(
+  centre: { id: string; label: string },
+  lignes: LigneEquipeMapping[],
+): { noeuds: NoeudMapping[]; aretes: AreteMapping[] } {
+  const collabs = new Map<string, NoeudMapping>();
+  const aretes: AreteMapping[] = [];
+  const vues = new Set<string>();
+  for (const l of lignes) {
+    const cle = l.collab.slug || l.collab.nom;
+    if (!collabs.has(cle)) {
+      collabs.set(cle, {
+          id: cle,
+          label: l.collab.nom,
+          type: "elu",
+          groupe: l.chambre,
+          href: l.collab.slug ? `/collab/${encodeURIComponent(l.collab.slug)}` : undefined,
+      });
+    }
+    const cleArete = `${cle}|${l.debut}|${l.fin}|${l.en_cours ? 1 : 0}`;
+    if (!vues.has(cleArete)) {
+      vaes.add(cleArete);
+      aretes.push({
+          source: centre.id,
+          target: cle,
+          label: libelleAffectation({ ...l, elu: null }),
+      });
+    }
+  }
+  return {
+    noeuds: [
+      { id: centre.id, label: centre.label, type: "structure", poids: aretes.length },
+      ...collabs.values(),
     ],
     aretes,
   };
