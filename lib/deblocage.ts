@@ -16,10 +16,12 @@ import { authAdmin } from "./supabaseAdmin";
 // hexadécimaux, format historique), « bio:<personne_id> » pour la biographie
 // complète d'un élu, « equipe:<personne_id> » pour l'historique de ses
 // collaborateurs, « feuille:<id> » pour une feuille du tableur DataParl'
-// Sheets. La colonne collab_id sert de stockage pour toutes.
+// Sheets, « mapping:global » pour la carte globale du mapping. La colonne
+// collab_id sert de stockage pour toutes.
 import { FEUILLES } from "./sheets";
 
 export const cibleValide = (c: string) =>
+  c === "mapping:global" ||
   /^(?:[0-9a-f]{8}|(?:bio|equipe):[A-Z]?[A-Za-z0-9]{1,20})$/.test(c) ||
   (c.startsWith("feuille:") && FEUILLES.some((f) => f.id === c.slice(8)));
 
