@@ -79,7 +79,7 @@ export default function CarteGlobale() {
 
       renderer = new Sigma(g, conteneur.current, {
         renderEdgeLabels: false,
-        labelRenderedSize: 12,
+        labelSize: 12,
         labelDensity: 0.4,
         labelGridCellSize: 100,
         defaultEdgeColor: COULEUR_LIEN_ELUS,
