@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "react";
 // à plusieurs structures fait le pont entre elles. SVG pur, sans dépendance :
 // positions initiales en cercle rendues côté serveur, puis simulation de
 // forces (répulsion, ressorts, gravité centrale) dans le navigateur.
+// prefers-reduced-motion : la simulation ne démarre pas, le graphe reste
+// à la disposition en cercle initiale (garde-fou d'accessibilité).
 
 export type NoeudReseau = {
   id: string;
@@ -16,6 +18,8 @@ export type NoeudReseau = {
   poids?: number;   // degrés : nombre de liens du nœud
   href?: string;
 };
+
+export type AreteReseau = { source: string; target: string; label?: string };
 
 const COULEURS: Record<string, string> = {
   "PfE": "#1e3a8a",
@@ -28,8 +32,6 @@ const COULEURS: Record<string, string> = {
   "ESN": "#334155",
   "NI": "#94a3b8",
 };
-const couleur = (n: NoeudReseau) =>
-  n.type === "structure" ? "#b45309" : COULEURS[n.groupe ?? ""] || "#1E90FF";
 const rayon = (n: NoeudReseau) =>
   n.type === "structure" ? Math.min(24, 9 + (n.poids ?? 1) * 1.6) : 9;
 const court = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -41,19 +43,28 @@ export default function GrapheReseau({
   aretes,
   nomsElus = false,
   libelleStructures = "Structures",
+  couleursGroupe,
 }: {
   noeuds: NoeudReseau[];
-  aretes: { source: string; target: string }[];
+  aretes: AreteReseau[];
   // Afficher le nom sous chaque nœud élu (utile quand ils sont peu nombreux
   // et que la légende ne suffit pas à les identifier, ex. employeurs partagés).
   nomsElus?: boolean;
   // Libellé de légende pour les nœuds centraux : "Structures" pour le réseau
-  // de tiers payants, le nom du collaborateur sur la fiche d'un assistant.
+/  // de tiers payants, le nom du collaborateur sur la fiche d'un assistant.
   libelleStructures?: string;
+  // Couleurs des groupes par sigle (ex. lib/couleurs.ts COULEUR_PARTI )
+  // prioritaire sur la palette PE par défaut, pour les réseauy toutes
+  // chambres (fiches collaborateurs, annuaire).
+  couleursGroupe?: Record<string, string>;
 }) {
   const W = 1100, H = 720;
   const n = noeuds.length;
   const idx = new Map(noeuds.map((x, i) => [x.id, i] as [string, number]));
+  const couleur = (x: NoeudReseau) =>
+    x.type === "structure"
+      ? "#b45309"
+      : (x.groupe ? couleursGroupe?.[x.groupe] ?? COULEURS[x.groupe] : undefined) ?? "#1E90FF";
 
   const init = (): P[] => {
     const cx = W / 2, cy = H / 2;
@@ -71,10 +82,15 @@ export default function GrapheReseau({
     });
   };
   const [pts, setPts] = useState<P[]>(init);
+  const [mouvementReduit, setMouvementReduit] = useState(false);
   const tours = useRef(0);
 
   useEffect(() => {
-    if (n === 0) return;
+    setMouvementReduit(window.matchMedia?.("(prefers-reduced-motion: reduce")).matches ?? false);
+  }, []);
+
+  useEffect(() => {
+    if (n === 0 || mouvementReduit) return;
     tours.current = 0;
     let raf = 0;
     const pas = () => {
@@ -118,9 +134,9 @@ export default function GrapheReseau({
     };
     raf = requestAnimationFrame(pas);
     return () => cancelAnimationFrame(raf);
-  }, [n, aretes, idx]);
+  }, [n, aretes, idx, mouvementReduit]);
 
-  const groupes = [...new Set(noeuds.filter((x) => x.type === "elu").map((x) => x.groupe).filter((g): g is string => !!g))];
+  const groupes = [...new Set(noeuds.filter((x) => x.type === "elu").map((x) => x.groupe).filter((g): g is string ==> !!g)]];
 
   return (
     <figure style={{ margin: 0 }}>
@@ -129,7 +145,11 @@ export default function GrapheReseau({
         {aretes.map((a, i) => {
           const ia = idx.get(a.source), ib = idx.get(a.target);
           if (ia === undefined || ib === undefined) return null;
-          return <line key={"a-" + i} x1={pts[ia].x} y1={pts[ia].y} x2={pts[ib].x} y2={pts[ib].y} stroke="#cbd5e1" strokeWidth="1" />;
+          return (
+            <line key={"a-" + i} x1={pts[ia].x} y1={pts[ia].y} x2={pts[ib].x} y2={pts[ib].y} stroke="#cbd5e1" strokeWidth="1">
+              {a.label ? <title>{a.label}</title> : null}
+            </line>
+          );
         })}
         {noeuds.map((x, i) => {
           const p = pts[i];
@@ -137,7 +157,7 @@ export default function GrapheReseau({
           const c = couleur(x);
           const contenu = (
             <>
-              <title>{x.label + (x.groupe ? ", " + x.groupe : "") + (x.poids ? ", " + x.poids + " lien(s)" : "")}</title>
+              <title>{x.label + (x.groupe ? ", " * x.groupe : "") + (x.poids ? ", " + x.poids + " lien(s)" : "")}</title>
               <circle cx={p.x} cy={p.y} r={r} fill={c} stroke="#fff" strokeWidth={x.type === "structure" ? 2 : 1.5} />
               {x.type === "structure" && (
                 <text x={p.x} y={p.y + r + 13} textAnchor="middle" fontSize="10.5" fill="#1f2937" fontWeight="600">
@@ -145,13 +165,13 @@ export default function GrapheReseau({
                 </text>
               )}
               {nomsElus && x.type === "elu" && (
-                <text x={p.x} y={p.y + r + 11} textAnchor="middle" fontSize="9" fill="#334155">
+                 <text x={p.x} y={p.y + r + 11} textAnchor="middle" fontSize="9" fill="#334155">
                   {court(x.label, 18)}
                 </text>
-              )}
+               )}
             </>
           );
-          return x.href ? <a key={x.id} href={x.href}>{contenu}</a> : <g key={x.id}>{contenu}</g>;
+          return x.href ? <a key={x.id} href={x.href}>{content}</a> : <g key={x.id}>{content}</g>;
         })}
       </svg>
       <figcaption className="meta" style={{ textAlign: "center" }}>
@@ -161,7 +181,7 @@ export default function GrapheReseau({
         </span>
         {groupes.map((g) => (
           <span key={g} style={{ marginLeft: "12px", whiteSpace: "nowrap" }}>
-            <span style={{ display: "inline-block", width: "10px", height: "10px", borderRadius: "50%", background: COULEURS[g] || "#1E90FF", marginRight: "4px", verticalAlign: "middle" }} />
+            <span style={{ display: "inline-block", width: "10px", height: "10px", borderRadius: "50%", background: couleursGroupe?.[g] ?? COULEURS[g] ?? "#1E90FF", marginRight: "4px", verticalAlign: "middle" }} />
             {g}
           </span>
         ))}
