@@ -11,41 +11,68 @@ import ReseauCollab from "./ReseauCollab";
 type Periode = {
   chambre: string; debut: string; debut_connu: boolean; fin: string; fin_connue: boolean; en_cours: boolean; fonction: string;
   groupe: string; elu: { nom: string; slug: string | null; photo: string | null; circonscription: string };
-  commissions: { libelle: string; fonction: string }[NNٞܝY؝[ݛ؝[ۈ\؛ݜܐۛXʞȚYݚ]HNȞȚYȜݜڛَȜݚ]NȜݜڛوJHۛܝܙ\ܚ[ۋٝٜܚ[ۗHH\ٔݘ]Oٜܚ[ۈݛ[ٙYڛٙʝ[ٙYڛٙ
-Nۛܝܙ\ڛٙ\ˈٝ\ڛٙ\׈H\ٔݘ]O\ڛٙV׈ݛʛݛ
-NۛܝۛۋٝۛWHH\ٔݘ]JȊNۛܝٜܙ]\ˈٝ\ܙ]\׈H\ٔݘ]J؛يNۛܝܝXˈٝX׈H\ٔݘ]J؛يNۛܝٜܘZKٝ\ܘZWHH\ٔݘ]J
-NȈ\ّYٙX݊
+  commissions: { libelle: string; fonction: string }[];
+};
 
-HOȞȜٜܚ[ېXݝY[J
-Kݚ[ʜٝٜܚ[ۊNȟK׊N\ّYٙX݊
+export default function ParcoursCollab({ id, suite }: { id: string; suite: string }) {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [periodes, setPeriodes] = useState<Periode[] | null>(null);
+  const [nom, setNom] = useState("");
+  const [erreur, setErreur] = useState(false);
+  const [pub, setPub] = useState(false);
+  const [essai, setEssai] = useState(0);
 
-HOȞYȊ\ٜܚ[ۊHٝ\ێٝڊ؜Kܘ\؛ݜ܋؛ۛXϚYIڙXȚXY\܎ȞȐ]]ܚ^؝[ێȘ٘\ٜȉܙ\ܚ[ۋؘؙ\ܗݛڙ[ߘKؘڙNȈۛ˜ݛܙHȟJBȈݚ[ʊʈOȞYȊ˜ݘ]\ȏOOHʈȜٝXʝݙJNȜٝ\ۈݛȟBȈٝ\ۈ˛ڈȜ˚ܛۊ
-HȔۛZ\ًܙZ٘݊
-NJBȈݚ[ʊ
-HOȞȚYȊ
-HȜٝXʙ؛يNȜٝ\ڛٙ\ʙܙ\ڛٙ\ʎȜٝۛJۛۈψȊNȟHJBȈؘ]ڊ
+  useEffect(() => { sessionActuelle().then(setSession); }, []);
+  useEffect(() => {
+    if (!session) return;
+    fetch(`/api/parcours/collab?id=${id}`, { headers: { Authorization: `Bearer ${session.access_token}` }, cache: "no-store" })
+      .then((r) => {
+        if (r.status === 402) { setPub(true); return null; }
+        return r.ok ? r.json() : Promise.reject();
+      })
+      .then((d) => { if (d) { setPub(false); setPeriodes(d.periodes); setNom(d.nom ?? ""); } })
+      .catch(() => setErreur(true));
+  }, [session, id, essai]);
 
-HOȜٝ\ܙ]\ʝݙJJNKܙ\ܚ[ۋY\ܘZWJNȈYȊٜܚ[ۈOOH[ٙYڛٙ
-Hٝ\ۈۘ\ܓ؛YOHۙ]Hϐژ\ٙ[Y[ݸ)ϋ܏΂ȈYȊ\ٜܚ[ۊHٝ\ۈ
-Ȉ]Șۘ\ܓ؛YOHؘ\وȜݞ[O^ވX^ڙȈۛۙHȟ_Oݞ[O^ވX\ٚ[՛܎Ȍ_OϜݜُۛәH\؛ݜ܈ۛ\]\݈Ъ\ٜݰꈘ]^ۛ\\ȑ]T\ۉ؜܎ϋܝُۛˈܘ]Z]Ȏț\Ȱꛝ\ˈ\ș]\ˈ\Șژ[Xܙ\ș]\Șۛ[Z\ܚ[ۜˏ܏Hۘ\ܓ؛YOH؝ȈٙϞ؋؛ۛٞ[ۏܝZ]OIٛ؛ٙUTҐۛ\ۙ[݊ݚ]J_XOМЪY\ȝ[Șۛ\H݈وۛۙXݙ\ϋ؏ٚ]ςȈ
-NBȈYȊ\ܙ]\ʈٝ\ۈۘ\ܓ؛YOHٜܙ]\ȏәH\؛ݜ܈ɘ\܎؈\ȜH0Ꝝوژ\ٰꋏ܏΂ȈYȊXʈٝ\ۈڙ[љXؘۛYوٜܚ[ۏ^ܙ\ܚ[۟HژۙO^ڙHؚٝHәH\؛ݜ܈ۛ\]HٝHژڙHțۑXۛܝYO^ʊHOȜٝ\ܘZJ
-ʈOțȊȌJ_HώYȊ\\ڛٙ\ʈٝ\ۈۘ\ܓ؛YOHۙ]Hϐژ\ٙ[Y[݈H\؛ݜܸ)ϋ܏΂ۛܝڙ\ȏHˋ˜\ڛٙ\׋ܛܝ
+  if (session === undefined) return <p className="meta">Chargement…</p>;
+  if (!session) {
+    return (
+      <div className="card" style={{ maxWidth: "none" }}>
+        <p style={{ marginTop: 0 }}><strong>Le parcours complet est réservé aux comptes DataParl&apos;</strong>, gratuits : les élus, les dates, les chambres et les commissions.</p>
+        <a className="btn" href={`/connexion?suite=${encodeURIComponent(suite)}`}>Créer un compte ou se connecter</a>
+      </div>
+    );
+  }
+  if (erreur) return <p className="erreur">Le parcours n&apos;a pas pu être chargé.</p>;
+  if (pub) return <VideoDeblocage session={session} cible={id} objet="Le parcours complet de cette fiche" onDebloque={() => setEssai((n) => n + 1)} />;
+  if (!periodes) return <p className="meta">Chargement du parcours…</p>;
 
-KʈOȓݛXٜʘ˙[ט۝\܊HHݛXٜʘKٛט۝\܊H
-˙XݝȊKؘۛ[Pۛ\\يKٙXݝȊJNٝ\ۈ
-Ȉۈۘ\ܓ؛YOHܘ\؛ݜ܈ςȈݜڙ\˛X\
-
-JHOȊȈHٞO^ڟHۘ\ܓ؛YOHܘ\؛ݜ܋XۛXȏݛȘژ[XܙO^܋ؚ[Xܙ_H۝YϞ܋ٛKܛY߈ܘϞ܋ٛKܚݛ߈ۛO^܋ٛKۛ۟HZ[O^͎HςȈ]ςȈۘ\ܓ؛YOHܘ\؛ݜ܋]]وςȈݜُۛޜٛKܛYȏȏHٙϞ؋ܘ\ۙ[Y[ݘZ\ٜˉٛ؛ٙUTҐۛ\ۙ[݊ٛKܛYʟXOޜٛKۛ۟O؏ȎȜٛKۛ۟Oܝُۛ܋ٛט۝\܈	Ɉܘ[Șۘ\ܓ؛YOHܝXوϙ[ȜܝOܜ[ϟBȈ܏ۘ\ܓ؛YOHۙ]HȜݞ[O^ވX\ٚ[Έ̜ȟ_OВSPԑWӓӑ֜ؚ[XܙW_^܋ٜ۝\HȘܛݜH	܋ٜ۝\_XȈȟ^܋ٛKؚ\؛ۜ؜ڜ[ۈ	Ɉؚ[XܙHOOHٝ\ۜ\ۈȏȘ	܋ٛKؚ\؛ۜ؜ڜ[۟XȈȟBȈ܏ݞ[O^ވX\ٚ[Έ̜ȟ_OޛXٛT\ڛٙJ
-_^܋ٛۘݚ[ۈȘ	܋ٛۘݚ[۟XȈȟO܏܋؛ۛZ\ܚ[ۜ˛[ٝȌ	Ɉ
-Ȉۘ\ܓ؛YOHۙ]HȜݞ[O^ވX\ٚ[Έ̜ȟ_Oۛ[Z\ܚ[ۜșH	؜܎𪛝H[٘[݈H0ꜚ[ٙHȞ܋؛ۛZ\ܚ[ۜ˛X\
-
-ʈOȘ˛XٛH
-Ȋ˙ۛ؝[ۈ	Ɉ˙ۛ؝[ۋݛӛݙ\И\ي
-HOOHۙ[XܙHȏȘ
-	؋ٛۘݚ[ۋݛӛݙ\И\ي
-_JXȈȊJKڛڛʈȎȈʟBȈ܏
-_BȈٚ]ςȈۚO
-J_BȈۛˊȔЪ\٘]H\ș[\ޙ]\܈
-X\[و[ٚ]ڙY[
-Hțpꛙ\șۛЪY\Ȝ]YHBȈ\ݙKpꛙ\Ș؜ܚpꜙ\Ȋۛ\Kڙ0ꛈH0ꘛؘYيKȔڙ[țقȈɘYٚXڙH]٘ȝ[Ȝٝ[[\ޙ]\Șۛ۝KȊ˟BȈٜ٘]PۛXțۛO^ۛ۟H\ڛٙ\Ϟܙ\ڛٙ\߈ςȈςȈ
-NB
+  const tries = [...periodes].sort((a, b) => Number(b.en_cours) - Number(a.en_cours) || (b.debut || "").localeCompare(a.debut || ""));
+  return (
+    <>
+      <ol className="parcours">
+        {tries.map((p, i) => (
+          <li key={i} className="parcours-collab">
+            <Photo chambre={p.chambre} slug={p.elu.slug} src={p.elu.photo} nom={p.elu.nom} taille={48} />
+            <div>
+              <p className="parcours-titre">
+                <strong>{p.elu.slug ? <a href={`/parlementaires/${encodeURIComponent(p.elu.slug)}`}>{p.elu.nom}</a> : p.elu.nom}</strong>
+                {p.en_cours && <span className="puce">en poste</span>}
+              </p>
+              <p className="meta" style={{ margin: "2px 0" }}>
+                {CHAMBRE_LONG[p.chambre]}{p.groupe ? `, groupe ${p.groupe}` : ""}{p.elu.circonscription && p.chambre !== "europarl" ? `, ${p.elu.circonscription}` : ""}
+              </p>
+              <p style={{ margin: "2px 0" }}>{libellePeriode(p)}{p.fonction ? `, ${p.fonction}` : ""}</p>
+              {p.commissions.length > 0 && (
+                <p className="meta" style={{ margin: "2px 0" }}>
+                  Commissions de l&apos;élu pendant la période : {p.commissions.map((c) => c.libelle + (c.fonction && c.fonction.toLowerCase() !== "membre" ? ` (${c.fonction.toLowerCase()})` : "")).join(" ; ")}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <ReseauCollab nom={nom} periodes={periodes} />
+    </>
+  );
+}

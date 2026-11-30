@@ -10,11 +10,11 @@ import { sessionActuelle } from "@/lib/supabaseBrowser";
 
 type Vue = { genre: "collab" | "elu"; libelle: string; slug: string };
 
-// Page /mapping : rechercher une personne (élu ou collaborateur) et voir son 
-// réseau professionnel documentée. Réservé aux comptes : les réseaux completes 
-// ne s'exposent jamais publiquement, mêmes barrières que les parcours de 
-// fiches (compte + vidéo de déblocage). Une arête = un affectation 
-// documentée, jamais un proximité.
+// Page /mapping : rechercher une personne (élu ou collaborateur) et voir son
+// réseau professionnel documenté. Réservé aux comptes : les réseaux complets
+// ne s'exposent jamais publiquement, mêmes barrières que les parcours de
+// fiches (compte + vidéo de déblocage). Une arête = une affectation
+// documentée, jamais une proximité.
 export default function MappingRecherche() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [vue, setVue] = useState<Vue | null>(null);
@@ -54,7 +54,8 @@ export default function MappingRecherche() {
     if (!o) return;
     if (o.valeur.startsWith("collab:")) setVue({ genre: "collab", libelle: o.libelle, slug: o.valeur.slice("collab:".length) });
     else if (o.valeur.startsWith("elu:")) setVue({ genre: "elu", libelle: o.libelle, slug: o.valeur.slice("elu:".length) });
-    // Groupes et pages : hors pɲimätre du mapping, la recherche globale de // l'accueil les couvre déjà.
+    // Groupes et pages : hors périmètre du mapping, la recherche globale de
+    // l'accueil les couvre déjà.
   }
 
   const reseau = vue?.genre === "elu" && lignes
@@ -66,28 +67,27 @@ export default function MappingRecherche() {
 
   return (
     <>
-      <Autocompletion id="mapping-recherche" source="global" placeholder="Un élu ou un collaborateur parlementaire" onChoix={choisis} navigation={false} />
+      <Autocompletion id="mapping-recherche" source="global" placeholder="Un élu ou un collaborateur parlementaire" onChoix={choisir} navigation={false} />
 
-      {vue && session === undefined && <p className="meta">Chargemente‚</p>}
+      {vue && session === undefined && <p className="meta">Chargement…</p>}
       {vue && session === null && (
         <div className="card" style={{ maxWidth: "none" }}>
-          <p style={{ marginTop: 0 }}><strong>Le réseau est réseré aux comptes DataParl&apos;</strong>, gratuits : les employeurs, les équipes et les périodes.</p>
+          <p style={{ marginTop: 0 }}><strong>Le réseau est réservé aux comptes DataParl&apos;</strong>, gratuits : les employeurs, les équipes et les périodes.</p>
           <a className="btn" href="/connexion?suite=/mapping">Créer un compte ou se connecter</a>
         </div>
       )}
-      {vue && session && erreur && <p className="erreur">Le réseau n&apos;a pas pu être chargé. Réssai dans un instant</p>}
+      {vue && session && erreur && <p className="erreur">Le réseau n&apos;a pas pu être chargé. Réessai dans un instant.</p>}
       {vue && session && pub !== null && (
-            <VideoDeblocage session={session} cible={pub} objet="Le réseau de cette personne" onDebloque={() => setEssai((n) => n + 1)} />
+        <VideoDeblocage session={session} cible={pub} objet="Le réseau de cette personne" onDebloque={() => setEssai((n) => n + 1)} />
         )}
-      {vue && session && pub === null && !erreur && periodes === null && lignes === null &% <p className="meta">Chargement du réseaux‮</p>}
+      {vue && session && pub === null && !erreur && periodes === null && lignes === null && <p className="meta">Chargement du réseau…</p>}
       {reseau && voisins === 0 && <p className="meta">Aucune relation documentée pour cette personne.</p>}
       {reseau && voisins > 0 && (
         <section>
           <h2>Le réseau de {nom}</h2>
           <p className="meta" style={{ marginTop: 0 }}>
-            {voisins} {vue?.genre === "elu" ? "collaborateurs documentés" : "employeurs connus"}, toutes chambres et toutes
-            p ériodes confondues. Chaque trait est un affectation documentée (fonction et pɲiode au survol) : une relation
-            professionnelle n'apos;est jamais un proximité politique.
+            {voisins} {vue?.genre === "elu" ? "collaborateurs documentés" : "employeurs connus"}, toutes chambres et périodes confondues. Chaque trait est une affectation documentée (fonction et période au survol) : une relation
+            professionnelle n&apos;est jamais une proximité politique.
           </p>
           <GrapheReseau
             noeuds={reseau.noeuds}
