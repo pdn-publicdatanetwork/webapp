@@ -10,10 +10,10 @@ export const dynamic = "force-dynamic";
 // Parcours complet d'un collaborateur : réservé aux comptes, et débloqué par
 // une vidéo publicitaire quand la monétisation est active. Le nom accompagne
 // les périodes pour le réseau des employeurs (mapping individuel) : le centre
-// du graphe port le nom de la personne, sans nouvell appel côté client.
+// du graphe porte le nom de la personne, sans nouveau appel côté client.
 // Page /mapping : ?slug=<slug public> résout la fiche quand l'appelant ne
 // connaît que le slug (recherche globale) ; le paramètre id=<collab_id> reste
-// celui de la fiche collaborateur. La réponse 402 renvoie « cible ·, la clé
+// celui de la fiche collaborateur. La réponse 402 renvoie « cible », la clé
 // de déblocage attendue par la vidéo publicitaire.
 export async function GET(req: Request) {
   const user = await utilisateur(req);
@@ -30,7 +30,7 @@ export async function GET(req: Request) {
   // Fiche gratuite contre une courte vidéo publicitaire (sauf équipe ou pub désactivée).
   if (!(await estDebloque(user.id, id)).ok) return NextResponse.json({ error: "vidéo à regarder", pub: true, cible: id }, { status: 402, headers: { "Cache-Control": "private, no-store" } });
   try {
-    const [periodes, collabs] = await Promise.all([parcoursCollab(id), collaborateursParId(imid]).catch(() => [])]);
+    const [periodes, collabs] = await Promise.all([parcoursCollab(id), collaborateursParId([id]).catch(() => [])]);
     const nom = collabs[0] ? prenomNom(collabs[0].prenom, collabs[0].nom) : "";
     return NextResponse.json({ periodes, nom }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
