@@ -1,9 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import Graph from "graphology";
-import Sigma from "sigma";
-import forceAtlas2 from "graphology-layout-forceatlas2";
 import VideoDeblocage from "@/app/_components/VideoDeblocage";
 import { COULEUR_CHAMBRE } from "@/lib/couleurs";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
@@ -16,6 +13,9 @@ import type { GrapheGlobal } from "@/lib/mappingGlobal";
 // proximité. Mêmes barrières que le reste du mapping : compte + vidéo de
 // déblocage. prefers-reduced-motion : la simulation ne démarre pas, la carte
 // reste sur la disposition en cercle initiale.
+// sigma, graphology et forceAtlas2 sont chargés dynamiquement dans l'effet :
+// l'import statique référence WebGL2RenderingContext au niveau du module,
+// ce qui casse le prérendu statique de la page /mapping (Node n'a pas WebGL).
 
 const COULEUR_COLLAB = "#64748b";
 const COULEUR_LIEN_ELUS = "#94a3b8";
@@ -46,79 +46,87 @@ export default function CarteGlobale() {
   useEffect(() => {
     if (!graphe || !conteneur.current) return;
     let detruit = false;
-    let renderer: Sigma | null = null;
+    let renderer: { kill: () => void; on: (e: string, f: (d: unknown) => void) => void } | null = null;
     let raf = 0;
-    try {
-      const g = new Graph({ multi: false, type: "undirected" });
-      const angle = (i: number, n: number) => (2 * Math.PI * i) / Math.max(1, n);
-      // Disposition initiale : collaborateurs au centre (éventail), élus en
-      // couronne, couleurs par chambre pour les élus. Les tailles suivent les
-      // degrés documentés.
-      graphe.collabs.forEach((c, i) => {
-        const a = angle(i, graphe.collabs.length);
-        g.addNode(`c${i}`, {
-          label: c.label, size: Math.min(9, 2 + c.degre), x: 300 * Math.cos(a), y: 300 * Math.sin(a),
-          color: COULEUR_COLLAB, href: c.href,
-        });
-      });
-      graphe.elus.forEach((e, i) => {
-        const a = angle(i, graphe.elus.length);
-        g.addNode(`e${i}`, {
-          label: e.label, size: Math.min(14, 3 + Math.sqrt(e.degre) * 2), x: 800 * Math.cos(a), y: 800 * Math.sin(a),
-          color: COULEUR_CHAMBRE[e.chambre] ?? "#1E90FF", href: e.href,
-        });
-      });
-      for (let i = 0; i + 1 < graphe.aretesCE.length; i += 2) {
-        const a = `c${graphe.aretesCE[i]}`, b = `e${graphe.aretesCE[i + 1]}`;
-        if (g.hasNode(a) && g.hasNode(b)) g.addEdge(a, b, { color: COULEUR_LIEN_ELUS, size: 0.5 });
-      }
-      for (let i = 0; i + 1 < graphe.aretesCC.length; i += 2) {
-        const a = `c${graphe.aretesCC[i]}`, b = `c${graphe.aretesCC[i + 1]}`;
-        if (g.hasNode(a) && g.hasNode(b)) g.addEdge(a, b, { color: COULEUR_LIEN_COLLEGUES, size: 0.5 });
-      }
-
-      renderer = new Sigma(g, conteneur.current, {
-        renderEdgeLabels: false,
-        labelSize: 12,
-        labelDensity: 0.4,
-        labelGridCellSize: 100,
-        defaultEdgeColor: COULEUR_LIEN_ELUS,
-        minCameraRatio: 0.02,
-        maxCameraRatio: 20,
-      });
-      renderer.on("clickNode", ({ node }) => {
-        const href = g.getNodeAttribute(node, "href") as string | undefined;
-        if (href) window.location.assign(href);
-      });
-
-      // Simulation de forces, itération par itération : la carte « se pose »
-      // progressivement au lieu de bloquer le navigateur d'un coup. Coupée
-      // pour prefers-reduced-motion (garde-fou d'accessibilité).
-      const mouvementReduit = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      if (!mouvementReduit && (graphe.aretesCE.length || graphe.aretesCC.length)) {
-        setPositionnement(true);
-        let tour = 0;
-        const pas = () => {
-          if (detruit || tour >= 200) { setPositionnement(false); return; }
-          forceAtlas2.assign(g, {
-            iterations: 1,
-            settings: {
-              barnesHutOptimize: true,
-              strongGravityMode: true,
-              gravity: 0.4,
-              slowDown: 4,
-              scalingRatio: 8,
-              edgeWeightInfluence: 0,
-            },
+    (async () => {
+      try {
+        const [{ default: Sigma }, { default: forceAtlas2 }, { default: Graph }] = await Promise.all([
+          import("sigma"),
+          import("graphology-layout-forceatlas2"),
+          import("graphology"),
+        ]);
+        if (detruit || !conteneur.current) return;
+        const g = new Graph({ multi: false, type: "undirected" });
+        const angle = (i: number, n: number) => (2 * Math.PI * i) / Math.max(1, n);
+        // Disposition initiale : collaborateurs au centre (éventail), élus en
+        // couronne, couleurs par chambre pour les élus. Les tailles suivent les
+        // degrés documentés.
+        graphe.collabs.forEach((c, i) => {
+          const a = angle(i, graphe.collabs.length);
+          g.addNode(`c${i}`, {
+            label: c.label, size: Math.min(9, 2 + c.degre), x: 300 * Math.cos(a), y: 300 * Math.sin(a),
+            color: COULEUR_COLLAB, href: c.href,
           });
-          tour += 1;
+        });
+        graphe.elus.forEach((e, i) => {
+          const a = angle(i, graphe.elus.length);
+          g.addNode(`e${i}`, {
+            label: e.label, size: Math.min(14, 3 + Math.sqrt(e.degre) * 2), x: 800 * Math.cos(a), y: 800 * Math.sin(a),
+            color: COULEUR_CHAMBRE[e.chambre] ?? "#1E90FF", href: e.href,
+          });
+        });
+        for (let i = 0; i + 1 < graphe.aretesCE.length; i += 2) {
+          const a = `c${graphe.aretesCE[i]}`, b = `e${graphe.aretesCE[i + 1]}`;
+          if (g.hasNode(a) && g.hasNode(b)) g.addEdge(a, b, { color: COULEUR_LIEN_ELUS, size: 0.5 });
+        }
+        for (let i = 0; i + 1 < graphe.aretesCC.length; i += 2) {
+          const a = `c${graphe.aretesCC[i]}`, b = `c${graphe.aretesCC[i + 1]}`;
+          if (g.hasNode(a) && g.hasNode(b)) g.addEdge(a, b, { color: COULEUR_LIEN_COLLEGUES, size: 0.5 });
+        }
+
+        renderer = new Sigma(g, conteneur.current, {
+          renderEdgeLabels: false,
+          labelSize: 12,
+          labelDensity: 0.4,
+          labelGridCellSize: 100,
+          defaultEdgeColor: COULEUR_LIEN_ELUS,
+          minCameraRatio: 0.02,
+          maxCameraRatio: 20,
+        });
+        renderer.on("clickNode", ({ node }: { node: string }) => {
+          const href = g.getNodeAttribute(node, "href") as string | undefined;
+          if (href) window.location.assign(href);
+        });
+
+        // Simulation de forces, itération par itération : la carte « se pose »
+        // progressivement au lieu de bloquer le navigateur d'un coup. Coupée
+        // pour prefers-reduced-motion (garde-fou d'accessibilité).
+        const mouvementReduit = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+        if (!mouvementReduit && (graphe.aretesCE.length || graphe.aretesCC.length)) {
+          setPositionnement(true);
+          let tour = 0;
+          const pas = () => {
+            if (detruit || tour >= 200) { setPositionnement(false); return; }
+            forceAtlas2.assign(g, {
+              iterations: 1,
+              settings: {
+                barnesHutOptimize: true,
+                strongGravityMode: true,
+                gravity: 0.4,
+                slowDown: 4,
+                scalingRatio: 8,
+                edgeWeightInfluence: 0,
+              },
+            });
+            tour += 1;
+            raf = requestAnimationFrame(pas);
+          };
           raf = requestAnimationFrame(pas);
-        };
-        raf = requestAnimationFrame(pas);
+        }
+      } catch {
+        if (!detruit) setErreur(true);
       }
-    } catch {
-      if (!detruit) setErreur(true);
-    }
+    })();
     return () => {
       detruit = true;
       cancelAnimationFrame(raf);
