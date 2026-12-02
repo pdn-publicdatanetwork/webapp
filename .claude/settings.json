@@ -1,0 +1,38 @@
+{
+  "$schema": "https://anthropic.com/claude-code/settings.schema.json",
+  "enabledPlugins": {
+    "ponytail@ponytail": true,
+    "compound-engineering@compound-engineering-plugin": true,
+    "egm@egm": true,
+    "claude-hud@claude-hud": true,
+    "memsearch@memsearch-plugins": true,
+    "unslop@heydamir": true,
+    "designlang@designlang": true,
+    "octo@nyldn-plugins": true,
+    "career-ops@career-ops": true,
+    "agent-orchestration@claude-code-workflows": true,
+    "full-stack-orchestration@claude-code-workflows": true,
+    "tdd-workflows@claude-code-workflows": true,
+    "error-debugging@claude-code-workflows": true,
+    "incident-response@claude-code-workflows": true,
+    "git-pr-workflows@claude-code-workflows": true,
+    "comprehensive-review@claude-code-workflows": true,
+    "context-management@claude-code-workflows": true,
+    "data-engineering@claude-code-workflows": true,
+    "seo-technical-optimization@claude-code-workflows": true,
+    "accessibility-compliance@claude-code-workflows": true,
+    "avoid-ai-writing@claude-code-workflows": true
+  },
+  "extraKnownMarketplaces": {
+    "ponytail": "DietrichGebert/ponytail",
+    "compound-engineering-plugin": "EveryInc/compound-engineering-plugin",
+    "egm": "google/elephant-goldfish-model",
+    "claude-hud": "jarrodwatts/claude-hud",
+    "memsearch-plugins": "zilliztech/memsearch",
+    "heydamir": "heydamir/unslop",
+    "designlang": "chaosego/design-extract",
+    "nyldn-plugins": "nyldn/claude-octopus",
+    "career-ops": "career-ops-hq/career-ops",
+    "claude-code-workflows": "wshobson/agents"
+  }
+}
