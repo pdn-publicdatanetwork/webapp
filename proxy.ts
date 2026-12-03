@@ -556,6 +556,9 @@ if (/^\/assets\/(collab|parl)\/[a-z0-9-]+(\.csv)?$/.test(path)) return NextRespo
         path.startsWith("/mon-compte/") ||
         path === "/mon-espace-api" || path.startsWith("/mon-espace-api/") ||
         path.startsWith("/preferences") || path.startsWith("/desinscription") ||
+        // Connexion par clé d'accès (reliée à la porte) : servie sur my comme
+        // sur www, sans rebond, l'hôte est autorisé dans lib/passkeys.ts.
+        path === "/connexion-cle" || path.startsWith("/connexion-cle/") ||
         path.startsWith("/api/") || path.startsWith("/_next/")) {
       const res = NextResponse.next();
       res.headers.set("X-Robots-Tag", "noindex, nofollow");
