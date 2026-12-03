@@ -38,6 +38,11 @@ export default function Securite() {
   // « Google (2ᵉ compte) » reste masqué tant qu'il n'est pas relié ; le
   // bouton « Ajouter un autre compte Google » le révèle (avec Associer).
   const [autresMethodes, setAutresMethodes] = useState(false);
+  // Session GoTrue native dans le navigateur : depuis la bascule vers la porte
+  // unique auth.dataparl.fr, la session du site est Firebase (cookie dp-firebase)
+  // et les appels directs du navigateur vers GoTrue (2FA, associations OAuth)
+  // échouent. On détecte la session native pour ne proposer que ce qui marche.
+  const [gotrue, setGoTrue] = useState<boolean | null>(null);
 
   const appel = useCallback(async (url: string, init: RequestInit = {}) => {
     return fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}), Authorization: "Bearer " + ((await sessionActuelle())?.access_token ?? "") } });
@@ -77,6 +82,7 @@ export default function Securite() {
         setEmailPrincipal(c.email ?? "");
       }
     });
+    authBrowser().auth.getSession().then((g) => setGoTrue(!!g.data.session));
     chargerFacteurs();
     chargerIdentites();
     appel("/api/compte/passkeys").then(async (r) => {
@@ -305,16 +311,19 @@ export default function Securite() {
               <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <span className="muted">{lie ? "connecté" + (adresse ? " : " + adresse : "") : "non associé"}</span>
                 {lie ? (
-                  <button className="lien" onClick={() => retirer(p)} disabled={enCours}>Retirer</button>
+                  gotrue ? <button className="lien" onClick={() => retirer(p)} disabled={enCours}>Retirer</button> : null
                 ) : (
-                  <button style={secondaire} onClick={() => associer(p)} disabled={enCours}>Associer</button>
+                  gotrue ? <button style={secondaire} onClick={() => associer(p)} disabled={enCours}>Associer</button> : null
                 )}
               </span>
             </div>
           );
         })}
-        {!identites.some((i) => i.provider === "google2") && !autresMethodes && (
+        {gotrue && !identites.some((i) => i.provider === "google2") && !autresMethodes && (
           <p><button className="lien" onClick={() => setAutresMethodes(true)}>Ajouter un autre compte Google</button></p>
+        )}
+        {!gotrue && (
+          <p className="muted">Ajouter ou retirer une méthode (Google, GitHub, X) sera possible quand la bascule de l'authentification sera terminée : la porte de connexion du site (auth.dataparl.fr) change et cette rubrique n'est pas encore reliée à la nouvelle. Les méthodes déjà reliées continuent de fonctionner.</p>
         )}
         <p className="muted">Garde toujours au moins une méthode de connexion active.</p>
       </section>
@@ -350,6 +359,8 @@ export default function Securite() {
             </label>
             <p><button type="submit" disabled={enCours}>Valider et activer</button></p>
           </form>
+        ) : !gotrue ? (
+          <p className="muted">Cette fonction arrive : la validation en deux étapes n'est pas encore reliée à la nouvelle porte de connexion du site (auth.dataparl.fr). En attendant, les clés d'accès ci-dessous sécurisent déjà ta connexion.</p>
         ) : (
           <>
             <p>Une application d'authentification (Google Authenticator, 1Password, Aegis…) génère un code à 6 chiffres qui change toutes les minutes.</p>
