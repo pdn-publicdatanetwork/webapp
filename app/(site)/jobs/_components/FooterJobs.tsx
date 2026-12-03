@@ -3,13 +3,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useHoteJobs } from "@/app/_components/useHoteJobs";
 import { useHoteMy } from "@/app/_components/useHoteMy";
-import { CapsulePied } from "@/app/_components/CapsuleChrome";
 
 // Pied de page du site www : sur DataParl' Jobs (pages /jobs et sous-domaine
 // jobs.dataparl.fr), le footer Jobs remplace le footer standard ; sur la
-// capsule my.dataparl.fr, c'est le pied « outil » de la capsule. L'hôte est
-// détecté côté client (useHoteJobs : la réécriture du proxy est transparente
-// pour usePathname) ; le chemin /jobs/… sert de repli.
+// capsule my.dataparl.fr, la coque v6 rendue par chaque page de l'espace
+// personnel fournit elle-même le pied. L'hôte est détecté côté client
+// (useHoteJobs : la réécriture du proxy est transparente pour usePathname) ;
+// le chemin /jobs/… sert de repli.
 // Sur le module Jobs, l'équivalent du « Follow Life at Google on » de Google
 // Careers : les réseaux officiels de DataParl' (mêmes URL que les mails
 // Daily et la page À propos). Pas de réseaux des élus : la base parlementaires
@@ -21,13 +21,21 @@ const RESEAUX = [
   { href: "https://t.me/dataparl_daily", nom: "Telegram", logo: "https://www.dataparl.fr/media/logos/telegram.png" },
 ];
 
+// Pages de l'espace personnel : la coque v6 rendue par la page fournit déjà
+// l'en-tête et le pied, le pied du site disparaît.
+function espace(chemin: string): boolean {
+  return chemin === "/capsule" || chemin.startsWith("/capsule/") ||
+    chemin === "/mon-compte" || chemin.startsWith("/mon-compte/") ||
+    chemin === "/mon-espace-api" || chemin.startsWith("/mon-espace-api/");
+}
+
 export default function PiedDePageRoute() {
   const chemin = usePathname() ?? "";
   // Les deux hooks sont TOUJOURS appelés avant tout retour anticipé (même
   // raison que l'en-tête : sinon React error #300 sur my.dataparl.fr).
   const my = useHoteMy() || chemin === "/capsule" || chemin.startsWith("/capsule/");
   const jobs = useHoteJobs() || chemin === "/jobs" || chemin.startsWith("/jobs/");
-  if (my) return <CapsulePied />;
+  if (espace(chemin) || my) return null;
 
   return (
     <footer className="site">
