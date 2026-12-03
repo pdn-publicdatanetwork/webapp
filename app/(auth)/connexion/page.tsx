@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { authBrowser, sessionActuelle } from "@/lib/supabaseBrowser";
+import { enregistrerSession } from "@/lib/sessionFirebase";
 import { AUTH_FIREBASE_ACTIF } from "@/lib/env";
 import ConnexionFirebase from "./ConnexionFirebase";
 import Turnstile, { reinitialiserTurnstile } from "./Turnstile";
@@ -204,7 +205,7 @@ export default function Connexion() {
   }
 
   // Connexion par clé d'accès (passkey) : la clé désigne le compte, le serveur
-  // vérifie la réponse puis émet un lien de connexion à usage unique.
+  // vérifie la réponse puis ouvre une session Firebase (cookie dp-firebase).
   async function connexionPasskey() {
     if (bloque) return setMessage(motif);
     setEnCours(true);
@@ -219,9 +220,10 @@ export default function Connexion() {
       const r2 = await fetch("/api/compte/passkeys/connexion", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reponse }),
       });
-      const j2 = (await r2.json()) as { lien?: string; error?: string };
-      if (!r2.ok || !j2.lien) throw new Error(j2.error ?? "");
-      window.location.href = j2.lien;
+      const j2 = (await r2.json()) as { ok?: boolean; session?: { rt: string; it: string; exp: number; email: string; uuid: string; prenom?: string; nom?: string; f: string[] }; error?: string };
+      if (!r2.ok || !j2.ok || !j2.session) throw new Error(j2.error ?? "");
+      enregistrerSession(j2.session);
+      window.location.replace(destination());
     } catch {
       setEnCours(false);
       setMessage("La clé d'accès n'a pas pu être utilisée. Si tu n'en as pas encore ajouté une, choisis un autre moyen de connexion.");
