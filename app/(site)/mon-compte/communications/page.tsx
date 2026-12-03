@@ -118,8 +118,6 @@ export default function Communications() {
     setMessage({ ok: true, texte: "C'est enregistré : les prochains envois suivront ces réglages." });
   }
 
-  const ligne = { display: "flex", gap: 12, alignItems: "flex-start" };
-
   return (
     <CapsuleV6>
       <h1><mark>Communications</mark></h1>
@@ -130,13 +128,11 @@ export default function Communications() {
           <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} />
           <span><strong>Newsletter DataParl&apos;</strong><small>Nouveautés du service et coulisses</small></span>
         </label>
-        <div style={ligne}>
-          <label className="check">
-            <input type="checkbox" checked={alertesActives} onChange={(e) => setAlertesActives(e.target.checked)} />
-            <span><strong>Alertes parlementaires</strong><small>Daily et/ou Weekly, selon tes réglages</small></span>
-          </label>
-          <a href="/alertes">Gérer les critères →</a>
-        </div>
+        <label className="check">
+          <input type="checkbox" checked={alertesActives} onChange={(e) => setAlertesActives(e.target.checked)} />
+          <span><strong>Alertes parlementaires</strong><small>Daily et/ou Weekly, selon tes réglages</small></span>
+        </label>
+        <p style={{ margin: "-6px 0 18px" }}><a href="/alertes">Gérer les critères →</a></p>
         <label className="check">
           <input type="checkbox" checked={suivi} onChange={(e) => setSuivi(e.target.checked)} />
           <span><strong>Suivi des e-mails</strong><small>Pixels d'ouverture et liens tracés. Décoche pour ne plus être mesuré.</small></span>

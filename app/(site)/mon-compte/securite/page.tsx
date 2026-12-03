@@ -249,14 +249,22 @@ export default function Securite() {
     }
   }
 
-  async function retirer(identite: UserIdentity) {
-    if (!window.confirm("Retirer " + (NOMS[identite.provider] ?? identite.provider) + " de tes méthodes de connexion ?")) return;
+  async function retirer(fournisseur: string) {
+    // Les identités du jeton de session peuvent être plus anciennes que
+    // l'état réel du compte (session issue de l'échange auth.dataparl.fr) :
+    // si l'objet manque, un rafraîchissement le remonte.
+    let identite = identites.find((i) => i.provider === fournisseur);
+    if (!identite) {
+      await authBrowser().auth.refreshSession().catch(() => null);
+      const { data } = await authBrowser().auth.getUserIdentities();
+      identite = (data?.identities ?? []).find((i) => i.provider === fournisseur);
+    }
+    if (!identite) return setMessage({ ok: false, texte: "Méthode introuvable : recharge la page et réessaie." });
+    if (!window.confirm("Retirer " + (NOMS[fournisseur] ?? fournisseur) + " de tes méthodes de connexion ?")) return;
     const { error } = await authBrowser().auth.unlinkIdentity(identite);
     if (error) return setMessage({ ok: false, texte: "Retrait impossible : garde au moins une méthode de connexion." });
     await chargerIdentites();
-    if (["google", "google2", "github", "twitter"].includes(identite.provider)) {
-      signaler({ type: "methode", fournisseur: identite.provider, ajoute: false });
-    }
+    signaler({ type: "methode", fournisseur, ajoute: false });
     setMessage({ ok: true, texte: "Méthode retirée." });
   }
 
@@ -284,17 +292,20 @@ export default function Securite() {
         )}
         {PROC.map((p) => {
           const identite = identites.find((i) => i.provider === p);
+          // Vérité serveur : /api/compte lit les identités réelles du compte,
+          // le jeton de session peut être plus ancien (échange auth.dataparl.fr).
+          const lie = fournisseurs.includes(p);
           // « Google (2ᵉ compte) » n'apparaît que s'il est déjà relié, ou
           // après un clic sur « Ajouter un autre compte Google » ci-dessous.
-          if (p === "google2" && !identite && !autresMethodes) return null;
+          if (p === "google2" && !identite && !lie && !autresMethodes) return null;
           const adresse = identite ? String(identite.identity_data?.email ?? "") : "";
           return (
             <div key={p} className="line">
               <span>{NOMS[p]}</span>
-              <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                <span className="muted">{identite ? "connecté : " + (adresse || "compte OAuth") : "non associé"}</span>
-                {identite ? (
-                  <button className="lien" onClick={() => retirer(identite)} disabled={enCours}>Retirer</button>
+              <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                <span className="muted">{lie ? "connecté" + (adresse ? " : " + adresse : "") : "non associé"}</span>
+                {lie ? (
+                  <button className="lien" onClick={() => retirer(p)} disabled={enCours}>Retirer</button>
                 ) : (
                   <button style={secondaire} onClick={() => associer(p)} disabled={enCours}>Associer</button>
                 )}
