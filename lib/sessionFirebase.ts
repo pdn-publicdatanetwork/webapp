@@ -22,7 +22,7 @@ const CLE_EMAIL = "dp-fb-email";
 // étant servi par Firebase Hosting sur ce domaine (autorisé côté Firebase).
 export const AUTH_DOMAIN_FIREBASE = "auth.dataparl.fr";
 
-type SessionFirebase = {
+export type SessionFirebase = {
   rt: string; // refresh token Firebase
   it: string; // id token courant
   exp: number; // expiration de l'id token (secondes epoch)
@@ -230,4 +230,11 @@ export async function deconnexionFirebase(): Promise<void> {
     const { auth, mod } = await sdk();
     await mod.signOut(auth);
   } catch {}
+}
+
+// Enregistre une session complète mintée côté serveur (connexion par clé
+// d'accès : la route a échangé un jeton custom Firebase en id token et
+// refresh token, et renvoie la structure exacte du cookie de session).
+export function enregistrerSession(s: SessionFirebase): void {
+  ecrireCookie(s);
 }
