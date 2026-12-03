@@ -1,109 +1,88 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
 import Turnstile, { reinitialiserTurnstile } from "./Turnstile";
+import PiecesJointes, { tailleFormatee } from "./PiecesJointes";
 
-// DataForm' : formulaire de contact unifié de l'écosystème DataParl', servi
-// sur son domaine dédié forms.dataparl.fr (www, jobs et api y redirigent),
-// détaché du site : pas d'en-tête, ni recherche, ni pied de page du site.
-// Parcours en étapes inspiré de Typeform : une question par écran,
-// logique conditionnelle, e-mail demandé en fin de parcours sans compte
-// (foot-in-the-door), raccourcis clavier (chiffres + Entrée), honeypot
-// anti-spam, Turnstile à l'envoi. Design validé en canvas (dataform-contact).
+// DataForm' contact v5 : formulaire de contact unifié de l'écosystème
+// DataParl', servi sur forms.dataparl.fr (www, jobs et api y redirigent),
+// détaché du site (groupe (forms)) : ni en-tête, ni recherche, ni pied de
+// page du site. Parcours en étapes inspiré de Typeform, rail de
+// progression aligné sur Mon espace V6, pièces jointes (5 Mo, bucket
+// privé), compteur de caractères, raccourcis clavier (chiffres + Entrée,
+// Ctrl + Entrée dans un champ), honeypot anti-spam, Turnstile à l'envoi,
+// suivi drop-off (/api/dataform/evenement). Styles : contact.css (classes
+// df5-*, indépendantes de dataform.css qui reste partagé avec l'enquête).
+// Maquette de référence : forms-dataparl-contact-v5.html (Théo, 03/12).
 
-// ── Icônes (Lucide, traits) ───────────────────────────────────────────────
+type SiteId = "dataparl" | "jobs" | "api";
+type Motif = "question" | "erreur" | "offre" | "api" | "bug" | "phishing" | "rgpd" | "presse" | "legal";
+type Etape = "welcome" | "account" | "verify" | "identity" | "sites" | "subject" | "detail" | "message" | "email" | "review" | "success";
 
-const svg = (children: React.ReactNode) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
-);
-const IcoAide = () => svg(<><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 2.5-3 4" /><line x1="12" y1="17" x2="12.01" y2="17" /></>);
-const IcoBase = () => svg(<><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" /><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3" /></>);
-const IcoBug = () => svg(<><path d="M8 2l1.9 2" /><path d="M16 2l-1.9 2" /><rect x="8" y="6" width="8" height="14" rx="4" /><path d="M8 12H3" /><path d="M21 12h-5" /><path d="M8.5 8.5L3.5 6" /><path d="M15.5 8.5l5-2.5" /><path d="M9 17l-4 3" /><path d="M15 17l4 3" /></>);
-const IcoServiette = () => svg(<><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /></>);
-const IcoBouclier = () => svg(<><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></>);
-const IcoCadenas = () => svg(<><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></>);
-const IcoCode = () => svg(<><polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" /></>);
-const IcoJournal = () => svg(<><rect x="2" y="3" width="16" height="18" rx="2" /><path d="M22 7h-4v13h4a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1z" /><path d="M6 8h8" /><path d="M6 12h8" /><path d="M6 16h5" /></>);
-const IcoBalance = () => svg(<><path d="M12 3v18" /><path d="M5 7l7-4 7 4" /><path d="M8 21h8" /><path d="M5 7L2 13a3.2 3.2 0 0 0 6.4 0L5 7z" /><path d="M19 7l-3 6a3.2 3.2 0 0 0 6.4 0L19 7z" /></>);
-const IcoGauche = () => svg(<polyline points="15 18 9 12 15 6" />);
-const IcoDroite = () => svg(<polyline points="9 18 15 12 9 6" />);
-
-// ── Sites (Lab exclu pour l'instant) ───────────────────────────────────────
-
-const SITES = [
-  { id: "dataparl", label: "DataParl'", jaune: true, violet: false, suffixe: "" },
-  { id: "jobs", label: "DataParl' Jobs", jaune: false, violet: true, suffixe: " Jobs" },
-  { id: "api", label: "DataParl' API", jaune: false, violet: false, suffixe: " API" },
-] as const;
-type SiteId = (typeof SITES)[number]["id"];
-
-function Marque({ site, petit }: { site: SiteId; petit?: boolean }) {
-  const s = SITES.find((x) => x.id === site);
-  const cls = s?.jaune ? "df-hl-jaune" : s?.violet ? "df-hl-violet" : "df-hl-vert";
-  return (
-    <span className="df-wordmark" style={petit ? { fontSize: "1rem" } : undefined}>
-      Data<span className={cls}>Parl&apos;</span>
-      {s?.suffixe ? " " + s.suffixe.replace(" ", "\u00a0") : ""}
-    </span>
-  );
-}
-
-// ── Motifs : communs + propres à un site, liste adaptée à la sélection ─────
-
-type Raison = { id: string; titre: string; desc: string; Icone: () => JSX.Element };
-
-const RAISONS_COMMUN: Raison[] = [
-  { id: "A", titre: "Question générale", desc: "Une question sur le site, les données, le fonctionnement", Icone: IcoAide },
-  { id: "C", titre: "Signaler un bug", desc: "Quelque chose ne fonctionne pas", Icone: IcoBug },
-  { id: "D", titre: "Signaler un phishing", desc: "Un e-mail ou message suspect se faisant passer pour DataParl'", Icone: IcoBouclier },
-  { id: "E", titre: "Demande RGPD (suppression, droits)", desc: "Vos droits sur vos données personnelles", Icone: IcoCadenas },
-  { id: "G", titre: "Demande presse", desc: "Interview, donnée, partenariat : priorité aux médias", Icone: IcoJournal },
-  { id: "H", titre: "Demande légale", desc: "Toute demande à caractère juridique", Icone: IcoBalance },
+const SITES: { id: SiteId; label: string }[] = [
+  { id: "dataparl", label: "DataParl'" },
+  { id: "jobs", label: "DataParl' Jobs" },
+  { id: "api", label: "DataParl' API" },
 ];
-const RAISONS_SITE: Record<SiteId, Raison[]> = {
-  dataparl: [{ id: "B", titre: "Signaler une erreur de donnée", desc: "Une fiche à corriger, avec sa source si possible", Icone: IcoBase }],
-  jobs: [{ id: "J", titre: "Signaler une offre d'emploi", desc: "Une annonce à corriger ou à retirer", Icone: IcoServiette }],
-  api: [{ id: "F", titre: "API DataParl'", desc: "Clé, licence, réutilisation des données", Icone: IcoCode }],
-};
 
-// Correspondance motif du parcours -> sujet de l'API / contact_messages.
-const SUJET_API: Record<string, string> = {
-  A: "question", B: "erreur", C: "bug", D: "phishing", E: "rgpd", F: "api", G: "presse", H: "legal", J: "offre",
-};
-const MOTIF_DEPUIS_SUJET: Record<string, string> = {
-  question: "A", erreur: "B", bug: "C", phishing: "D", rgpd: "E", api: "F", presse: "G", legal: "H", offre: "J",
-};
+const MOTIFS: { id: Motif; site: SiteId | "all"; titre: string; desc: string }[] = [
+  { id: "erreur", site: "dataparl", titre: "Signaler une erreur de donnée", desc: "Une fiche ou une information à corriger" },
+  { id: "offre", site: "jobs", titre: "Signaler une offre d'emploi", desc: "Une annonce à corriger ou retirer" },
+  { id: "api", site: "api", titre: "API DataParl'", desc: "Clé, licence ou réutilisation des données" },
+  { id: "question", site: "all", titre: "Question générale", desc: "Une question sur DataParl'" },
+  { id: "bug", site: "all", titre: "Signaler un bug", desc: "Un problème technique" },
+  { id: "phishing", site: "all", titre: "Signaler un phishing", desc: "Un message ou site suspect" },
+  { id: "rgpd", site: "all", titre: "Demande RGPD", desc: "Vos données et vos droits" },
+  { id: "presse", site: "all", titre: "Demande presse", desc: "Une question en tant que média" },
+  { id: "legal", site: "all", titre: "Demande légale", desc: "Droits, contenu ou procédure" },
+];
 
-// Ordre canonique des écrans : référence de navigation quand l'étape active
-// vient d'être retirée de la liste des étapes actives (voir la note plus bas).
-const ORDRE_ETAPES = [0, 1, 9, 2, 4, 5, 6, 7, 3, 8];
+const MOTIF_VALIDE: Motif[] = MOTIFS.map((m) => m.id);
 
-// Presse : puces de médias courants + saisie libre.
 const MEDIAS = [
-  "Le Monde", "Le Figaro", "AFP", "Reuters", "Franceinfo", "Libération", "BFM TV",
-  "France Télévisions", "Médiapart", "Ouest-France", "Sud Ouest", "20 Minutes",
-  "Les Échos", "Le Parisien", "Radio France", "Contexte",
+  "Le Monde", "Le Figaro", "AFP", "Reuters", "Franceinfo", "Libération",
+  "BFM TV", "France Télévisions", "Médiapart", "Ouest-France", "Sud Ouest",
+  "20 Minutes", "Les Échos", "Le Parisien", "Radio France", "Contexte",
 ];
 
-// Provenance : seuls les hôtes DataParl' sont acceptés pour le retour (aucune
-// redirection ouverte possible).
+// Ordre canonique des écrans : la navigation se calcule par position dans
+// cet ordre, indépendamment de la liste des étapes actives (une étape peut
+// disparaître de la liste en cours de saisie, ex : identité complète).
+const ORDRE: Etape[] = ["welcome", "account", "verify", "identity", "sites", "subject", "detail", "message", "email", "review"];
+
+// Groupes du rail latéral (progression par blocs, alignée Mon espace V6).
+const GROUPES: { label: string; etapes: Etape[]; d: string; tone: string }[] = [
+  { label: "Votre compte", etapes: ["welcome", "account", "verify", "identity"], d: "M20 21v-2a7 7 0 0 0-14 0v2 M17 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0", tone: "" },
+  { label: "Votre demande", etapes: ["sites", "subject", "detail"], d: "M4 5h16v12H9l-5 4z M8 9h8 M8 13h5", tone: "blue" },
+  { label: "Votre message", etapes: ["message", "email"], d: "M4 5h16v14H4z M4 6l8 7 8-7", tone: "gold" },
+  { label: "Vérification", etapes: ["review", "success"], d: "M5 12l4 4L19 6", tone: "" },
+];
+
 const PROV_HOST: Record<string, SiteId> = {
   "dataparl.fr": "dataparl",
   "www.dataparl.fr": "dataparl",
   "jobs.dataparl.fr": "jobs",
   "api.dataparl.fr": "api",
 };
+
+// Provenance : seuls les hôtes DataParl' sont acceptés pour le retour
+// (aucune redirection ouverte possible).
 function retourSur(p?: string | null): string {
   try {
     if (p) {
       const u = new URL(p);
       if (u.protocol === "https:" && (u.hostname === "dataparl.fr" || u.hostname.endsWith(".dataparl.fr"))) return u.toString();
     }
-  } catch {}
+  } catch { /* provenance invalide : retour par défaut */ }
   return "https://www.dataparl.fr";
 }
 
-// ── Composant ─────────────────────────────────────────────────────────────
+function siteDepuisMotif(m: Motif): SiteId | null {
+  const x = MOTIFS.find((y) => y.id === m);
+  return x && x.site !== "all" ? x.site : null;
+}
+
+const emailValideTxt = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
 export default function DataForm({
   sujetInitial,
@@ -114,7 +93,7 @@ export default function DataForm({
   provenanceInitiale?: string;
   messageInitial?: string;
 }) {
-  const [etape, setEtape] = useState(0);
+  const [etape, setEtape] = useState<Etape>("welcome");
   const [compte, setCompte] = useState<"oui" | "non" | null>(null);
   const [verification, setVerification] = useState(false);
   const [sessionTrouvee, setSessionTrouvee] = useState(false);
@@ -122,35 +101,42 @@ export default function DataForm({
   const [nom, setNom] = useState("");
   const [email, setEmail] = useState("");
   const [sites, setSites] = useState<SiteId[]>([]);
-  const [motif, setMotif] = useState<string | null>(null);
+  const [motif, setMotif] = useState<Motif | null>(null);
   const [precision, setPrecision] = useState("");
   const [lien, setLien] = useState("");
+  const [description, setDescription] = useState("");
   const [details, setDetails] = useState("");
   const [hp, setHp] = useState("");
   const [jeton, setJeton] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
-  const [envoye, setEnvoye] = useState(false);
   const [erreurEnvoi, setErreurEnvoi] = useState("");
+  const [erreurEtape, setErreurEtape] = useState("");
+  const [fichiers, setFichiers] = useState<File[]>([]);
   const [retour, setRetour] = useState("https://www.dataparl.fr");
-  const [origineConnue, setOrigineConnue] = useState(false);
   const redirection = useRef<number | null>(null);
 
-  // Provenance (paramètre puis referer), pré-sélection du site d'origine,
-  // motif pré-sélectionné et détail pré-rempli par les liens existants.
+  // Provenance (paramètre puis referer), motif pré-sélectionné et détail
+  // pré-rempli par les liens existants (?sujet, ?provenance, ?message).
   useEffect(() => {
     const p = provenanceInitiale || (typeof document !== "undefined" ? document.referrer : "") || "";
     setRetour(retourSur(p));
+    let sitesInit: SiteId[] = [];
     try {
       if (p) {
         const sid = PROV_HOST[new URL(p).hostname];
-        if (sid) {
-          setSites([sid]);
-          setOrigineConnue(true);
-        }
+        if (sid) sitesInit = [sid];
       }
-    } catch {}
-    const m = sujetInitial ? MOTIF_DEPUIS_SUJET[sujetInitial] : undefined;
-    if (m) setMotif(m);
+    } catch { /* pas de provenance exploitable */ }
+    const m = (sujetInitial && MOTIF_VALIDE.includes(sujetInitial as Motif) ? sujetInitial : "") as Motif | "";
+    if (m) {
+      // Le motif emporte son site (erreur -> DataParl', offre -> Jobs,
+      // api -> API) : cohérent avec la liste des motifs filtrée par site.
+      const s = siteDepuisMotif(m);
+      setMotif(m);
+      setSites(s ? [s] : sitesInit);
+    } else {
+      setSites(sitesInit);
+    }
     if (messageInitial) setDetails(messageInitial.slice(0, 5000));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -158,89 +144,113 @@ export default function DataForm({
   // Nettoyage de la redirection automatique si l'utilisateur quitte avant.
   useEffect(() => () => { if (redirection.current) window.clearTimeout(redirection.current); }, []);
 
-  const raisonsActives = useMemo(() => {
-    const propres: Raison[] = [];
-    sites.forEach((sid) => RAISONS_SITE[sid].forEach((r) => { if (!propres.some((x) => x.id === r.id)) propres.push(r); }));
-    return propres.concat(RAISONS_COMMUN);
-  }, [sites]);
+  // ── Suivi drop-off : étape vue / quittée (durée) / abandon / terminé ────
+  const compteEvenements = useRef(0);
+  const etapePrecedente = useRef<Etape | null>(null);
+  const entreeEtape = useRef(Date.now());
+  const envoyerEvenement = useCallback((evenement: string, e: Etape, dureeMs?: number) => {
+    if (compteEvenements.current >= 40) return; // garde-fou client
+    compteEvenements.current++;
+    try {
+      const corps = JSON.stringify({ formulaire: "contact", evenement, etape: e, duree_ms: dureeMs });
+      if (document.visibilityState === "hidden" && typeof navigator.sendBeacon === "function") {
+        navigator.sendBeacon("/api/dataform/evenement", new Blob([corps], { type: "application/json" }));
+      } else {
+        void fetch("/api/dataform/evenement", {
+          method: "POST", headers: { "content-type": "application/json" }, body: corps, keepalive: true,
+        }).catch(() => { /* le suivi ne doit jamais bloquer le parcours */ });
+      }
+    } catch { /* silencieux */ }
+  }, []);
 
+  useEffect(() => {
+    const precedente = etapePrecedente.current;
+    if (precedente && precedente !== etape) {
+      envoyerEvenement("step_exit", precedente, Math.round(Date.now() - entreeEtape.current));
+    }
+    if (precedente !== etape) {
+      envoyerEvenement(etape === "success" ? "parcours_termine" : "step_view", etape);
+      etapePrecedente.current = etape;
+      entreeEtape.current = Date.now();
+    }
+  }, [etape, envoyerEvenement]);
+
+  useEffect(() => {
+    const partir = () => {
+      const p = etapePrecedente.current;
+      if (p && p !== "success") envoyerEvenement("page_exit", p, Math.round(Date.now() - entreeEtape.current));
+    };
+    window.addEventListener("pagehide", partir);
+    return () => window.removeEventListener("pagehide", partir);
+  }, [envoyerEvenement]);
+
+  // ── Chemin actif et navigation (position dans l'ordre canonique) ──────
   const identiteComplete = prenom.trim().length > 0 && nom.trim().length > 0;
 
-  // Étapes actives : la logique conditionnelle raccourcit le parcours.
-  const etapes = useMemo(() => {
-    const base = [0, 1];
-    if (compte === "oui") {
-      base.push(9);
-      if (!identiteComplete) base.push(2); // session sans prénom/nom connus
-    } else {
-      base.push(2);
-    }
-    base.push(4, 5);
-    if (motif && motif !== "A") base.push(6);
-    base.push(7);
-    if (compte !== "oui") base.push(3); // e-mail en fin de parcours sans compte
-    base.push(8);
-    return base;
-  }, [compte, motif, identiteComplete]);
+  const chemin = useMemo((): Etape[] => {
+    const a: Etape[] = ["welcome", "account"];
+    if (compte === "oui") a.push("verify");
+    if (!(compte === "oui" && sessionTrouvee && identiteComplete)) a.push("identity");
+    a.push("sites", "subject");
+    if (motif && motif !== "question") a.push("detail");
+    a.push("message");
+    if (compte !== "oui") a.push("email");
+    a.push("review");
+    return a;
+  }, [compte, sessionTrouvee, identiteComplete, motif]);
 
-  // L'étape active peut avoir disparu de la liste au fil de la saisie (ex :
-  // l'étape 2 « Comment vous appeler ? » est retirée dès que prénom ET nom
-  // sont remplis, la liste se recalcule sans elle et etapes.indexOf(etape)
-  // renvoie -1, ce qui rendait suivant() inactif : le parcours se bloquait,
-  // bouton précédent et barre de progression figés). On navigue donc par
-  // position dans l'ordre canonique, indépendamment de la liste.
-  const position = ORDRE_ETAPES.indexOf(etape);
-  const suiteActives = ORDRE_ETAPES.slice(position + 1).filter((e) => etapes.includes(e));
-  const etapesAvecCourante = etapes.includes(etape) ? etapes.length : etapes.length + 1;
-  const index = etapes.includes(etape)
-    ? etapes.indexOf(etape)
-    : etapes.filter((e) => ORDRE_ETAPES.indexOf(e) < position).length;
-  const progression = Math.max(0, ((index + 1) / etapesAvecCourante) * 100);
+  const position = ORDRE.indexOf(etape);
+  const actives = ORDRE.slice(position + 1).filter((e) => chemin.includes(e) || e === "success" && etape === "success" ? true : chemin.includes(e));
+  const suiteActives = ORDRE.slice(position + 1).filter((e) => chemin.includes(e));
+  const index = chemin.includes(etape) ? chemin.indexOf(etape) : chemin.filter((e) => ORDRE.indexOf(e) < position).length;
+  const total = chemin.length;
   const derniere = suiteActives.length === 0;
 
-  const emailValide = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-
-  const peutContinuer = () => {
-    switch (etape) {
-      case 1: return compte !== null;
-      case 2: return identiteComplete;
-      case 3: return emailValide;
-      case 4: return sites.length > 0;
-      case 5: return motif !== null;
-      case 6: return precision.trim().length > 0;
-      case 7: return details.trim().length >= 5;
-      case 8: return !envoi;
-      case 9: return !verification && sessionTrouvee;
-      default: return true;
-    }
-  };
-
-  const suivant = () => {
-    if (suiteActives.length) setEtape(suiteActives[0]);
-  };
+  const suivant = () => { if (suiteActives.length) setEtape(suiteActives[0]); };
   const precedent = () => {
-    const avant = ORDRE_ETAPES.slice(0, position).filter((e) => etapes.includes(e));
+    const avant = ORDRE.slice(0, position).filter((e) => chemin.includes(e));
     if (avant.length) setEtape(avant[avant.length - 1]);
   };
 
+  // ── Validation par étape (message affiché sous la question, comme v5) ──
+  const validerEtape = (): string | null => {
+    switch (etape) {
+      case "account": return compte === null ? "Choisissez une option pour continuer." : null;
+      case "identity": return !identiteComplete ? "Indiquez votre prénom et votre nom pour continuer." : null;
+      case "sites": return sites.length === 0 ? "Sélectionnez au moins un site." : null;
+      case "subject": return !motif ? "Sélectionnez un motif." : null;
+      case "detail": return precision.trim().length === 0 ? "Complétez la précision demandée pour continuer." : null;
+      case "message": return details.trim().length < 5 ? "Votre message doit contenir au moins 5 caractères." : null;
+      case "email": return !emailValideTxt(email) ? "Saisissez une adresse e-mail valide." : null;
+      default: return null;
+    }
+  };
+
+  const avancer = () => {
+    const err = validerEtape();
+    if (err) { setErreurEtape(err); return; }
+    setErreurEtape("");
+    if (etape === "review") void envoyer();
+    else suivant();
+  };
+
+  // ── Compte : vérification réelle de la session auth.dataparl.fr ────────
   const continuerSansCompte = () => {
     setCompte("non");
     setSessionTrouvee(false);
+    setVerification(false);
     setPrenom("");
     setNom("");
     setEmail("");
-    setEtape(2);
+    setEtape("identity");
   };
 
   const choisirCompte = async (avecCompte: boolean) => {
-    if (!avecCompte) {
-      continuerSansCompte();
-      return;
-    }
+    if (!avecCompte) { continuerSansCompte(); return; }
     setCompte("oui");
     setVerification(true);
     setSessionTrouvee(false);
-    setEtape(9);
+    setEtape("verify");
     try {
       const s = await sessionActuelle();
       if (s?.user) {
@@ -250,11 +260,9 @@ export default function DataForm({
         let n = typeof md.nom === "string" && md.nom ? md.nom : complet.split(" ").slice(1).join(" ");
         let mel = s.user.email ?? "";
         setSessionTrouvee(true);
-        // Session Firebase synthétique : le cookie .dataparl.fr ne porte pas
-        // toujours le prénom/nom (comptes importés, connexion Google). On
-        // demande alors l'identité authentique au serveur (métadonnées du
-        // compte, même source que mon-compte), pour ne pas redemander un nom
-        // déjà connu.
+        // Session sans prénom/nom (comptes importés, connexion Google) : on
+        // demande l'identité authentique au serveur (même source que
+        // mon-compte) pour ne pas redemander un nom déjà connu.
         if (!p || !n) {
           try {
             const res = await fetch("/api/compte", { headers: { authorization: "Bearer " + s.access_token } });
@@ -264,7 +272,7 @@ export default function DataForm({
               n = n || (c.nom ?? "");
               mel = mel || (c.email ?? "");
             }
-          } catch {}
+          } catch { /* on utilisera ce qu'on a */ }
         }
         setPrenom(p);
         setNom(n);
@@ -281,40 +289,40 @@ export default function DataForm({
     const nouvelles = sites.includes(id) ? sites.filter((x) => x !== id) : [...sites, id];
     setSites(nouvelles);
     // Si le motif choisi est propre à un site désélectionné, on le retire.
-    if (motif && !RAISONS_COMMUN.some((r) => r.id === motif)) {
-      const dispo = nouvelles.flatMap((sid) => RAISONS_SITE[sid].map((r) => r.id));
-      if (!dispo.includes(motif)) {
+    if (motif) {
+      const s = siteDepuisMotif(motif);
+      if (s && !nouvelles.includes(s)) {
         setMotif(null);
         setPrecision("");
+        setLien("");
+        setDescription("");
       }
     }
   };
 
+  // ── Envoi (multipart : champs + pièces jointes) ────────────────────────
   const envoyer = async () => {
-    if (!peutContinuer() || envoi) return;
+    if (envoi) return;
     setEnvoi(true);
     setErreurEnvoi("");
-    const sitesTxt = sites.map((sid) => SITES.find((x) => x.id === sid)?.label ?? sid).join(", ");
-    const lignes: string[] = ["Sites : " + sitesTxt];
+    const lignes = ["Sites : " + sites.map((sid) => SITES.find((x) => x.id === sid)?.label ?? sid).join(", ")];
     if (precision.trim()) lignes.push("Précision : " + precision.trim());
     if (lien.trim()) lignes.push("Lien : " + lien.trim());
+    if (description.trim()) lignes.push("Précision : " + description.trim());
     const message = (lignes.join("\n") + "\n\n" + details).slice(0, 5000);
+    const fd = new FormData();
+    fd.append("prenom", prenom.trim());
+    fd.append("nom", nom.trim());
+    fd.append("email", email.trim());
+    fd.append("sujet", motif ?? "question");
+    fd.append("message", message);
+    fd.append("site", hp); // honeypot
+    fd.append("turnstile", jeton ?? "");
+    fichiers.forEach((f) => fd.append("pieces", f, f.name));
     try {
-      const res = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          prenom: prenom.trim(),
-          nom: nom.trim(),
-          email: email.trim(),
-          sujet: SUJET_API[motif ?? "A"],
-          message,
-          site: hp,
-          turnstile: jeton ?? "",
-        }),
-      });
+      const res = await fetch("/api/contact", { method: "POST", body: fd });
       if (res.ok) {
-        setEnvoye(true);
+        setEtape("success");
         // Retour automatique vers la page d'origine (provenance vérifiée).
         redirection.current = window.setTimeout(() => { window.location.href = retour; }, 6000);
         return;
@@ -328,377 +336,440 @@ export default function DataForm({
     setEnvoi(false);
   };
 
-  // Raccourcis clavier : chiffre = choisir l'option n, Entrée = continuer.
+  // ── Raccourcis clavier : chiffre = option n, Entrée = continuer ────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (envoye) return;
+      if (envoi || etape === "success" || e.metaKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
-      if (e.key === "Enter") {
-        if (!peutContinuer()) return;
-        if (derniere) void envoyer();
-        else suivant();
-        return;
+      const dansChamp = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+      if (!dansChamp && e.key >= "1" && e.key <= "9") {
+        const btns = document.querySelectorAll<HTMLButtonElement>(".df5 .df5-choice");
+        const b = btns[Number(e.key) - 1];
+        if (b) { e.preventDefault(); b.click(); return; }
       }
-      const n = parseInt(e.key, 10);
-      if (n >= 1 && n <= 9) {
-        const btns = document.querySelectorAll<HTMLButtonElement>(".df-zone .df-option");
-        if (btns[n - 1]) btns[n - 1].click();
-      }
+      if (e.key !== "Enter" || e.repeat) return;
+      if (t && (t.tagName === "BUTTON" || t.tagName === "A")) return;
+      // Depuis un textarea, seul Ctrl (ou Cmd) + Entrée valide.
+      if (dansChamp && t.tagName === "TEXTAREA" && !e.ctrlKey) return;
+      if (e.shiftKey) return;
+      e.preventDefault();
+      avancer();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // ── Écrans ─────────────────────────────────────────────────────────────
-
-  const champ = (valeur: string, maj: (s: string) => void, idChamp: string, type: string, placeholder: string, max?: number) => (
-    <input
-      id={idChamp}
-      className="df-field"
-      type={type}
-      placeholder={placeholder}
-      value={valeur}
-      maxLength={max}
-      autoComplete={type === "email" ? "email" : "off"}
-      onChange={(e) => maj(e.target.value)}
-    />
-  );
-
-  const etapeDemande = () => {
-    const r = motif;
-    let titre = "";
-    if (r === "B") titre = "Quelle fiche est concernée ?";
-    else if (r === "C") titre = "Signalez le bug";
-    else if (r === "D") titre = "Signalez le phishing";
-    else if (r === "E") titre = "Quel droit voulez-vous exercer ?";
-    else if (r === "F") titre = "Quel est votre sujet API ?";
-    else if (r === "G") titre = "Quel média ou structure représentez-vous ?";
-    else if (r === "H") titre = "De quelle nature est votre demande ?";
-    else titre = "Quelle offre est concernée ?";
-
-    let corps: React.ReactNode = null;
-    if (r === "B") {
-      corps = (<>
-        <div>
-          <label className="df-lbl" htmlFor="df-precision">Nom de l&apos;élu ou de la structure</label>
-          {champ(precision, setPrecision, "df-precision", "text", "Ex : fiche député, nom...", 200)}
-        </div>
-        <div>
-          <label className="df-lbl" htmlFor="df-lien">Lien de la page concernée (URL)</label>
-          {champ(lien, setLien, "df-lien", "url", "https://dataparl.fr/...", 2000)}
-        </div>
-      </>);
-    } else if (r === "C" || r === "D" || r === "J") {
-      corps = (<>
-        <div>
-          <label className="df-lbl" htmlFor="df-lien">{r === "J" ? "Lien de l'offre" : "Lien ou URL de la page concernée"}</label>
-          {champ(lien, setLien, "df-lien", "url", "https://dataparl.fr/...", 2000)}
-        </div>
-        <div>
-          <label className="df-lbl" htmlFor="df-precision">Décrivez brièvement le problème</label>
-          {champ(precision, setPrecision, "df-precision", "text", r === "J" ? "Ex : annonce périmée, coordonnées erronées..." : "Ex : erreur 500, bouton inactif, faux e-mail reçu...", 300)}
-        </div>
-        <p className="df-note">Astuce : une capture d&apos;écran peut être jointe par e-mail en réponse à l&apos;accusé de réception.</p>
-      </>);
-    } else if (r === "E") {
-      corps = (
-        <div>
-          <label className="df-lbl" htmlFor="df-precision">Précisez le droit RGPD souhaité</label>
-          <select id="df-precision" className="df-field" value={precision} onChange={(e) => setPrecision(e.target.value)}>
-            <option value="">Sélectionner un droit...</option>
-            <option value="Accès">Droit d&apos;accès</option>
-            <option value="Rectification">Droit de rectification</option>
-            <option value="Suppression">Droit à l&apos;effacement / suppression</option>
-            <option value="Autre">Autre demande RGPD</option>
-          </select>
-        </div>
-      );
-    } else if (r === "F") {
-      corps = (
-        <div>
-          <label className="df-lbl" htmlFor="df-precision">Sujet API</label>
-          <select id="df-precision" className="df-field" value={precision} onChange={(e) => setPrecision(e.target.value)}>
-            <option value="">Sélectionner...</option>
-            <option value="Créer ou renouveler une clé API">Créer ou renouveler une clé API</option>
-            <option value="Licence et réutilisation">Licence et réutilisation</option>
-            <option value="Quotas et limites">Quotas et limites</option>
-            <option value="Documentation">Documentation</option>
-            <option value="Autre sujet API">Autre sujet API</option>
-          </select>
-        </div>
-      );
-    } else if (r === "G") {
-      corps = (<>
-        <div>
-          <span className="df-lbl">Média ou structure</span>
-          <div className="df-chips" role="group" aria-label="Médias courants">
-            {MEDIAS.map((m) => (
-              <button key={m} type="button" className={"df-chip" + (precision === m ? " selected" : "")} onClick={() => setPrecision(m)}>{m}</button>
-            ))}
-          </div>
-        </div>
-        <div>
-          <label className="df-lbl" htmlFor="df-precision">Autre : saisissez librement</label>
-          {champ(MEDIAS.includes(precision) ? "" : precision, (s) => setPrecision(s), "df-precision", "text", "Ex : un média local, un freelance...", 200)}
-        </div>
-      </>);
-    } else {
-      // H : demande légale, pré-choix de nature.
-      corps = (
-        <div>
-          <label className="df-lbl" htmlFor="df-precision">Nature de la demande</label>
-          <select id="df-precision" className="df-field" value={precision} onChange={(e) => setPrecision(e.target.value)}>
-            <option value="">Sélectionner...</option>
-            <option value="Retrait ou correction d'un contenu">Retrait ou correction d&apos;un contenu</option>
-            <option value="Données personnelles (RGPD)">Données personnelles (RGPD)</option>
-            <option value="Atteinte à la réputation, diffamation">Atteinte à la réputation, diffamation</option>
-            <option value="Droit à l'image">Droit à l&apos;image</option>
-            <option value="Propriété intellectuelle">Propriété intellectuelle</option>
-            <option value="Mise en demeure ou procédure">Mise en demeure ou procédure</option>
-            <option value="Autre demande juridique">Autre demande juridique</option>
-          </select>
-        </div>
-      );
-    }
-
-    return (
-      <div className="df-stack">
-        <h2 className="df-h2">{titre}</h2>
-        {corps}
-      </div>
-    );
+  // ── Petits helpers de rendu ───────────────────────────────────────────
+  const titre = (m: Motif): string => {
+    const t: Record<Motif, string> = {
+      erreur: "Quelle fiche est concernée ?",
+      bug: "Signalez le bug",
+      phishing: "Signalez le phishing",
+      offre: "Quelle offre est concernée ?",
+      rgpd: "Quel droit voulez-vous exercer ?",
+      api: "Quel est votre sujet API ?",
+      presse: "Quel média représentez-vous ?",
+      legal: "De quelle nature est votre demande ?",
+      question: "",
+    };
+    return t[m];
   };
 
+  const champ = (valeur: string, maj: (s: string) => void, idChamp: string, lbl: string, type: string, placeholder: string, max?: number, auto?: string) => (
+    <div className="df5-field">
+      <label htmlFor={idChamp}>{lbl}</label>
+      <input
+        id={idChamp}
+        type={type}
+        placeholder={placeholder}
+        value={valeur}
+        maxLength={max}
+        autoComplete={auto ?? "off"}
+        onChange={(e) => maj(e.target.value)}
+      />
+    </div>
+  );
+
+  const choix = <T extends string>(liste: { v: T; t: string; d?: string }[], courante: T | null, multi: boolean, surChoix: (v: T) => void) => (
+    <div className="df5-choices" role="group">
+      {liste.map((o, i) => (
+        <button
+          key={o.v}
+          type="button"
+          className={"df5-choice" + ((multi ? (courante as unknown) : courante) === o.v || (multi && courante !== null && (courante as unknown as string[]).includes(o.v)) ? " selected" : "")}
+          aria-pressed={courante === o.v || (multi && (courante as unknown as string[]).includes?.(o.v) === true)}
+          onClick={() => surChoix(o.v)}
+        >
+          <span className="df5-num">{i + 1}</span>
+          <span className="df5-copy">
+            <strong>{o.t}</strong>
+            {o.d ? <small>{o.d}</small> : null}
+          </span>
+          <span className="df5-tick">✓</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  // ── Rail latéral ──────────────────────────────────────────────────────
+  const rail = (
+    <aside className="df5-rail" aria-label="Progression du formulaire">
+      <h2 className="df5-rail-h2">Votre demande</h2>
+      <div>
+        {GROUPES.map((g, i) => {
+          const actif = g.etapes.includes(etape);
+          const passe = g.etapes.some((e) => ORDRE.indexOf(e) < position && chemin.includes(e)) && !actif;
+          const termine = etape === "success" || passe;
+          return (
+            <div key={g.label} className={"df5-railitem" + (actif ? " current" : passe ? " done" : "")} aria-current={actif ? "step" : undefined}>
+              <span className={"df5-tile" + (g.tone ? " " + g.tone : "")}>
+                <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d={g.d} /></svg>
+              </span>
+              <span>{g.label}</span>
+              <span className="df5-state">{termine ? "✓" : ""}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="df5-railprogress">
+        <div className="df5-progresshead">
+          <span>{etape === "success" ? "Parcours terminé" : "Progression"}</span>
+          <span>{etape === "success" ? "Terminé" : Math.min(index + 1, total) + " / " + total}</span>
+        </div>
+        <div className="df5-progress"><div className="df5-progressfill" style={{ width: (etape === "success" ? 100 : Math.max(7, (Math.min(index + 1, total) / total) * 100)) + "%" }} /></div>
+      </div>
+    </aside>
+  );
+
+  // ── Écrans ───────────────────────────────────────────────────────────
   const ecran = () => {
-    if (etape === 0) {
+    if (etape === "welcome") {
       return (
-        <div className="df-center df-stack" style={{ maxWidth: "36rem", margin: "0 auto" }}>
-          <h1 className="df-h1">Une question, une correction, une idée ?</h1>
-          <p className="df-sub" style={{ margin: "0 0 1.5rem" }}>2 minutes maximum.</p>
-          <div><button type="button" className="df-btn" onClick={suivant}>Commencer</button></div>
-        </div>
-      );
-    }
-    if (etape === 1) {
-      return (
-        <div className="df-stack">
-          <h2 className="df-h2">Vous avez déjà un compte DataParl&apos; ?</h2>
-          <div className="df-grid2">
-            <button type="button" className={"df-option" + (compte === "oui" ? " selected" : "")} onClick={() => choisirCompte(true)}>
-              <span className="df-ico-tile">Σ</span>
-              <span className="df-titre">Oui, j&apos;ai un compte</span>
-            </button>
-            <button type="button" className={"df-option" + (compte === "non" ? " selected" : "")} onClick={() => choisirCompte(false)}>
-              <span className="df-ico-tile" style={{ background: "var(--df-line)" }}>→</span>
-              <span className="df-titre">Continuer sans compte</span>
-            </button>
+        <div className="df5-step">
+          <h1>Une question, une <mark>correction</mark>, une idée ?</h1>
+          <p className="df5-lead">Parlez-nous de votre demande. Nous vous guidons en quelques étapes, simplement.</p>
+          <div className="df5-notebox">
+            <strong>Environ 2 minutes</strong>
+            <p>Votre message sera transmis à l'équipe DataParl'. Nous vous répondrons par e-mail.</p>
           </div>
-          <p className="df-note">Au clavier : 1 ou 2, puis Entrée.</p>
         </div>
       );
     }
-    if (etape === 9) {
+    if (etape === "account") {
+      return (
+        <div className="df5-step">
+          <h1>Vous avez déjà un <mark>compte DataParl'</mark> ?</h1>
+          <p className="df5-lead">Vous pouvez aussi nous écrire sans vous connecter.</p>
+          {choix(
+            [{ v: "oui", t: "Oui, j'ai un compte", d: "Utiliser mon identité DataParl'" }, { v: "non", t: "Continuer sans compte", d: "Renseigner mes coordonnées manuellement" }],
+            compte,
+            false,
+            (v) => { if (v === "oui") void choisirCompte(true); else continuerSansCompte(); }
+          )}
+          <p className="df5-helper">Au clavier : 1 ou 2, puis Entrée.</p>
+        </div>
+      );
+    }
+    if (etape === "verify") {
       if (verification) {
         return (
-          <div className="df-stack df-center">
-            <div className="df-spinner" />
-            <p className="df-lead">Vérification de votre session auth.dataparl.fr...</p>
+          <div className="df5-step">
+            <div className="df5-spinner" />
+            <h1>Vérification de votre <mark>session</mark></h1>
+            <p className="df5-lead">Un instant, nous consultons votre session auth.dataparl.fr...</p>
           </div>
         );
       }
       if (!sessionTrouvee) {
         return (
-          <div className="df-stack">
-            <h2 className="df-h2">Aucune session active trouvée</h2>
-            <p className="df-lead">Connectez-vous sur auth.dataparl.fr pour que vos informations soient remplies automatiquement.</p>
-            <div className="df-nav-group">
-              <a className="df-btn" href="https://auth.dataparl.fr/?hote=forms.dataparl.fr&amp;suite=%2Fcontact">Se connecter</a>
-              <button type="button" className="df-lien" onClick={continuerSansCompte}>Continuer sans compte</button>
+          <div className="df5-step">
+            <h1>Aucune session <mark>active</mark> trouvée</h1>
+            <p className="df5-lead">Connectez-vous sur auth.dataparl.fr pour que vos informations soient remplies automatiquement.</p>
+            <div className="df5-buttons">
+              <a className="df5-btn subtle" href="https://auth.dataparl.fr/?hote=forms.dataparl.fr&amp;suite=%2Fcontact">Se connecter</a>
+              <button type="button" className="df5-btn" onClick={continuerSansCompte}>Continuer sans compte</button>
             </div>
           </div>
         );
       }
       return (
-        <div className="df-stack">
-          <h2 className="df-h2">C&apos;est bien vous ?</h2>
-          <div className="df-compte-carte">
-            <span className="df-compte-avatar">{(prenom || "?").charAt(0)}</span>
-            <span>
+        <div className="df5-step">
+          <h1>C'est bien <mark>vous</mark> ?</h1>
+          <div className="df5-ident">
+            <span className="df5-avatar">{(prenom || "?").charAt(0)}</span>
+            <span className="df5-meta">
               <b>{prenom} {nom}</b>
-              <br />
-              <span style={{ color: "var(--df-muted)" }}>{email}</span>
+              <small>{email}</small>
             </span>
           </div>
-          <div><button type="button" className="df-btn" onClick={suivant}>C&apos;est bien moi</button></div>
-          <p className="df-note"><button type="button" className="df-lien" onClick={continuerSansCompte}>Continuer sans compte</button></p>
-        </div>
-      );
-    }
-    if (etape === 2) {
-      return (
-        <div className="df-stack">
-          <h2 className="df-h2">Comment vous appeler ?</h2>
-          <div className="df-grid2">
-            <div>
-              <label className="df-lbl" htmlFor="df-prenom">Prénom</label>
-              {champ(prenom, setPrenom, "df-prenom", "text", "camille", 80)}
-            </div>
-            <div>
-              <label className="df-lbl" htmlFor="df-nom">Nom</label>
-              {champ(nom, setNom, "df-nom", "text", "durand", 80)}
-            </div>
+          <div className="df5-buttons">
+            <button type="button" className="df5-btn" onClick={suivant}>C'est bien moi</button>
+            <button type="button" className="df5-btn link" onClick={continuerSansCompte}>Continuer sans compte</button>
           </div>
         </div>
       );
     }
-    if (etape === 3) {
+    if (etape === "identity") {
       return (
-        <div className="df-stack">
-          <h2 className="df-h2">Sur quel e-mail vous répondre ?</h2>
-          {champ(email, setEmail, "df-email", "email", "nom@exemple.fr", 254)}
-          <p className="df-note">Un seul usage : vous répondre. Pas de newsletter, pas de spam.</p>
-          {email.length > 0 && !emailValide && <p className="df-erreur">Adresse invalide.</p>}
+        <div className="df5-step">
+          <h1>Comment vous <mark>appeler</mark> ?</h1>
+          <p className="df5-lead">Ces informations nous aident à personnaliser notre réponse.</p>
+          <div className="df5-formgrid">
+            {champ(prenom, setPrenom, "df5-prenom", "Prénom", "text", "Camille", 80, "given-name")}
+            {champ(nom, setNom, "df5-nom", "Nom", "text", "Durand", 80, "family-name")}
+          </div>
         </div>
       );
     }
-    if (etape === 4) {
-      const salut = prenom ? prenom + ", pour quel(s) site(s) ?" : "Pour quel(s) site(s) ?";
+    if (etape === "sites") {
       return (
-        <div className="df-stack">
-          <h2 className="df-h2">{salut}</h2>
-          <p className="df-sub">Vous pouvez en sélectionner plusieurs.</p>
-          {origineConnue && sites.length === 1 && (
-            <p className="df-note" style={{ margin: "-0.75rem 0 1rem" }}>Site d&apos;origine déjà sélectionné, vous pouvez en ajouter d&apos;autres.</p>
+        <div className="df5-step">
+          <h1>{prenom ? prenom + ", pour quel(s) " : "Pour quel(s) "}<mark>site(s)</mark> ?</h1>
+          <p className="df5-lead">Sélectionnez le ou les services concernés.</p>
+          {choix(SITES.map((s) => ({ v: s.id, t: s.label })), null, true, () => { /* géré ci-dessous */ })}
+          <p className="df5-helper">Vous pouvez sélectionner plusieurs réponses.</p>
+        </div>
+      );
+    }
+    if (etape === "subject") {
+      const dispo = MOTIFS.filter((m) => m.site === "all" || sites.includes(m.site));
+      return (
+        <div className="df5-step">
+          <h1>Pourquoi êtes-vous <mark>là</mark> ?</h1>
+          <p className="df5-lead">Choisissez le motif qui décrit le mieux votre demande.</p>
+          {choix(dispo.map((m) => ({ v: m.id, t: m.titre, d: m.desc })), motif, false, (v) => { setMotif(v); setErreurEtape(""); })}
+        </div>
+      );
+    }
+    if (etape === "detail" && motif) {
+      const m = motif;
+      let corps: React.ReactNode = null;
+      if (m === "erreur") {
+        corps = (
+          <>
+            {champ(precision, setPrecision, "df5-precision", "Nom de l'élu ou de la structure", "text", "Nom ou structure concernée", 200)}
+            {champ(lien, setLien, "df5-lien", "URL de la page (facultatif)", "url", "https://www.dataparl.fr/…", 2000)}
+          </>
+        );
+      } else if (m === "bug" || m === "phishing" || m === "offre") {
+        corps = (
+          <>
+            {champ(precision, setPrecision, "df5-precision", "Lien ou URL concerné", "url", "https://…", 2000)}
+            <div className="df5-field">
+              <label htmlFor="df5-description">Précision</label>
+              <textarea
+                id="df5-description"
+                maxLength={300}
+                className="df5-textarea-basse"
+                placeholder="Décrivez brièvement le problème"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
+            <p className="df5-helper">Vous pourrez joindre une capture d'écran à l'étape suivante.</p>
+          </>
+        );
+      } else if (m === "rgpd") {
+        corps = (
+          <div className="df5-field">
+            <label htmlFor="df5-precision">Votre droit</label>
+            <select id="df5-precision" value={precision} onChange={(e) => setPrecision(e.target.value)}>
+              <option value="">Sélectionnez une option</option>
+              <option value="Accès">Accès</option>
+              <option value="Rectification">Rectification</option>
+              <option value="Effacement et suppression">Effacement / suppression</option>
+              <option value="Autre">Autre</option>
+            </select>
+          </div>
+        );
+      } else if (m === "api") {
+        corps = (
+          <div className="df5-field">
+            <label htmlFor="df5-precision">Sujet API</label>
+            <select id="df5-precision" value={precision} onChange={(e) => setPrecision(e.target.value)}>
+              <option value="">Sélectionnez une option</option>
+              <option value="Créer ou renouveler une clé API">Créer ou renouveler une clé</option>
+              <option value="Licence et réutilisation">Licence et réutilisation</option>
+              <option value="Quotas et limites">Quotas et limites</option>
+              <option value="Documentation">Documentation</option>
+              <option value="Autre">Autre</option>
+            </select>
+          </div>
+        );
+      } else if (m === "presse") {
+        corps = (
+          <>
+            <p className="df5-sublabel">Choisissez un média ou renseignez une autre structure.</p>
+            <div className="df5-pills" role="group" aria-label="Médias courants">
+              {MEDIAS.map((x) => (
+                <button key={x} type="button" className={"df5-pill" + (precision === x ? " selected" : "")} onClick={() => setPrecision(x)}>{x}</button>
+              ))}
+            </div>
+            {champ(MEDIAS.includes(precision) ? "" : precision, setPrecision, "df5-precision", "Média ou structure", "text", "Autre média ou organisation", 200)}
+          </>
+        );
+      } else if (m === "legal") {
+        corps = (
+          <div className="df5-field">
+            <label htmlFor="df5-precision">Nature de la demande</label>
+            <select id="df5-precision" value={precision} onChange={(e) => setPrecision(e.target.value)}>
+              <option value="">Sélectionnez une option</option>
+              <option value="Retrait ou correction d'un contenu">Retrait ou correction d'un contenu</option>
+              <option value="Données personnelles (RGPD)">Données personnelles (RGPD)</option>
+              <option value="Diffamation">Diffamation</option>
+              <option value="Droit à l'image">Droit à l'image</option>
+              <option value="Propriété intellectuelle">Propriété intellectuelle</option>
+              <option value="Mise en demeure ou procédure">Mise en demeure ou procédure</option>
+              <option value="Autre">Autre</option>
+            </select>
+          </div>
+        );
+      }
+      return (
+        <div className="df5-step">
+          <h1><mark>{titre(m).replace(/^(\w+)/, (x) => x)}</mark></h1>
+          <p className="df5-lead">Quelques précisions pour traiter votre demande au mieux.</p>
+          {corps}
+        </div>
+      );
+    }
+    if (etape === "message") {
+      return (
+        <div className="df5-step">
+          <h1>Détaillez votre <mark>demande</mark></h1>
+          <p className="df5-lead">Donnez-nous le contexte nécessaire pour vous répondre au mieux.</p>
+          <div className="df5-field">
+            <label htmlFor="df5-message">Votre message</label>
+            <textarea
+              id="df5-message"
+              maxLength={5000}
+              placeholder="Expliquez-nous votre demande…"
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
+            />
+            <span className="df5-count"><span>{details.length}</span> / 5 000 caractères</span>
+          </div>
+          <p className="df5-helper">Au moins 5 caractères. Ne communiquez jamais votre mot de passe ou votre clé API.</p>
+          <PiecesJointes fichiers={fichiers} maj={setFichiers} />
+        </div>
+      );
+    }
+    if (etape === "email") {
+      return (
+        <div className="df5-step">
+          <h1>Sur quel <mark>e-mail</mark> vous répondre ?</h1>
+          <p className="df5-lead">Nous utiliserons cette adresse uniquement pour votre demande.</p>
+          {champ(email, setEmail, "df5-email", "Adresse e-mail", "email", "vous@exemple.fr", 254, "email")}
+          <p className="df5-helper">Un seul usage : vous répondre. Pas de newsletter, pas de spam.</p>
+        </div>
+      );
+    }
+    if (etape === "review") {
+      const lignesRecap: [string, string][] = [
+        ["Nom", (prenom + " " + nom).trim() || "—"],
+        ["E-mail", email || "—"],
+        ["Sites", sites.map((sid) => SITES.find((x) => x.id === sid)?.label ?? sid).join(", ")],
+        ["Motif", MOTIFS.find((m) => m.id === motif)?.titre ?? "—"],
+      ];
+      if (motif && motif !== "question") lignesRecap.push(["Précision", precision || description || "—"]);
+      if (lien.trim()) lignesRecap.push(["Lien", lien.trim()]);
+      lignesRecap.push(["Message", details]);
+      if (fichiers.length) lignesRecap.push(["Pièces jointes", fichiers.map((f) => f.name + " (" + tailleFormatee(f.size) + ")").join(", ")]);
+      return (
+        <div className="df5-step">
+          <h1>Vérifiez avant <mark>d'envoyer</mark></h1>
+          <p className="df5-lead">Relisez vos informations. Vous pouvez revenir en arrière pour les corriger.</p>
+          <div className="df5-summary">
+            {lignesRecap.map(([k, v]) => (
+              <div className="df5-summaryrow" key={k}>
+                <span className="df5-key">{k}</span>
+                <span className="df5-val">{v}</span>
+              </div>
+            ))}
+          </div>
+          <Turnstile jetonRecu={setJeton} />
+          {motif === "rgpd" && (
+            <div className="df5-notebox">
+              <strong>Demande RGPD</strong>
+              <p>Une réponse est due, dans le cadre du RGPD, sous un mois, sous réserve des exceptions prévues.</p>
+            </div>
           )}
-          <div className="df-grid2">
-            {SITES.map((s) => (
-              <button key={s.id} type="button" className={"df-option df-option-site" + (sites.includes(s.id) ? " selected" : "")} onClick={() => basculerSite(s.id)}>
-                <Marque site={s.id} />
-              </button>
-            ))}
-          </div>
+          <p className="df5-privacy">
+            <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+            Vos informations servent uniquement à vous répondre. Pas de newsletter, pas de spam.
+          </p>
+          {erreurEnvoi && <p className="df5-error" role="alert">{erreurEnvoi}</p>}
         </div>
       );
     }
-    if (etape === 5) {
-      return (
-        <div>
-          <h2 className="df-h2">Pourquoi êtes-vous là ?</h2>
-          <div className="df-scroll">
-            {raisonsActives.map((r) => (
-              <button key={r.id} type="button" className={"df-option" + (motif === r.id ? " selected" : "")} onClick={() => setMotif(r.id)}>
-                <span className="df-ico-tile"><r.Icone /></span>
-                <span>
-                  <span className="df-titre">{r.titre}</span>
-                  <br />
-                  <span className="df-desc">{r.desc}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      );
-    }
-    if (etape === 6) return etapeDemande();
-    if (etape === 7) {
-      return (
-        <div className="df-stack">
-          <h2 className="df-h2">Détaillez votre demande</h2>
-          <textarea
-            className="df-field"
-            rows={4}
-            maxLength={5000}
-            placeholder="Minimum 5 caractères..."
-            value={details}
-            onChange={(e) => setDetails(e.target.value)}
-          />
-        </div>
-      );
-    }
-    // étape 8 : récapitulatif + Turnstile.
-    const sitesTxt = sites.map((sid) => SITES.find((x) => x.id === sid)?.label ?? sid).join(", ");
-    const raisonTxt = raisonsActives.find((r) => r.id === motif)?.titre ?? "";
+    // success
     return (
-      <div className="df-stack">
-        <h2 className="df-h2">Vérifiez avant d&apos;envoyer</h2>
-        <div className="df-recap">
-          <div><b>Prénom, NOM :</b> {prenom} {nom}</div>
-          <div><b>Mail :</b> {email}</div>
-          <div><b>Sites :</b> {sitesTxt}</div>
-          <div><b>Motif :</b> {raisonTxt}</div>
-          {precision && <div><b>Précision :</b> {precision}</div>}
-          {lien && <div><b>Lien :</b> {lien}</div>}
-          <div><b>Détails :</b> {details}</div>
+      <div className="df5-step">
+        <div className="df5-successmark">✓</div>
+        <h1>Message bien <mark>transmis</mark> !</h1>
+        <p className="df5-lead">Votre demande a bien été prise en compte par l'équipe DataParl'. Nous vous répondons par e-mail.</p>
+        <div className="df5-decouvre">
+          <a href="https://www.dataparl.fr">Data<span className="df5-hl-jaune">Parl'</span></a>
+          <a href="https://jobs.dataparl.fr">Data<span className="df5-hl-violet">Parl'</span> Jobs</a>
         </div>
-        <Turnstile jetonRecu={setJeton} />
-        {motif === "E" && <p className="df-note">Une réponse est due dans le cadre du RGPD, sous un mois.</p>}
-        {erreurEnvoi && <p className="df-erreur" role="alert">{erreurEnvoi}</p>}
+        <div className="df5-buttons">
+          <a className="df5-btn" href={retour}>Revenir où vous étiez</a>
+        </div>
+        <p className="df5-helper">Retour automatique vers votre page dans quelques secondes.</p>
       </div>
     );
   };
 
-  // ── Rendu ───────────────────────────────────────────────────────────────
-
-  if (envoye) {
-    return (
-      <div className="df-zone">
-        <h1 className="df-h1-cache">Contact</h1>
-        <header className="df-entete">
-          <a className="df-logo" href="https://www.dataparl.fr">Data<span className="df-surligne">Parl&apos;</span></a>
-        </header>
-        <main className="df-main">
-          <div className="df-center df-stack" style={{ maxWidth: "32rem", margin: "0 auto" }}>
-            <div className="df-succes-check">✓</div>
-            <h2 className="df-h2" style={{ fontSize: "1.6rem" }}>Message bien transmis !</h2>
-            <p className="df-lead">Votre demande a bien été prise en compte par l&apos;équipe DataParl&apos;.</p>
-            <div className="df-decouvre">
-              <a href="https://www.dataparl.fr">Data<span className="df-hl-jaune">Parl&apos;</span></a>
-              <a href="https://jobs.dataparl.fr">Data<span className="df-hl-violet">Parl&apos;</span> Jobs</a>
-            </div>
-            <div><a className="df-btn" href={retour}>Revenir où vous étiez</a></div>
-            <p className="df-note">Retour automatique vers votre page dans quelques secondes.</p>
-          </div>
-        </main>
-        <footer className="df-footer">
-          <a href="https://www.dataparl.fr/informations-legales">Informations légales</a>
-          <a href="https://status.dataparl.fr">Statut des services</a>
-          <span className="df-copyright">© 2026 DataParl&apos; : le Parlement, pièce par pièce.</span>
-        </footer>
-      </div>
-    );
-  }
-
+  // ── Rendu ─────────────────────────────────────────────────────────────
   return (
-    <div className="df-zone">
-      <h1 className="df-h1-cache">Contact</h1>
+    <div className="df5">
       {/* Honeypot anti-spam : jamais visible, le serveur rejette s'il est rempli. */}
-      <input type="text" name="site" className="df-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={hp} onChange={(e) => setHp(e.target.value)} />
-      <header className="df-entete">
-        <a className="df-logo" href="https://www.dataparl.fr">Data<span className="df-surligne">Parl&apos;</span></a>
-        <div className="df-progress"><div className="df-progress-fill" style={{ width: progression + "%" }} /></div>
+      <input type="text" name="site" className="df5-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={hp} onChange={(e) => setHp(e.target.value)} />
+      <header className="df5-topbar">
+        <div className="df5-topinner">
+          <div className="df5-brandwrap">
+            <a href="https://www.dataparl.fr" className="df5-brand" aria-label="DataParl', accueil">Data<mark>Parl'</mark></a>
+            <span className="df5-byline">Formulaire de contact</span>
+          </div>
+          <div className="df5-topright">
+            <a href="https://www.dataparl.fr">Retour au site <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></a>
+            <span>DataForm'</span>
+          </div>
+        </div>
       </header>
-      <main className="df-main">{ecran()}</main>
-      <footer className="df-nav">
-        <div>
-          {index > 0 && (
-            <button type="button" className="df-btn-nav ghost" onClick={precedent} title="Précédent" aria-label="Étape précédente"><IcoGauche /></button>
+      <div className="df5-wrap">
+        {etape !== "success" ? rail : null}
+        <main className="df5-center">
+          <div className="df5-app" aria-live="polite">
+            {ecran()}
+            {erreurEtape && etape !== "review" && <p className="df5-error" role="alert">{erreurEtape}</p>}
+          </div>
+          {etape !== "success" && (
+            <div className="df5-bottom">
+              <button type="button" className={"df5-inlineback" + (etape === "welcome" ? " df5-cache" : "")} onClick={precedent} aria-label="Étape précédente">
+                <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg> Précédent
+              </button>
+              <div className="df5-right">
+                <span className="df5-shortcut">{etape === "message" ? "Ctrl + Entrée pour continuer" : "Entrée pour continuer"}</span>
+                {etape !== "verify" && (
+                  <button type="button" className="df5-btn" onClick={avancer} disabled={envoi}>
+                    {etape === "review" ? (envoi ? "Envoi..." : "Envoyer ma demande") : etape === "welcome" ? "Commencer" : "Continuer"}
+                    <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d={etape === "review" ? "m5 12 4 4L19 6" : "M5 12h14m-6-6 6 6-6 6"} /></svg>
+                  </button>
+                )}
+              </div>
+            </div>
           )}
+        </main>
+      </div>
+      <footer className="df5-footer">
+        <div className="df5-footinner">
+          <span>© 2026 DataParl' : le Parlement, pièce par pièce.</span>
+          <div className="df5-links">
+            <a href="https://www.dataparl.fr/informations-legales" target="_blank" rel="noopener">Informations légales</a>
+            <a href="https://status.dataparl.fr" target="_blank" rel="noopener">Statut des services</a>
+          </div>
         </div>
-        <div className="df-nav-group">
-          {derniere ? (
-            <button type="button" className="df-btn-envoyer" onClick={() => void envoyer()} disabled={!peutContinuer()}>
-              {envoi ? "Envoi..." : "Envoyer ma demande"}
-            </button>
-          ) : (
-            <button type="button" className="df-btn-nav solid" onClick={suivant} disabled={!peutContinuer()} title="Suivant" aria-label="Étape suivante"><IcoDroite /></button>
-          )}
-        </div>
-      </footer>
-      <footer className="df-footer">
-        <a href="https://www.dataparl.fr/informations-legales">Informations légales</a>
-        <a href="https://status.dataparl.fr">Statut des services</a>
-        <span className="df-copyright">© 2026 DataParl&apos; : le Parlement, pièce par pièce.</span>
       </footer>
     </div>
   );
