@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
+import CapsuleV6 from "@/app/_components/CapsuleV6";
 import GestionCles from "@/app/(apisite)/espace-api/GestionCles";
 
 export const metadata: Metadata = { title: "Mon espace API", robots: { index: false, follow: false } };
 
-// Rubrique API du centre de compte my.dataparl.fr : la gestion de clé de
-// l'espace API, servie dans la charte du site public (même en-tête et même
-// pied de page que le centre de compte), sans renvoi vers www/mon-compte
-// puisque le visiteur y est déjà.
+// Mon espace API (v6) : la coque du centre de compte autour de la gestion
+// des clés existante, relookée dans la même charte.
 
 export default function MonEspaceApi() {
   return (
-    <div className="etroit">
-      <h1>Mon espace <span className="surligne">API</span></h1>
+    <CapsuleV6>
+      <h1>Mon espace <mark>API</mark></h1>
       <GestionCles />
-    </div>
+    </CapsuleV6>
   );
 }

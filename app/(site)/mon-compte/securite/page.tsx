@@ -2,17 +2,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { startRegistration } from "@simplewebauthn/browser";
 import type { Session, UserIdentity } from "@supabase/supabase-js";
+import CapsuleV6 from "@/app/_components/CapsuleV6";
 import { authBrowser, sessionActuelle } from "@/lib/supabaseBrowser";
-import StyleCompte from "../style-compte";
+
+// Sécurité et connexion (v6) : méthodes de connexion, adresse email, mot de
+// passe, validation en deux étapes (TOTP), clés d'accès et mon activité.
+// Chaque action réussie ici signale l'événement à /api/compte/securite/evenement :
+// le serveur relit l'état réel du compte puis envoie l'e-mail de notification.
 
 const NOMS: Record<string, string> = { email: "Code par email", google: "Google", google2: "Google (2ᵉ compte)", github: "GitHub", twitter: "X", slack_oidc: "Slack" };
 const PROC: Array<"google" | "google2" | "github" | "twitter"> = ["google", "google2", "github", "twitter"];
 
-// Sécurité et connexion : méthodes de connexion, adresse email, mot de passe,
-// validation en deux étapes (TOTP), clés d'accès (à venir) et mon activité.
-// Chaque action réussie ici signale l'événement à /api/compte/securite/evenement :
-// le serveur relit l'état réel du compte puis envoie l'e-mail de notification.
 type Facteur = { id: string; nom: string };
+
+const secondaire = { background: "#f1f3f6", color: "#102044" };
 
 export default function Securite() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -37,7 +40,7 @@ export default function Securite() {
   const [autresMethodes, setAutresMethodes] = useState(false);
 
   const appel = useCallback(async (url: string, init: RequestInit = {}) => {
-    return fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}), Authorization: `Bearer ${(await sessionActuelle())?.access_token}` } });
+    return fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}), Authorization: "Bearer " + ((await sessionActuelle())?.access_token ?? "") } });
   }, []);
 
   // Signalement silencieux d'un événement de sécurité : la route serveur
@@ -95,14 +98,16 @@ export default function Securite() {
     window.history.replaceState(null, "", "/mon-compte/securite");
   }, [session, signaler]);
 
-  if (session === undefined) return <p className="meta">Chargement…</p>;
+  if (session === undefined) return <CapsuleV6><p className="muted">Chargement…</p></CapsuleV6>;
   if (!session) {
     return (
-      <div className="card">
-        <h1>Sécurité et connexion</h1>
-        <p>Connecte-toi pour gérer la sécurité de ton compte.</p>
-        <a className="btn" href="/connexion?suite=/mon-compte/securite">Se connecter</a>
-      </div>
+      <CapsuleV6>
+        <h1>Sécurité et <mark>connexion</mark></h1>
+        <section>
+          <p>Connecte-toi pour gérer la sécurité de ton compte.</p>
+          <a className="cv6-bouton" href="/connexion?suite=/mon-compte/securite">Se connecter</a>
+        </section>
+      </CapsuleV6>
     );
   }
 
@@ -182,7 +187,7 @@ export default function Securite() {
   async function desactiver2fa() {
     if (!window.confirm("Désactiver la validation en deux étapes ?")) return;
     setEnCours(true);
-    for (const f of facteurs) await authBrowser().auth.mfa.unenroll({ factorId: f.id });
+    facteurs.forEach((f) => { authBrowser().auth.mfa.unenroll({ factorId: f.id }); });
     setEnCours(false);
     setFacteurs([]);
     signaler({ type: "2fa" });
@@ -214,7 +219,7 @@ export default function Securite() {
   }
 
   async function retirerCle(id: string, nom: string) {
-    if (!window.confirm(`Retirer la clé d'accès ${nom} ?`)) return;
+    if (!window.confirm("Retirer la clé d'accès " + nom + " ?")) return;
     setEnCours(true);
     await appel("/api/compte/passkeys?id=" + encodeURIComponent(id), { method: "DELETE" });
     setCles((c) => c.filter((x) => x.id !== id));
@@ -229,7 +234,7 @@ export default function Securite() {
       provider: provider as "google",
       // Retour sur cette page avec ?lie= : le signalement part au retour,
       // quand la méthode est réellement reliée côté serveur.
-      options: { redirectTo: `${window.location.origin}/mon-compte/securite?lie=${provider}` },
+      options: { redirectTo: window.location.origin + "/mon-compte/securite?lie=" + provider },
     });
     if (error) {
       const m = error.message ?? "";
@@ -239,13 +244,13 @@ export default function Securite() {
           ? "Ce compte est déjà relié à un autre compte DataParl'. Supprime d'abord l'autre compte (ou écris-nous via le formulaire de contact) pour pouvoir l'associer ici."
           : /provider|unsupported|not enabled|disabled/i.test(m)
             ? "Ce moyen de connexion n'est pas encore activé sur DataParl', l'équipe travaille dessus."
-            : `L'association n'a pas abouti : ${m}. Réessaie.`,
+            : "L'association n'a pas abouti : " + m + ". Réessaie.",
       });
     }
   }
 
   async function retirer(identite: UserIdentity) {
-    if (!window.confirm(`Retirer ${NOMS[identite.provider] ?? identite.provider} de tes méthodes de connexion ?`)) return;
+    if (!window.confirm("Retirer " + (NOMS[identite.provider] ?? identite.provider) + " de tes méthodes de connexion ?")) return;
     const { error } = await authBrowser().auth.unlinkIdentity(identite);
     if (error) return setMessage({ ok: false, texte: "Retrait impossible : garde au moins une méthode de connexion." });
     await chargerIdentites();
@@ -256,29 +261,26 @@ export default function Securite() {
   }
 
   return (
-    <div className="etroit">
-      <StyleCompte />
-      <h1>Sécurité et <span className="surligne">connexion</span></h1>
-      <p className="meta fil-compte"><a className="lien" href="/mon-compte">Compte</a> / Sécurité et connexion</p>
+    <CapsuleV6>
+      <h1>Sécurité et <mark>connexion</mark></h1>
       {message && <p className={message.ok ? "ok" : "erreur"} role="status">{message.texte}</p>}
 
-      <section className="section-compte">
+      <section>
         <h2>Adresse email</h2>
-        <p style={{ margin: "12px 0 4px" }}>{emailPrincipal} <span className="meta">(adresse principale : connexion et e-mails du compte)</span></p>
+        <p>{emailPrincipal} <span className="muted">(adresse principale : connexion et e-mails du compte)</span></p>
         <form onSubmit={changerEmailPrincipal}>
-          <div className="grille-2" style={{ textAlign: "left" }}>
-            <div><label htmlFor="s-email">Nouvelle adresse principale</label>
-              <input id="s-email" type="email" required maxLength={320} value={nouvelEmail} onChange={(e) => setNouvelEmail(e.target.value)} autoComplete="email" placeholder="prenom.nom@exemple.fr" /></div>
-          </div>
-          <p><button className="btn secondaire" type="submit" disabled={enCours}>Changer mon adresse principale</button></p>
+          <label className="field">Nouvelle adresse principale
+            <input type="email" required maxLength={320} value={nouvelEmail} onChange={(e) => setNouvelEmail(e.target.value)} autoComplete="email" placeholder="prenom.nom@exemple.fr" />
+          </label>
+          <p><button type="submit" disabled={enCours}>Changer mon adresse principale</button></p>
         </form>
-        <p className="meta">Selon la configuration, un e-mail de confirmation t'attendra à la nouvelle adresse. Tes alertes et ta newsletter suivent le changement.</p>
+        <p className="muted">Selon la configuration, un e-mail de confirmation t'attendra à la nouvelle adresse. Tes alertes et ta newsletter suivent le changement.</p>
       </section>
 
-      <section className="section-compte">
+      <section>
         <h2>Méthodes de connexion</h2>
         {fournisseurs.includes("email") && (
-          <p style={{ margin: "12px 0 4px" }}>Code par email <span className="meta">(connecté)</span></p>
+          <div className="line"><span>Code par email</span><span className="muted">connecté</span></div>
         )}
         {PROC.map((p) => {
           const identite = identites.find((i) => i.provider === p);
@@ -287,37 +289,40 @@ export default function Securite() {
           if (p === "google2" && !identite && !autresMethodes) return null;
           const adresse = identite ? String(identite.identity_data?.email ?? "") : "";
           return (
-            <p key={p} style={{ margin: "12px 0", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-              <span>{NOMS[p]} <span className="meta">({identite ? `connecté : ${adresse || "compte OAuth"}` : "non associé"})</span></span>
-              {identite ? (
-                <button className="lien" onClick={() => retirer(identite)} disabled={enCours}>Retirer</button>
-              ) : (
-                <button className="secondaire" style={{ marginTop: 0, padding: "6px 12px", fontSize: "0.9rem" }} onClick={() => associer(p)} disabled={enCours}>Associer</button>
-              )}
-            </p>
+            <div key={p} className="line">
+              <span>{NOMS[p]}</span>
+              <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                <span className="muted">{identite ? "connecté : " + (adresse || "compte OAuth") : "non associé"}</span>
+                {identite ? (
+                  <button className="lien" onClick={() => retirer(identite)} disabled={enCours}>Retirer</button>
+                ) : (
+                  <button style={secondaire} onClick={() => associer(p)} disabled={enCours}>Associer</button>
+                )}
+              </span>
+            </div>
           );
         })}
         {!identites.some((i) => i.provider === "google2") && !autresMethodes && (
-          <button className="lien" onClick={() => setAutresMethodes(true)}>Ajouter un autre compte Google</button>
+          <p><button className="lien" onClick={() => setAutresMethodes(true)}>Ajouter un autre compte Google</button></p>
         )}
-        <p className="meta">Garde toujours au moins une méthode de connexion active.</p>
+        <p className="muted">Garde toujours au moins une méthode de connexion active.</p>
       </section>
 
-      <section className="section-compte">
+      <section>
         <h2>Mot de passe</h2>
         <form onSubmit={enregistrerMotDePasse}>
-          <div className="grille-2" style={{ textAlign: "left" }}>
-            <div><label htmlFor="s-mdp">Nouveau mot de passe</label>
-              <input id="s-mdp" type="password" required minLength={8} maxLength={128} value={mdp} onChange={(e) => setMdp(e.target.value)} autoComplete="new-password" /></div>
-            <div><label htmlFor="s-mdp2">Confirme le mot de passe</label>
-              <input id="s-mdp2" type="password" required minLength={8} maxLength={128} value={mdp2} onChange={(e) => setMdp2(e.target.value)} autoComplete="new-password" /></div>
-          </div>
-          <p><button className="btn" type="submit" disabled={enCours}>Définir ou changer mon mot de passe</button></p>
+          <label className="field">Nouveau mot de passe
+            <input type="password" required minLength={8} maxLength={128} value={mdp} onChange={(e) => setMdp(e.target.value)} autoComplete="new-password" />
+          </label>
+          <label className="field">Confirmation
+            <input type="password" required minLength={8} maxLength={128} value={mdp2} onChange={(e) => setMdp2(e.target.value)} autoComplete="new-password" />
+          </label>
+          <p><button type="submit" disabled={enCours}>Définir ou changer mon mot de passe</button></p>
         </form>
-        <p className="meta">Une fois défini, tu pourras aussi te connecter avec ton email et ce mot de passe. Les autres méthodes (Google, GitHub, X) restent disponibles.</p>
+        <p className="muted">Une fois défini, tu pourras aussi te connecter avec ton email et ce mot de passe. Les autres méthodes (Google, GitHub, X) restent disponibles.</p>
       </section>
 
-      <section className="section-compte">
+      <section>
         <h2>Validation en deux étapes</h2>
         {facteurs.length > 0 ? (
           <>
@@ -328,49 +333,52 @@ export default function Securite() {
           <form onSubmit={valider2fa}>
             <p>Scanne ce QR code avec ton application d'authentification (Google Authenticator, 1Password, Aegis…), puis saisis le code à 6 chiffres.</p>
             <p>{qr && <img src={qr} alt="QR code de validation en deux étapes" width={180} height={180} />}</p>
-            <p className="meta">Code secret si tu ne peux pas scanner : <code>{secret}</code></p>
-            <label htmlFor="s-code">Code à 6 chiffres</label>
-            <input id="s-code" type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" />
-            <p><button className="btn" type="submit" disabled={enCours}>Valider et activer</button></p>
+            <p className="muted">Code secret si tu ne peux pas scanner : <code>{secret}</code></p>
+            <label className="field">Code à 6 chiffres
+              <input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" />
+            </label>
+            <p><button type="submit" disabled={enCours}>Valider et activer</button></p>
           </form>
         ) : (
           <>
             <p>Une application d'authentification (Google Authenticator, 1Password, Aegis…) génère un code à 6 chiffres qui change toutes les minutes.</p>
-            <button className="btn secondaire" onClick={demarrer2fa} disabled={enCours}>Activer la validation en deux étapes</button>
+            <button onClick={demarrer2fa} disabled={enCours}>Activer la validation en deux étapes</button>
           </>
         )}
       </section>
 
-      <section className="section-compte">
+      <section>
         <h2>Clés d'accès et clés de sécurité</h2>
         {disponible ? (
           <>
             <p>Touch ID, Face ID, l'empreinte de ton téléphone ou une clé de sécurité physique : connecte-toi sans mot de passe. La vérification de l'utilisateur est toujours exigée, une clé vaut donc deux facteurs.</p>
             {cles.length > 0 && (
-              <ul style={{ paddingLeft: 18, margin: "8px 0" }}>
+              <div>
                 {cles.map((c) => (
-                  <li key={c.id} style={{ margin: "8px 0", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                  <div key={c.id} className="line">
                     <span>{c.nom}</span>
                     <button className="lien" onClick={() => retirerCle(c.id, c.nom)} disabled={enCours}>Retirer</button>
-                  </li>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-              <input type="text" placeholder="Nom (ex. : MacBook)" maxLength={60} value={nomCle} onChange={(e) => setNomCle(e.target.value)} style={{ maxWidth: 220 }} />
-              <button className="btn secondaire" onClick={ajouterCle} disabled={enCours}>Ajouter une clé d'accès</button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <label className="field" style={{ margin: "8px 0", maxWidth: 220 }}>Nom (ex. : MacBook)
+                <input type="text" maxLength={60} value={nomCle} onChange={(e) => setNomCle(e.target.value)} />
+              </label>
+              <button onClick={ajouterCle} disabled={enCours}>Ajouter une clé d'accès</button>
             </div>
           </>
         ) : (
-          <p className="meta">Les clés d'accès s'enregistrent depuis www.dataparl.fr.</p>
+          <p className="muted">Les clés d'accès s'enregistrent depuis www.dataparl.fr.</p>
         )}
       </section>
 
-      <section className="section-compte">
+      <section>
         <h2>Mon activité</h2>
         <p>Appareils et adresses IP récemment utilisés sur ton compte.</p>
-        <a className="btn secondaire" href="/mon-compte/activite">Voir mon activité</a>
+        <p><a href="/mon-compte/activite">Voir mon activité →</a></p>
       </section>
-    </div>
+    </CapsuleV6>
   );
 }

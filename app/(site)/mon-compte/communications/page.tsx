@@ -1,26 +1,19 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
+import CapsuleV6 from "@/app/_components/CapsuleV6";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
-import StyleCompte from "../style-compte";
 
-// Communications : tout ce qui concerne les e-mails DataParl' au même
-// endroit — newsletter, alertes parlementaires par email et suivi
-// (pixels d'ouverture, liens tracés). Les critères des alertes (chambres,
-// types, élus suivis) restent dans Mes alertes ; l'export et la
-// suppression du compte restent dans Données et confidentialité.
+// Communications (v6) : tout ce qui concerne les e-mails DataParl' au même
+// endroit : newsletter, alertes parlementaires par email et suivi (pixels
+// d'ouverture, liens tracés). Les critères des alertes (chambres, types,
+// élus suivis) restent dans Mes alertes ; l'export et la suppression du
+// compte restent dans Données et confidentialité.
+
 type Etat = { newsletter: boolean; suivi: boolean };
 type Freq = "quotidienne" | "hebdomadaire";
 type Alertes = { actives: boolean; frequences: Freq[]; chambres: string[]; types: string[]; groupes: string[]; elus: string[]; partis: string[]; commissions: string[] };
 type Compte = { email: string; alertes: Alertes };
-
-// Petites icônes à gauche de chaque option, trait fin.
-function Icone({ nom }: { nom: "enveloppe" | "cloche" | "oeil" }) {
-  const p = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as React.SVGProps<SVGSVGElement>;
-  if (nom === "cloche") return (<svg {...p}><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2H4.5z" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>);
-  if (nom === "oeil") return (<svg {...p}><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" /><circle cx="12" cy="12" r="2.5" /></svg>);
-  return (<svg {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg>);
-}
 
 export default function Communications() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -37,7 +30,7 @@ export default function Communications() {
   const appel = useCallback(async (url: string, init: RequestInit = {}) => {
     // Le jeton est relu à chaque appel : la session en mémoire peut être
     // expirée (onglet en arrière-plan).
-    return fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}), Authorization: `Bearer ${(await sessionActuelle())?.access_token}` } });
+    return fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}), Authorization: "Bearer " + ((await sessionActuelle())?.access_token ?? "") } });
   }, []);
 
   useEffect(() => {
@@ -61,17 +54,19 @@ export default function Communications() {
     });
   }, [session, appel]);
 
-  if (session === undefined) return <p className="meta">Chargement…</p>;
+  if (session === undefined) return <CapsuleV6><p className="muted">Chargement…</p></CapsuleV6>;
   if (!session) {
     return (
-      <div className="card">
-        <h1>Communications</h1>
-        <p>Connecte-toi pour gérer les e-mails que tu reçois.</p>
-        <a className="btn" href="/connexion?suite=/mon-compte/communications">Se connecter</a>
-      </div>
+      <CapsuleV6>
+        <h1><mark>Communications</mark></h1>
+        <section>
+          <p>Connecte-toi pour gérer les e-mails que tu reçois.</p>
+          <a className="cv6-bouton" href="/connexion?suite=/mon-compte/communications">Se connecter</a>
+        </section>
+      </CapsuleV6>
     );
   }
-  if (!etat || !compte) return <p className="meta">{message?.texte ?? "Chargement…"}</p>;
+  if (!etat || !compte) return <CapsuleV6><p className="muted">{message?.texte ?? "Chargement…"}</p></CapsuleV6>;
 
   async function enregistrer() {
     setEnCours(true);
@@ -123,60 +118,38 @@ export default function Communications() {
     setMessage({ ok: true, texte: "C'est enregistré : les prochains envois suivront ces réglages." });
   }
 
-  const carte = { border: "1px solid rgba(15, 23, 42, 0.12)", borderRadius: 10, padding: "14px 16px" };
-  const titre = { display: "block", fontWeight: 600, fontSize: 15, color: "#1A1A1A" };
-  const desc = { display: "block", fontSize: 14, color: "#5C5C5C", marginTop: 2 };
-  // Petit bouton secondaire, aligné à droite en bas de la carte alertes.
-  const btnCrit = { display: "inline-block", padding: "5px 12px", border: "1px solid rgba(15, 23, 42, 0.18)", borderRadius: 8, fontSize: 13, fontWeight: 500, color: "#1A1A1A", textDecoration: "none" };
+  const ligne = { display: "flex", gap: 12, alignItems: "flex-start" };
 
   return (
-    <div className="etroit">
-      <StyleCompte />
-      <h1><span className="surligne">Communications</span></h1>
-      <p className="meta fil-compte"><a className="lien" href="/mon-compte">Compte</a> / Communications</p>
+    <CapsuleV6>
+      <h1><mark>Communications</mark></h1>
       {message && <p className={message.ok ? "ok" : "erreur"} role="status">{message.texte}</p>}
-
-      <section className="section-compte">
-        <h2>Emails DataParl'</h2>
-        <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
-          <label style={{ ...carte, display: "flex", gap: 12, alignItems: "flex-start", cursor: "pointer" }}>
-            <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} style={{ marginTop: 3 }} />
-            <span><Icone nom="enveloppe" /></span>
-            <span>
-              <span style={titre}>Newsletter DataParl'</span>
-              <span style={desc}>Les nouveautés du service et les coulisses</span>
-            </span>
+      <section>
+        <h2>Emails DataParl&apos;</h2>
+        <label className="check">
+          <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} />
+          <span><strong>Newsletter DataParl&apos;</strong><small>Nouveautés du service et coulisses</small></span>
+        </label>
+        <div style={ligne}>
+          <label className="check">
+            <input type="checkbox" checked={alertesActives} onChange={(e) => setAlertesActives(e.target.checked)} />
+            <span><strong>Alertes parlementaires</strong><small>Daily et/ou Weekly, selon tes réglages</small></span>
           </label>
-          <div style={carte}>
-            <label style={{ display: "flex", gap: 12, alignItems: "flex-start", cursor: "pointer" }}>
-              <input type="checkbox" checked={alertesActives} onChange={(e) => setAlertesActives(e.target.checked)} style={{ marginTop: 3 }} />
-              <span><Icone nom="cloche" /></span>
-              <span>
-                <span style={titre}>Alertes parlementaires</span>
-                <span style={desc}>Daily et/ou Weekly, selon tes réglages</span>
-              </span>
-            </label>
-            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
-              <a href="/mon-compte/alertes" style={btnCrit}>Gérer les critères</a>
-            </div>
-            {!compte.alertes.actives && alertesActives && (
-              <div style={{ marginTop: 10, paddingLeft: 26 }}>
-                <label style={{ display: "block", margin: "6px 0" }}><input type="checkbox" checked={cgu} onChange={(e) => setCgu(e.target.checked)} /> J'accepte les <a href="/informations-legales/cgu">conditions d'utilisation</a></label>
-                <label style={{ display: "block", margin: "6px 0" }}><input type="checkbox" checked={consentement} onChange={(e) => setConsentement(e.target.checked)} /> Je consens à recevoir les e-mails DataParl'</label>
-              </div>
-            )}
-          </div>
-          <label style={{ ...carte, display: "flex", gap: 12, alignItems: "flex-start", cursor: "pointer" }}>
-            <input type="checkbox" checked={suivi} onChange={(e) => setSuivi(e.target.checked)} style={{ marginTop: 3 }} />
-            <span><Icone nom="oeil" /></span>
-            <span>
-              <span style={titre}>Suivi des e-mails</span>
-              <span style={desc}>Pixels d'ouverture et liens tracés. Décoche pour ne plus être mesuré.</span>
-            </span>
-          </label>
+          <a href="/alertes">Gérer les critères →</a>
         </div>
-        <p style={{ marginTop: 18 }}><button className="btn" onClick={enregistrer} disabled={enCours}>Enregistrer</button></p>
+        <label className="check">
+          <input type="checkbox" checked={suivi} onChange={(e) => setSuivi(e.target.checked)} />
+          <span><strong>Suivi des e-mails</strong><small>Pixels d'ouverture et liens tracés. Décoche pour ne plus être mesuré.</small></span>
+        </label>
+        {!compte.alertes.actives && alertesActives && (
+          <div className="expanded-panel">
+            <h3>Consentement aux alertes</h3>
+            <label className="check"><input type="checkbox" checked={cgu} onChange={(e) => setCgu(e.target.checked)} /> J'accepte les <a href="/informations-legales/cgu">conditions d'utilisation</a></label>
+            <label className="check"><input type="checkbox" checked={consentement} onChange={(e) => setConsentement(e.target.checked)} /> Je consens à recevoir les e-mails DataParl&apos;</label>
+          </div>
+        )}
+        <p><button onClick={enregistrer} disabled={enCours}>Enregistrer</button></p>
       </section>
-    </div>
+    </CapsuleV6>
   );
 }

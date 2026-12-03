@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Autocompletion, { type Option } from "@/app/_components/Autocompletion";
+import CapsuleV6 from "@/app/_components/CapsuleV6";
+import ZoneDepot from "@/app/_components/ZoneDepot";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
 import { dateHeure } from "@/app/_components/admin/utils";
 
@@ -23,7 +25,6 @@ async function appel(url: string, init?: RequestInit) {
 export default function Formulaire() {
   // Slug prérempli via ?slug=… : lu en client dans un effet (pas de
   // useSearchParams, qui exige une boundary Suspense et casse le prérendu).
-  const pieceInput = useRef<HTMLInputElement>(null);
   const [fiche, setFiche] = useState<Fiche | null>(null);
   const [demande, setDemande] = useState<{ objet: string; code: string; expireLe: string; domaine: string } | null>(null);
   const [statut, setStatut] = useState<Statut>(null);
@@ -83,7 +84,7 @@ export default function Formulaire() {
     setPieceEnvoi(false);
     const data = await r.json().catch(() => ({}));
     if (!r.ok) return setPieceErr(data.error ?? "envoi impossible");
-    setPieceMsg("Pièce reçue. L'équipe vérifie votre identité et vous répond sous 48 h.");
+    setPieceMsg("Pièce reçue. L'équipe vérifie ton identité et te répond sous 48 h.");
     rafraichir();
   }
 
@@ -93,125 +94,113 @@ export default function Formulaire() {
     : null;
 
   return (
-    <>
-      <h1>Associer ma fiche collaborateur</h1>
-      <p className="lead">
-        Vous êtes collaborateur parlementaire et une fiche vous est consacrée ? Vérifiez votre identité, puis gérez vous-même votre profil CV.
-      </p>
+    <CapsuleV6>
+      <h1>Associer ma <mark>fiche</mark></h1>
+      <p className="muted">Tu es collaborateur parlementaire et une fiche t&apos;est consacrée ? Vérifie ton identité, puis gère toi-même ton profil CV.</p>
 
       {s === "verifie" && (
-        <p className="card">
-          Votre fiche est associée à votre compte.{" "}
-          <a href="/mon-compte/ma-fiche">Gérer mon profil CV</a>
-        </p>
+        <section>
+          <p>Ta fiche est associée à ton compte.</p>
+          <p><a className="cv6-bouton" href="/mon-compte/ma-fiche">Gérer mon profil CV</a></p>
+        </section>
       )}
 
       {s === "gele" && statut?.gel_jusqu_a && (
-        <p className="card">
-          Demandes suspendues jusqu&apos;au {statut.gel_jusqu_a.slice(0, 10)}. Écrivez-nous via le{" "}
-          <a href="/contact">formulaire de contact</a> : nous vérifierons votre identité au cas par cas.
-        </p>
+        <section>
+          <p>Demandes suspendues jusqu&apos;au {statut.gel_jusqu_a.slice(0, 10)}. Écris-nous via le{" "}
+            <a href="/contact">formulaire de contact</a> : nous vérifierons ton identité au cas par cas.</p>
+        </section>
       )}
 
-      <h2>Votre fiche</h2>
-
       {s !== "verifie" && s !== "gele" && !fiche && (
-        <>
-          <p className="meta">Tapez votre nom pour retrouver votre fiche.</p>
+        <section>
+          <h2>Ta fiche</h2>
+          <p className="muted">Tape ton nom pour retrouver ta fiche.</p>
           <div className="recherche-globale">
             <Autocompletion
               source="collabs"
-              placeholder="Votre nom…"
-              ariaLabel="Rechercher votre fiche collaborateur"
+              placeholder="Ton nom…"
+              ariaLabel="Rechercher ta fiche collaborateur"
               onChoix={choisir}
             />
           </div>
-        </>
+        </section>
       )}
 
       {fiche && s !== "verifie" && s !== "gele" && (
-        <p className="card">
-          <strong>{fiche.nom || "Fiche sélectionnée"}</strong>
-          {fiche.detail && <> <span className="meta">{fiche.detail}</span><br /></>}
-          {!fiche.nom && <> <span className="meta">référence : {fiche.slug}</span><br /></>}
-          <a href={`/collab/${encodeURIComponent(fiche.slug)}`}>voir la fiche</a>
-          {" · "}
-          <button className="lien" onClick={() => { setFiche(null); setDemande(null); }}>changer de fiche</button>
-          <br />
-          <button onClick={demanderCode} disabled={chargement}>
-            {chargement ? "…" : "Recevoir l’e-mail de vérification"}
-          </button>
-        </p>
+        <section>
+          <p><strong>{fiche.nom || "Fiche sélectionnée"}</strong></p>
+          {fiche.detail && <p className="muted">{fiche.detail}</p>}
+          {!fiche.nom && <p className="muted">référence : {fiche.slug}</p>}
+          <p>
+            <a href={`/collab/${encodeURIComponent(fiche.slug)}`}>voir la fiche</a>
+            {" · "}
+            <button className="lien" onClick={() => { setFiche(null); setDemande(null); }}>changer de fiche</button>
+          </p>
+          <p><button onClick={demanderCode} disabled={chargement}>
+            {chargement ? "…" : "Recevoir l'e-mail de vérification"}
+          </button></p>
+        </section>
       )}
-      {erreur && <p className="erreur">{erreur}</p>}
+      {erreur && <p className="erreur" role="alert">{erreur}</p>}
 
       {demande && s !== "verifie" && (
-        <div className="card">
-          <h2 style={{ marginTop: 0 }}>Envoyez l&apos;e-mail depuis votre adresse professionnelle</h2>
+        <section>
+          <h2>Envoie l&apos;e-mail depuis ton adresse professionnelle</h2>
           <p>
-            L&apos;e-mail doit partir depuis votre adresse en <code>@{demande.domaine}</code>,
-            adressé à <code>{ADRESSE_ASSOCIER}</code> : il est entièrement prérempli, cliquez puis « Envoyer ».
+            L&apos;e-mail doit partir depuis ton adresse en <code>@{demande.domaine}</code>,
+            adressé à <code>{ADRESSE_ASSOCIER}</code> : il est entièrement prérempli, clique puis « Envoyer ».
           </p>
           <p>
-            <a className="bouton" href={mailto ?? "#"}>Ouvrir l&apos;e-mail prérempli</a>
+            <a className="cv6-bouton" href={mailto ?? "#"}>Ouvrir l&apos;e-mail prérempli</a>
           </p>
-          <div className="meta" style={{ lineHeight: 1.9 }}>
+          <div className="muted" style={{ lineHeight: 1.9 }}>
             <div>À : <code>{ADRESSE_ASSOCIER}</code></div>
             <div>Objet : <code>{demande.objet}</code></div>
             <div>Code : <code>{demande.code}</code></div>
             <div>Valable jusqu&apos;au {dateHeure(demande.expireLe)}</div>
           </div>
-          <p className="meta" style={{ marginBottom: 0 }}>
-            Sans modification du destinataire, de l&apos;objet ni du code, la vérification est quasi immédiate.
-          </p>
-        </div>
+          <p className="muted">Sans modification du destinataire, de l&apos;objet ni du code, la vérification est quasi immédiate.</p>
+        </section>
       )}
 
       {demande && s === "attente_email" && (
-        <p className="meta">En attente de votre e-mail. Cette page se met à jour automatiquement.</p>
+        <p className="muted">En attente de ton e-mail. Cette page se met à jour automatiquement.</p>
       )}
       {s === "a_traiter" && (
-        <p className="card">
-          Nous avons bien reçu votre e-mail : la vérification prend un peu plus de temps. Nous vous répondons sous 48 h.
-        </p>
+        <section>
+          <p>Nous avons bien reçu ton e-mail : la vérification prend un peu plus de temps. Nous te répondons sous 48 h.</p>
+        </section>
       )}
       {s === "piece_jointe" && (
-        <p className="card">
-          Pièce reçue : l&apos;équipe vérifie votre identité et vous répond sous 48 h.
-        </p>
+        <section>
+          <p>Pièce reçue : l&apos;équipe vérifie ton identité et te répond sous 48 h.</p>
+        </section>
       )}
       {s === "attente_email" && !demande && statut?.expire_le && (
-        <p className="meta">
-          Une demande est déjà en cours (expire le {dateHeure(statut.expire_le)}). Relancez-la pour recevoir un nouveau code.
-        </p>
+        <p className="muted">Une demande est déjà en cours (expire le {dateHeure(statut.expire_le)}). Relance-la pour recevoir un nouveau code.</p>
       )}
 
       {fiche && s !== "verifie" && s !== "gele" && (
-        <>
-          <h2>Pas accès à votre adresse parlementaire ?</h2>
-          <p className="meta">
-            Ancien collaborateur, messagerie inaccessible : joignez une pièce justificative (badge ou carte
-            AN/Sénat, contrat de travail, capture de votre messagerie interne). PDF, JPEG ou PNG, 5 Mo maximum.
+        <section>
+          <h2>Pas accès à ton adresse parlementaire ?</h2>
+          <p className="muted">
+            Ancien collaborateur, messagerie inaccessible : joins une pièce justificative (badge ou carte
+            AN/Sénat, contrat de travail, capture de ta messagerie interne). PDF, JPEG ou PNG, 5 Mo maximum.
             Elle n&apos;est jamais publiée : elle sert uniquement à la vérification, l&apos;équipe la supprime
-            après décision (30 jours maximum) et vous répond sous 48 h.
+            après décision (30 jours maximum) et te répond sous 48 h.
           </p>
-          <input
-            ref={pieceInput}
-            type="file" hidden
-            accept="application/pdf,image/jpeg,image/png"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) envoyerPiece(f);
-              e.target.value = "";
-            }}
+          <ZoneDepot
+            libelle="Pièce justificative"
+            accepte="application/pdf,image/jpeg,image/png"
+            indice="PDF, JPEG, PNG, 5 Mo max."
+            surFichier={envoyerPiece}
           />
-          <button type="button" onClick={() => pieceInput.current?.click()} disabled={pieceEnvoi}>
-            {pieceEnvoi ? "Envoi en cours…" : "Joindre une pièce justificative"}
-          </button>
-          {pieceErr && <p className="erreur">{pieceErr}</p>}
-          {pieceMsg && <p className="card">{pieceMsg}</p>}
-        </>
+          {pieceEnvoi && <p className="muted" role="status">Envoi en cours…</p>}
+          {pieceErr && <p className="erreur" role="alert">{pieceErr}</p>}
+          {pieceMsg && <p className="ok" role="status">{pieceMsg}</p>}
+        </section>
       )}
-    </>
+    </CapsuleV6>
   );
 }

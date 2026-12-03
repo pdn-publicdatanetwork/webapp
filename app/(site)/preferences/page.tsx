@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { accuserPreferences, emailDepuisJeton, logConsent } from "@/lib/consent";
 import { MAIL_WEB_URL } from "@/lib/env";
 import { Bouton, Carte, styles } from "@/lib/pagesConsent";
 import { authAdmin } from "@/lib/supabaseAdmin";
+import CapsuleV6 from "@/app/_components/CapsuleV6";
 
 export const metadata: Metadata = { title: "Mes préférences", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -18,6 +20,9 @@ const CHAMBRES = [
 // on/off, fréquences Daily+Weekly cumulables, chambres. Les critères
 // avancés (élus suivis, groupes, commissions) restent sur /alertes,
 // avec le compte — complémentaire, pas doublon.
+// La même page est servie sur mail.dataparl.fr (liens des emails, sans
+// coque) et sur my.dataparl.fr (espace personnel) : l'hôte décide de
+// l'enrobage dans la coque v6, le contenu ne change pas.
 async function enregistrer(formData: FormData) {
   "use server";
   const id = String(formData.get("id") ?? "");
@@ -49,13 +54,17 @@ async function enregistrer(formData: FormData) {
 
 export default async function Preferences({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { id, etat } = await searchParams;
+  // Hôte détecté côté serveur : ces pages sont force-dynamic (jeton).
+  const hote = ((await headers()).get("host") ?? "").split(":")[0] ?? "";
+  const coque = hote === "my.dataparl.fr" || hote.startsWith("my.");
   const email = await emailDepuisJeton(id);
   if (!email || etat === "invalide") {
-    return (
+    const carte = (
       <Carte titre="Lien expiré">
         <p style={styles.texte}>Ce lien de préférences n'est plus valable. Utilise celui du dernier email reçu.</p>
       </Carte>
     );
+    return coque ? <CapsuleV6>{carte}</CapsuleV6> : carte;
   }
   const db = authAdmin();
   const [{ data: prefs }, { data: subs }] = await Promise.all([
@@ -65,7 +74,7 @@ export default async function Preferences({ searchParams }: { searchParams: Prom
   const sub = subs?.[0] ?? { frequence: "quotidienne", frequences: ["quotidienne"] as ("quotidienne" | "hebdomadaire")[], chambres: ["assemblee", "senat"] };
   const mesFrequences: ("quotidienne" | "hebdomadaire")[] = sub.frequences?.length ? sub.frequences : [sub.frequence];
 
-  return (
+  const carte = (
     <Carte titre="Mes préférences">
       <p style={styles.meta}>{email}</p>
       {etat === "ok" && <p style={styles.ok}>Préférences enregistrées.</p>}
@@ -74,10 +83,10 @@ export default async function Preferences({ searchParams }: { searchParams: Prom
         <label style={{ ...styles.check, marginTop: 20 }}><input type="checkbox" name="alertes" defaultChecked={!!prefs?.alertes_enabled} style={styles.coche} /> Recevoir les alertes</label>
         <label style={styles.libelle}>Fréquences (cumulables)</label>
         <label style={styles.check}>
-          <input type="checkbox" name="frequences" value="quotidienne" defaultChecked={mesFrequences.includes("quotidienne")} style={styles.coche} /> DataParl' Daily — chaque jour où il y a du mouvement
+          <input type="checkbox" name="frequences" value="quotidienne" defaultChecked={mesFrequences.includes("quotidienne")} style={styles.coche} /> DataParl' Daily : chaque jour où il y a du mouvement
         </label>
         <label style={styles.check}>
-          <input type="checkbox" name="frequences" value="hebdomadaire" defaultChecked={mesFrequences.includes("hebdomadaire")} style={styles.coche} /> DataParl' Weekly — le récapitulatif du lundi
+          <input type="checkbox" name="frequences" value="hebdomadaire" defaultChecked={mesFrequences.includes("hebdomadaire")} style={styles.coche} /> DataParl' Weekly : le récapitulatif du lundi
         </label>
         <label style={styles.libelle}>Chambres suivies</label>
         {CHAMBRES.map((c) => (
@@ -90,4 +99,5 @@ export default async function Preferences({ searchParams }: { searchParams: Prom
       <p style={{ ...styles.meta, marginTop: 24 }}>Besoin de plus fin (élus suivis, groupes) ? <a href="https://www.dataparl.fr/alertes" style={styles.lien}>Alertes</a> depuis ton compte. <a href={`/desinscription?id=${encodeURIComponent(id!)}`} style={styles.lien}>Me désinscrire</a></p>
     </Carte>
   );
+  return coque ? <CapsuleV6>{carte}</CapsuleV6> : carte;
 }
