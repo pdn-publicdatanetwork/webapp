@@ -1,19 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import CapsuleV6 from "@/app/_components/CapsuleV6";
+import ZoneDepot from "@/app/_components/ZoneDepot";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
 import styles from "./maFiche.module.css";
 
-// Ma fiche : éditeur du profil CV déclaratif, section par section (façon
-// LinkedIn) : ajout et édition en place, champs adaptés à chaque rubrique,
-// publication immédiate (éléments futurs publiés automatiquement à leur
-// date d'effet). Import d'un CV PDF : possible après acceptation des CGU
-// du Chat (case cochée, consentement enregistré) ; l'IA propose des
-// entrées, rien n'est publié sans validation. Photo de profil : recadrage
-// carré dans le navigateur (aucun envoi avant validation), publication
-// immédiate, suppression à tout moment. « Tout supprimer » retire la
-// rubrique du site immédiatement ; le contenu est conservé en sauvegarde
-// interne, restaurable sur demande.
+// Ma fiche (v6) : éditeur du profil CV déclaratif, section par section :
+// ajout et édition en place, champs adaptés à chaque rubrique, publication
+// immédiate (éléments futurs publiés automatiquement à leur date d'effet).
+// Import d'un CV PDF : possible après acceptation des CGU du Chat (case
+// cochée, consentement enregistré) ; l'IA propose des entrées, rien n'est
+// publié sans validation. Photo de profil : recadrage carré dans le
+// navigateur (aucun envoi avant validation), publication immédiate,
+// suppression à tout moment. « Tout supprimer » retire la rubrique du
+// site immédiatement ; le contenu est conservé en sauvegarde interne,
+// restaurable sur demande.
 
 type Declaration = {
   id: string; collab_id: string; categorie: string; libelle: string;
@@ -118,8 +120,6 @@ export default function MaFiche() {
   const [cguOk, setCguOk] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [propositions, setPropositions] = useState<Propositions | null>(null);
-  const cvInput = useRef<HTMLInputElement>(null);
-  const photoInput = useRef<HTMLInputElement>(null);
   const cadre = useRef<HTMLDivElement>(null);
   const drag = useRef<{ px: number; py: number; x: number; y: number; s: number; mode: "deplacer" | "taille" } | null>(null);
 
@@ -190,6 +190,7 @@ export default function MaFiche() {
   // L'acceptation des CGU (case cochée) part avec la requête et est
   // enregistrée côté serveur : preuve de consentement horodatée.
   async function importerCv(fichier: File) {
+    if (!cguOk) return setErreur("Accepte d'abord les CGU du Chat DataParl' pour importer ton CV.");
     if (fichier.type !== "application/pdf") return setErreur("Seul un PDF peut être importé.");
     const pdf = await new Promise<string>((res, rej) => {
       const r = new FileReader();
@@ -207,10 +208,10 @@ export default function MaFiche() {
     setImportBusy(false);
     if (!ok || !data.propositions) {
       return setErreur(
-        data.error === "cv_illisible" ? "CV illisible : essayez un PDF en texte plutôt qu'un scan."
-          : data.error === "import non configuré" ? "L'import de CV n'est pas encore activé sur DataParl', réessayez plus tard."
+        data.error === "cv_illisible" ? "CV illisible : essaie un PDF en texte plutôt qu'un scan."
+          : data.error === "import non configuré" ? "L'import de CV n'est pas encore activé sur DataParl', réessaie plus tard."
           : data.error === "pdf invalide ou trop volumineux (5 Mo max)" ? data.error
-          : "Import impossible pour le moment. Réessayez dans un instant.",
+          : "Import impossible pour le moment. Réessaie dans un instant.",
       );
     }
     const p = data.propositions;
@@ -251,7 +252,7 @@ export default function MaFiche() {
   function choisirPhoto(fichier: File) {
     setPhotoErreur("");
     if (!/image\/(jpeg|png|webp)/.test(fichier.type)) return setPhotoErreur("Format non accepté : JPEG, PNG ou WebP.");
-    if (fichier.size > 25 * 1024 * 1024) return setPhotoErreur("Photo trop lourde : choisissez un fichier de moins de 25 Mo.");
+    if (fichier.size > 25 * 1024 * 1024) return setPhotoErreur("Photo trop lourde : choisis un fichier de moins de 25 Mo.");
     const src = URL.createObjectURL(fichier);
     const img = new Image();
     img.onload = () => {
@@ -342,17 +343,17 @@ export default function MaFiche() {
     setPhotoUrl(null);
   }
 
-  if (!etat) return <p className="meta">Chargement…</p>;
+  if (!etat) return <CapsuleV6><p className="muted">Chargement…</p></CapsuleV6>;
 
   if (!associe) {
     return (
-      <>
-        <h1>Ma fiche</h1>
-        <p className="card">
-          Aucune fiche collaborateur n&apos;est associée à votre compte.{" "}
-          <a href="/mon-compte/associer-fiche">Associer ma fiche</a>
-        </p>
-      </>
+      <CapsuleV6>
+        <h1>Ma <mark>fiche</mark></h1>
+        <section>
+          <p>Aucune fiche collaborateur n&apos;est associée à ton compte.</p>
+          <p><a className="cv6-bouton" href="/mon-compte/associer-fiche">Associer ma fiche</a></p>
+        </section>
+      </CapsuleV6>
     );
   }
 
@@ -361,55 +362,52 @@ export default function MaFiche() {
     : 0;
 
   return (
-    <>
-      <h1>Ma fiche : profil CV</h1>
-      <p className="lead">
-        Chaque ajout validé est publié immédiatement sur votre fiche (rubrique visible par les comptes
-        DataParl&apos;). L&apos;onglet « Parlement » (sources AN/Sénat) reste édité par DataParl&apos;.
-      </p>
-      <p className="meta" style={{ border: "1px solid rgba(15, 23, 42, 0.12)", borderRadius: 10, padding: "10px 14px" }}>
-        À savoir : désassocier votre compte ou supprimer votre compte DataParl&apos; entraîne la suppression de
-        votre fiche collaborateur complétée (profil CV, photo, éléments déclarés).
-      </p>
+    <CapsuleV6>
+      <h1>Ma <mark>fiche</mark></h1>
+      <p className="muted">Chaque ajout validé est publié immédiatement. La partie Parlement reste éditée par DataParl&apos;.</p>
+      <p className="muted">À savoir : désassocier ton compte ou supprimer ton compte DataParl&apos; entraîne la suppression de ta fiche collaborateur complétée (profil CV, photo, éléments déclarés).</p>
 
-      <div className={styles.entete}>
+      <section className={styles.entete}>
         <div className={styles.enteteGauche}>
           {photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className={styles.avatar} src={photoUrl} alt="Votre photo de profil" />
+            <img className={styles.avatar} src={photoUrl} alt="Ta photo de profil" />
           ) : (
             <div className={styles.avatarVide} aria-hidden>👤</div>
           )}
           <div className={styles.photoActions}>
-            <button onClick={() => photoInput.current?.click()} disabled={photoBusy || !!crop}>
-              {photoUrl ? "Changer la photo" : "Ajouter une photo"}
-            </button>
+            {!crop && (
+              <ZoneDepot
+                libelle="Photo de profil"
+                accepte="image/jpeg,image/png,image/webp"
+                indice="JPEG, PNG, WebP, 25 Mo max."
+                surFichier={choisirPhoto}
+              />
+            )}
             {photoUrl && (
               <button className="lien" onClick={retirerPhoto} disabled={photoBusy}>Retirer la photo</button>
             )}
-            <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden
-              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) choisirPhoto(f); }} />
-            <span className="meta" style={{ fontSize: ".78rem" }}>JPEG, PNG ou WebP · recadrée en carré · visible sur votre fiche</span>
+            <span className="muted" style={{ fontSize: ".78rem" }}>Recadrée en carré, visible sur ta fiche.</span>
             {photoErreur && <p className={styles.photoErreur} role="alert">{photoErreur}</p>}
           </div>
         </div>
         <div className={styles.avancement}>
           <div className={styles.barre}><span style={{ width: pct + "%" }}></span></div>
-          <p className="meta" style={{ margin: "6px 0 0" }}>
+          <p className="muted" style={{ margin: "6px 0 0" }}>
             {remplies === 0
-              ? "Renseignez au moins une rubrique pour activer votre profil CV."
+              ? "Renseigne au moins une rubrique pour activer ton profil CV."
               : `Profil complété à ${pct} % (${remplies} rubrique${remplies > 1 ? "s" : ""} sur ${CATS.length}).`}
           </p>
         </div>
-        <a className="meta" href={`/collab/${encodeURIComponent(etat.association?.collab_slug ?? "")}`}>Voir ma fiche publique ↗</a>
-      </div>
+        <a className="muted" href={`/collab/${encodeURIComponent(etat.association?.collab_slug ?? "")}`}>Voir ma fiche publique ↗</a>
+      </section>
 
       {crop && (
         <div className={styles.cropVoile} role="dialog" aria-label="Recadrer la photo">
           <div className={styles.cropBoite}>
             <h2 style={{ margin: "0 0 8px", fontSize: "1.1rem" }}>Recadrer la photo</h2>
-            <p className="meta" style={{ margin: "0 0 12px" }}>
-              Déplacez le carré sur votre visage, tirez la poignée du coin pour l&apos;ajuster.
+            <p className="muted" style={{ margin: "0 0 12px" }}>
+              Déplace le carré sur ton visage, tire la poignée du coin pour l&apos;ajuster.
               Seule la zone sélectionnée est envoyée.
             </p>
             <div ref={cadre} className={styles.cropCadre}>
@@ -438,25 +436,30 @@ export default function MaFiche() {
         </div>
       )}
 
-      <div className={styles.importZone}>
-        <button onClick={() => cvInput.current?.click()} disabled={importBusy || !cguOk}>
-          {importBusy ? "Lecture de votre CV…" : "Importer mon CV (PDF)"}
-        </button>
+      <section className={styles.importZone}>
+        <h2 style={{ marginTop: 0 }}>Importer mon CV</h2>
         <label className={styles.cguCase}>
           <input type="checkbox" checked={cguOk} onChange={(e) => setCguOk(e.target.checked)} />
-          <span>En important un CV, vous acceptez les{" "}
+          <span>En important un CV, tu acceptes les{" "}
             <a href="/informations-legales/cgu-chat" target="_blank" rel="noopener noreferrer">CGU du Chat DataParl&apos;</a>.</span>
         </label>
-        <input ref={cvInput} type="file" accept="application/pdf" hidden
-          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importerCv(f); }} />
-      </div>
+        {cguOk ? (
+          <ZoneDepot
+            libelle="CV au format PDF"
+            accepte="application/pdf"
+            indice="PDF, 5 Mo max."
+            surFichier={importerCv}
+          />
+        ) : (
+          <p className="muted">Accepte d&apos;abord les CGU du Chat DataParl&apos; pour importer ton CV.</p>
+        )}
+        {importBusy && <p className="muted" role="status">Lecture de ton CV…</p>}
+      </section>
 
       {propositions && restePropositions > 0 && (
         <section className={styles.propositions}>
-          <h2>Propositions issues de votre CV</h2>
-          <p className="meta">
-            Rien n&apos;est publié sans votre validation : vérifiez chaque entrée, corrigez si besoin, puis ajoutez-la.
-          </p>
+          <h2 style={{ marginTop: 0 }}>Propositions issues de ton CV</h2>
+          <p className="muted">Rien n&apos;est publié sans validation.</p>
           {CATS.map((cat) => {
             const props = propositions[cat.k as keyof Propositions] ?? [];
             if (!props.length) return null;
@@ -531,7 +534,7 @@ export default function MaFiche() {
                         {d.periode && <span className={styles.chip}>{d.periode}</span>}
                         {futur && <span className={styles.futur}>Publié à partir du {dateFr(d.visible_a_partir_de as string)}</span>}
                       </div>
-                      {d.precision_text && <p className="meta" style={{ margin: "4px 0 0" }}>{d.precision_text}</p>}
+                      {d.precision_text && <p className="muted" style={{ margin: "4px 0 0" }}>{d.precision_text}</p>}
                       <div className={styles.itemActions}>
                         <button onClick={() =>
                           setEdition({ id: d.id, libelle: d.libelle, precision_text: d.precision_text ?? "",
@@ -558,13 +561,13 @@ export default function MaFiche() {
         );
       })}
 
-      {erreur && <p className="erreur">{erreur}</p>}
+      {erreur && <p className="erreur" role="alert">{erreur}</p>}
 
       <section className="zone-sensible">
         <h2>Zone sensible</h2>
         <p>
-          <b>Supprimer tout mon profil CV déclaré</b> : la rubrique disparaît immédiatement de votre fiche.
-          Le contenu est conservé dans nos sauvegardes internes et ne peut être restauré que sur votre demande.
+          <b>Supprimer tout mon profil CV déclaré</b> : la rubrique disparaît immédiatement de ta fiche.
+          Le contenu est conservé dans nos sauvegardes internes et ne peut être restauré que sur ta demande.
           La partie « Parlement » (sources officielles) reste publiée conformément à nos règles.
         </p>
         {confirmation ? (
@@ -576,6 +579,6 @@ export default function MaFiche() {
           <button className="danger" onClick={() => setConfirmation(true)}>Tout supprimer</button>
         )}
       </section>
-    </>
+    </CapsuleV6>
   );
 }
