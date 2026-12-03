@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
 import Turnstile, { reinitialiserTurnstile } from "./Turnstile";
 import PiecesJointes, { tailleFormatee } from "./PiecesJointes";
@@ -7,13 +7,13 @@ import PiecesJointes, { tailleFormatee } from "./PiecesJointes";
 // DataForm' contact v5 : formulaire de contact unifié de l'écosystème
 // DataParl', servi sur forms.dataparl.fr (www, jobs et api y redirigent),
 // détaché du site (groupe (forms)) : ni en-tête, ni recherche, ni pied de
-// page du site. Parcours en étapes inspiré de Typeform, rail de
-// progression aligné sur Mon espace V6, pièces jointes (5 Mo, bucket
-// privé), compteur de caractères, raccourcis clavier (chiffres + Entrée,
-// Ctrl + Entrée dans un champ), honeypot anti-spam, Turnstile à l'envoi,
-// suivi drop-off (/api/dataform/evenement). Styles : contact.css (classes
-// df5-*, indépendantes de dataform.css qui reste partagé avec l'enquête).
-// Maquette de référence : forms-dataparl-contact-v5.html (Théo, 03/12).
+// page du site. Parcours en étapes inspiré de Typeform, rail de progression
+// aligné sur Mon espace V6, pièces jointes (5 Mo, bucket privé), compteur
+// de caractères, raccourcis clavier (chiffres + Entrée, Ctrl + Entrée dans
+// un champ), honeypot anti-spam, Turnstile à l'envoi, suivi drop-off
+// (/api/dataform/evenement). Styles : contact.css (classes df5-*, sans
+// toucher dataform.css, partagé avec l'enquête). Maquette de référence :
+// forms-dataparl-contact-v5.html (Théo, 03/12).
 
 type SiteId = "dataparl" | "jobs" | "api";
 type Motif = "question" | "erreur" | "offre" | "api" | "bug" | "phishing" | "rgpd" | "presse" | "legal";
@@ -127,7 +127,7 @@ export default function DataForm({
         if (sid) sitesInit = [sid];
       }
     } catch { /* pas de provenance exploitable */ }
-    const m = (sujetInitial && MOTIF_VALIDE.includes(sujetInitial as Motif) ? sujetInitial : "") as Motif | "";
+    const m = sujetInitial && MOTIF_VALIDE.includes(sujetInitial as Motif) ? (sujetInitial as Motif) : null;
     if (m) {
       // Le motif emporte son site (erreur -> DataParl', offre -> Jobs,
       // api -> API) : cohérent avec la liste des motifs filtrée par site.
@@ -200,11 +200,9 @@ export default function DataForm({
   }, [compte, sessionTrouvee, identiteComplete, motif]);
 
   const position = ORDRE.indexOf(etape);
-  const actives = ORDRE.slice(position + 1).filter((e) => chemin.includes(e) || e === "success" && etape === "success" ? true : chemin.includes(e));
   const suiteActives = ORDRE.slice(position + 1).filter((e) => chemin.includes(e));
   const index = chemin.includes(etape) ? chemin.indexOf(etape) : chemin.filter((e) => ORDRE.indexOf(e) < position).length;
   const total = chemin.length;
-  const derniere = suiteActives.length === 0;
 
   const suivant = () => { if (suiteActives.length) setEtape(suiteActives[0]); };
   const precedent = () => {
@@ -288,6 +286,7 @@ export default function DataForm({
   const basculerSite = (id: SiteId) => {
     const nouvelles = sites.includes(id) ? sites.filter((x) => x !== id) : [...sites, id];
     setSites(nouvelles);
+    setErreurEtape("");
     // Si le motif choisi est propre à un site désélectionné, on le retire.
     if (motif) {
       const s = siteDepuisMotif(motif);
@@ -308,7 +307,7 @@ export default function DataForm({
     const lignes = ["Sites : " + sites.map((sid) => SITES.find((x) => x.id === sid)?.label ?? sid).join(", ")];
     if (precision.trim()) lignes.push("Précision : " + precision.trim());
     if (lien.trim()) lignes.push("Lien : " + lien.trim());
-    if (description.trim()) lignes.push("Précision : " + description.trim());
+    if (description.trim()) lignes.push("Complément : " + description.trim());
     const message = (lignes.join("\n") + "\n\n" + details).slice(0, 5000);
     const fd = new FormData();
     fd.append("prenom", prenom.trim());
@@ -347,11 +346,10 @@ export default function DataForm({
         const b = btns[Number(e.key) - 1];
         if (b) { e.preventDefault(); b.click(); return; }
       }
-      if (e.key !== "Enter" || e.repeat) return;
+      if (e.key !== "Enter" || e.repeat || e.shiftKey) return;
       if (t && (t.tagName === "BUTTON" || t.tagName === "A")) return;
-      // Depuis un textarea, seul Ctrl (ou Cmd) + Entrée valide.
+      // Depuis un textarea, seul Ctrl + Entrée valide.
       if (dansChamp && t.tagName === "TEXTAREA" && !e.ctrlKey) return;
-      if (e.shiftKey) return;
       e.preventDefault();
       avancer();
     };
@@ -360,21 +358,6 @@ export default function DataForm({
   });
 
   // ── Petits helpers de rendu ───────────────────────────────────────────
-  const titre = (m: Motif): string => {
-    const t: Record<Motif, string> = {
-      erreur: "Quelle fiche est concernée ?",
-      bug: "Signalez le bug",
-      phishing: "Signalez le phishing",
-      offre: "Quelle offre est concernée ?",
-      rgpd: "Quel droit voulez-vous exercer ?",
-      api: "Quel est votre sujet API ?",
-      presse: "Quel média représentez-vous ?",
-      legal: "De quelle nature est votre demande ?",
-      question: "",
-    };
-    return t[m];
-  };
-
   const champ = (valeur: string, maj: (s: string) => void, idChamp: string, lbl: string, type: string, placeholder: string, max?: number, auto?: string) => (
     <div className="df5-field">
       <label htmlFor={idChamp}>{lbl}</label>
@@ -390,16 +373,10 @@ export default function DataForm({
     </div>
   );
 
-  const choix = <T extends string>(liste: { v: T; t: string; d?: string }[], courante: T | null, multi: boolean, surChoix: (v: T) => void) => (
+  const choix = (liste: { v: string; t: string; d?: string }[], courante: string | null, surChoix: (v: string) => void) => (
     <div className="df5-choices" role="group">
       {liste.map((o, i) => (
-        <button
-          key={o.v}
-          type="button"
-          className={"df5-choice" + ((multi ? (courante as unknown) : courante) === o.v || (multi && courante !== null && (courante as unknown as string[]).includes(o.v)) ? " selected" : "")}
-          aria-pressed={courante === o.v || (multi && (courante as unknown as string[]).includes?.(o.v) === true)}
-          onClick={() => surChoix(o.v)}
-        >
+        <button key={o.v} type="button" className={"df5-choice" + (courante === o.v ? " selected" : "")} aria-pressed={courante === o.v} onClick={() => surChoix(o.v)}>
           <span className="df5-num">{i + 1}</span>
           <span className="df5-copy">
             <strong>{o.t}</strong>
@@ -411,22 +388,35 @@ export default function DataForm({
     </div>
   );
 
+  // Titres de l'écran de précision (mot-clé surligné, comme la maquette v5).
+  const titreDetail: Record<Motif, ReactNode> = {
+    erreur: <>Quelle <mark>fiche</mark> est concernée ?</>,
+    bug: <>Signalez le <mark>bug</mark></>,
+    phishing: <>Signalez le <mark>phishing</mark></>,
+    offre: <>Quelle <mark>offre</mark> est concernée ?</>,
+    rgpd: <>Quel <mark>droit</mark> voulez-vous exercer ?</>,
+    api: <>Quel est votre <mark>sujet API</mark> ?</>,
+    presse: <>Quel <mark>média</mark> représentez-vous ?</>,
+    legal: <>De quelle <mark>nature</mark> est votre demande ?</>,
+    question: <></>,
+  };
+
   // ── Rail latéral ──────────────────────────────────────────────────────
   const rail = (
     <aside className="df5-rail" aria-label="Progression du formulaire">
       <h2 className="df5-rail-h2">Votre demande</h2>
       <div>
-        {GROUPES.map((g, i) => {
+        {GROUPES.map((g) => {
           const actif = g.etapes.includes(etape);
-          const passe = g.etapes.some((e) => ORDRE.indexOf(e) < position && chemin.includes(e)) && !actif;
-          const termine = etape === "success" || passe;
+          const passe = !actif && g.etapes.some((e) => chemin.includes(e) && ORDRE.indexOf(e) < position);
+          const termine = etape === "success";
           return (
-            <div key={g.label} className={"df5-railitem" + (actif ? " current" : passe ? " done" : "")} aria-current={actif ? "step" : undefined}>
+            <div key={g.label} className={"df5-railitem" + (actif ? " current" : passe || termine ? " done" : "")} aria-current={actif ? "step" : undefined}>
               <span className={"df5-tile" + (g.tone ? " " + g.tone : "")}>
                 <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d={g.d} /></svg>
               </span>
               <span>{g.label}</span>
-              <span className="df5-state">{termine ? "✓" : ""}</span>
+              <span className="df5-state">{passe || termine ? "✓" : ""}</span>
             </div>
           );
         })}
@@ -442,7 +432,7 @@ export default function DataForm({
   );
 
   // ── Écrans ───────────────────────────────────────────────────────────
-  const ecran = () => {
+  const ecran = (): ReactNode => {
     if (etape === "welcome") {
       return (
         <div className="df5-step">
@@ -450,7 +440,7 @@ export default function DataForm({
           <p className="df5-lead">Parlez-nous de votre demande. Nous vous guidons en quelques étapes, simplement.</p>
           <div className="df5-notebox">
             <strong>Environ 2 minutes</strong>
-            <p>Votre message sera transmis à l'équipe DataParl'. Nous vous répondrons par e-mail.</p>
+            <p>Votre message sera transmis à l'équipe DataParl'. Nous vous répondons par e-mail.</p>
           </div>
         </div>
       );
@@ -463,7 +453,6 @@ export default function DataForm({
           {choix(
             [{ v: "oui", t: "Oui, j'ai un compte", d: "Utiliser mon identité DataParl'" }, { v: "non", t: "Continuer sans compte", d: "Renseigner mes coordonnées manuellement" }],
             compte,
-            false,
             (v) => { if (v === "oui") void choisirCompte(true); else continuerSansCompte(); }
           )}
           <p className="df5-helper">Au clavier : 1 ou 2, puis Entrée.</p>
@@ -526,7 +515,15 @@ export default function DataForm({
         <div className="df5-step">
           <h1>{prenom ? prenom + ", pour quel(s) " : "Pour quel(s) "}<mark>site(s)</mark> ?</h1>
           <p className="df5-lead">Sélectionnez le ou les services concernés.</p>
-          {choix(SITES.map((s) => ({ v: s.id, t: s.label })), null, true, () => { /* géré ci-dessous */ })}
+          <div className="df5-choices" role="group">
+            {SITES.map((s, i) => (
+              <button key={s.id} type="button" className={"df5-choice" + (sites.includes(s.id) ? " selected" : "")} aria-pressed={sites.includes(s.id)} onClick={() => basculerSite(s.id)}>
+                <span className="df5-num">{i + 1}</span>
+                <span className="df5-copy"><strong>{s.label}</strong></span>
+                <span className="df5-tick">✓</span>
+              </button>
+            ))}
+          </div>
           <p className="df5-helper">Vous pouvez sélectionner plusieurs réponses.</p>
         </div>
       );
@@ -537,13 +534,13 @@ export default function DataForm({
         <div className="df5-step">
           <h1>Pourquoi êtes-vous <mark>là</mark> ?</h1>
           <p className="df5-lead">Choisissez le motif qui décrit le mieux votre demande.</p>
-          {choix(dispo.map((m) => ({ v: m.id, t: m.titre, d: m.desc })), motif, false, (v) => { setMotif(v); setErreurEtape(""); })}
+          {choix(dispo.map((m) => ({ v: m.id, t: m.titre, d: m.desc })), motif, (v) => { setMotif(v as Motif); setErreurEtape(""); })}
         </div>
       );
     }
     if (etape === "detail" && motif) {
       const m = motif;
-      let corps: React.ReactNode = null;
+      let corps: ReactNode = null;
       if (m === "erreur") {
         corps = (
           <>
@@ -627,7 +624,7 @@ export default function DataForm({
       }
       return (
         <div className="df5-step">
-          <h1><mark>{titre(m).replace(/^(\w+)/, (x) => x)}</mark></h1>
+          <h1>{titreDetail[m]}</h1>
           <p className="df5-lead">Quelques précisions pour traiter votre demande au mieux.</p>
           {corps}
         </div>
@@ -666,13 +663,14 @@ export default function DataForm({
     }
     if (etape === "review") {
       const lignesRecap: [string, string][] = [
-        ["Nom", (prenom + " " + nom).trim() || "—"],
-        ["E-mail", email || "—"],
+        ["Nom", (prenom + " " + nom).trim() || ":"],
+        ["E-mail", email || ":"],
         ["Sites", sites.map((sid) => SITES.find((x) => x.id === sid)?.label ?? sid).join(", ")],
-        ["Motif", MOTIFS.find((m) => m.id === motif)?.titre ?? "—"],
+        ["Motif", MOTIFS.find((m) => m.id === motif)?.titre ?? ":"],
       ];
-      if (motif && motif !== "question") lignesRecap.push(["Précision", precision || description || "—"]);
+      if (motif && motif !== "question" && precision.trim()) lignesRecap.push(["Précision", precision.trim()]);
       if (lien.trim()) lignesRecap.push(["Lien", lien.trim()]);
+      if (description.trim()) lignesRecap.push(["Complément", description.trim()]);
       lignesRecap.push(["Message", details]);
       if (fichiers.length) lignesRecap.push(["Pièces jointes", fichiers.map((f) => f.name + " (" + tailleFormatee(f.size) + ")").join(", ")]);
       return (
@@ -742,21 +740,21 @@ export default function DataForm({
         <main className="df5-center">
           <div className="df5-app" aria-live="polite">
             {ecran()}
-            {erreurEtape && etape !== "review" && <p className="df5-error" role="alert">{erreurEtape}</p>}
+            {erreurEtape && <p className="df5-error" role="alert">{erreurEtape}</p>}
           </div>
-          {etape !== "success" && (
+          {etape !== "success" && etape !== "verify" && (
             <div className="df5-bottom">
-              <button type="button" className={"df5-inlineback" + (etape === "welcome" ? " df5-cache" : "")} onClick={precedent} aria-label="Étape précédente">
-                <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg> Précédent
-              </button>
+              {etape === "welcome" ? <span /> : (
+                <button type="button" className="df5-inlineback" onClick={precedent} aria-label="Étape précédente">
+                  <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg> Précédent
+                </button>
+              )}
               <div className="df5-right">
                 <span className="df5-shortcut">{etape === "message" ? "Ctrl + Entrée pour continuer" : "Entrée pour continuer"}</span>
-                {etape !== "verify" && (
-                  <button type="button" className="df5-btn" onClick={avancer} disabled={envoi}>
-                    {etape === "review" ? (envoi ? "Envoi..." : "Envoyer ma demande") : etape === "welcome" ? "Commencer" : "Continuer"}
-                    <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d={etape === "review" ? "m5 12 4 4L19 6" : "M5 12h14m-6-6 6 6-6 6"} /></svg>
-                  </button>
-                )}
+                <button type="button" className="df5-btn" onClick={avancer} disabled={envoi}>
+                  {etape === "review" ? (envoi ? "Envoi..." : "Envoyer ma demande") : etape === "welcome" ? "Commencer" : "Continuer"}
+                  <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d={etape === "review" ? "m5 12 4 4L19 6" : "M5 12h14m-6-6 6 6-6 6"} /></svg>
+                </button>
               </div>
             </div>
           )}
