@@ -80,9 +80,9 @@ body:has(.cv6) { overflow-x: clip; }
 .cv6 h3 { font-size: 14px; margin-top: 24px; }
 .cv6 .intro { margin-bottom: 26px; }
 .cv6 section { background: #fff; border: 1px solid #e4e7ec; border-radius: 12px; padding: 24px; margin: 22px 0; }
-.cv6 dl { display: grid; grid-template-columns: 1fr 2fr; gap: 14px; margin: 24px 0; }
+.cv6 dl { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr); gap: 14px; margin: 24px 0; }
 .cv6 dt { color: #596579; }
-.cv6 dd { margin: 0; font-weight: 600; }
+.cv6 dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .cv6 .field { display: block; margin: 16px 0; font-weight: 600; }
 .cv6 .field input { display: block; width: 100%; margin-top: 7px; border: 1px solid #ccd4df; border-radius: 8px; padding: 11px; font: inherit; font-weight: 400; color: inherit; background: #f8f9fa; transition: border-color .15s, background .15s; }
 .cv6 .field input:focus { background: #fff; border-color: #164dff; outline: none; }
@@ -110,10 +110,12 @@ body:has(.cv6) { overflow-x: clip; }
 .cv6-entete { background: rgba(255,255,255,.94); backdrop-filter: blur(16px); border-bottom: 1px solid #e8ebef; }
 .cv6-entete > div { max-width: 1200px; min-height: 64px; margin: auto; padding: 0 24px; display: flex; align-items: center; gap: 22px; }
 .cv6-brand { font: 700 24px Georgia, "Times New Roman", serif; color: #102044; }
+.cv6 a.cv6-brand { color: #102044; }
 .cv6-brand:hover { text-decoration: none; }
 .cv6-externe { margin-left: auto; display: flex; gap: 24px; }
 .cv6-externe a { color: inherit; }
 .cv6-avatar { border-radius: 50%; background: #102044; color: #fff; width: 40px; height: 40px; display: grid; place-items: center; flex-shrink: 0; font-weight: 600; text-decoration: none; }
+.cv6 a.cv6-avatar { color: #fff; }
 .cv6-avatar:hover { text-decoration: none; }
 .cv6-layout { max-width: 1200px; margin: auto; display: grid; grid-template-columns: 258px minmax(0,1fr); gap: 54px; padding: 32px 24px 64px; min-height: 80vh; }
 .cv6-aside { background: #f6f7f9; border: 1px solid #e8ebef; border-radius: 14px; padding: 14px; align-self: start; position: sticky; top: 24px; }
@@ -144,7 +146,7 @@ body:has(.cv6) { overflow-x: clip; }
 .cv6 .statut-ligne > a:hover { background: #edf0f4; }
 .cv6 .titre-vue { margin-left: 3px; }
 .cv6 section.statut-liste { padding: 0 20px; background: #f6f7f9; border: 0; border-radius: 12px; }
-.cv6 .statut-ligne { padding: 16px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cv6 .statut-ligne { padding: 16px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .cv6 .statut-ligne + .statut-ligne { border-top: 1px solid #e6e9ee; }
 .cv6 .statut-ligne strong { font-weight: 550; }
 .cv6 .statut-ligne p { font-size: 13px; margin: 2px 0 0; color: #596579; }
@@ -156,15 +158,13 @@ body:has(.cv6) { overflow-x: clip; }
 .cv6 .upload-copy { display: grid; gap: 4px; min-width: 0; }
 .cv6 .upload-copy strong { font-size: 14px; color: #164dff; overflow-wrap: anywhere; font-weight: 600; }
 .cv6 .upload-copy small { font-size: 12px; color: #657083; }
-.cv6 .usage-chart { margin-top: 24px; padding: 20px; border: 1px solid #e4e8ee; border-radius: 12px; background: #fff; }
+.cv6 svg.usage-chart { display: block; width: 100%; height: auto; margin-top: 16px; }
 .cv6 .usage-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .cv6 .usage-head h3 { margin: 0; }
 .cv6 .usage-head select { width: auto; margin: 0; font: inherit; font-size: 13px; padding: 8px; border: 1px solid #ccd4df; border-radius: 8px; background: #f8f9fa; color: inherit; }
 .cv6 .usage-summary { font-size: 25px; font-weight: 650; margin: 16px 0 2px; }
-.cv6 .usage-plot { width: 100%; height: auto; display: block; margin-top: 12px; }
 .cv6 .usage-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: #657083; margin-top: 8px; }
 .cv6 .usage-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #164dff; margin-right: 6px; }
-.cv6 .usage-legend span + span::before { background: #ffd43b; }
 .cv6 .puces { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .cv6 .puce { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid #d7dde7; border-radius: 20px; background: #f6f7f9; font-size: .85rem; }
 .cv6 .puce button { all: unset; cursor: pointer; color: #596579; padding: 0 2px; }
@@ -174,18 +174,26 @@ body:has(.cv6) { overflow-x: clip; }
 .cv6-pied button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 900px) { .cv6-layout { gap: 26px; grid-template-columns: 230px minmax(0,1fr); } }
 @media (max-width: 760px) {
+  .cv6-entete > div { gap: 12px; padding: 10px 18px; flex-wrap: wrap; min-height: 56px; }
+  .cv6-brand { font-size: 21px; }
+  .cv6-entete strong { font-size: 14px; }
+  .cv6-entete .cv6-avatar { width: 36px; height: 36px; margin-left: auto; }
+  .cv6-entete .cv6-bouton { margin-left: auto; }
   .cv6-externe { display: none; }
   .cv6-layout { display: block; padding: 18px 18px 40px; }
   .cv6-aside { position: static; background: transparent; border: 0; padding: 0; }
-  .cv6-menu-mobile { display: block; }
+  .cv6 button.cv6-menu-mobile { display: block; background: #f5f7f9; color: #102044; border: 1px solid #e4e7ec; margin-bottom: 14px; }
   .cv6-nav { display: none; }
   .cv6-nav.open { display: flex; background: #f6f7f9; border-radius: 12px; padding: 12px; }
   .cv6-main { padding: 0; }
   .cv6 h1 { font-size: 30px; }
   .cv6 .profil-carte { padding: 18px; gap: 12px; }
   .cv6 .profil-carte .cv6-avatar { width: 44px; height: 44px; font-size: 18px; }
+  .cv6 .profil-copy strong { font-size: 14px; }
   .cv6 section { padding: 18px; }
   .cv6 section.statut-liste { padding: 0 16px; }
+  .cv6 dl { grid-template-columns: 1fr; gap: 5px 14px; }
+  .cv6 dd { margin-bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cv6, .cv6 *, .cv6 *::before, .cv6 *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -221,7 +229,7 @@ body:has(.cv6) { overflow-x: clip; }
             <LienNav href="/fiche" icone="fiche" teinte="" nom="Ma fiche collaborateur" actif={actif(["/fiche", "/mon-compte/ma-fiche", "/mon-compte/associer-fiche"])} />
             <LienNav href="/api" icone="code" teinte="bleu" nom="Mon espace API" actif={actif(["/api", "/mon-espace-api"])} />
             <h4>Confidentialité</h4>
-            <LienNav href="/donnees" icone="bouclier" teinte="" nom="Données et confidentialité" actif={actif(["/donnees", "/mon-compute/preferences", "/preferences", "/desinscription"])} />
+            <LienNav href="/donnees" icone="bouclier" teinte="" nom="Données et confidentialité" actif={actif(["/donnees", "/mon-compte/preferences", "/preferences", "/desinscription"])} />
             <div className="cv6-nav-bas">
               <a href="https://www.dataparl.fr/contact">
                 <span className="cv6-icone" aria-hidden="true"><IconeNav nom="aide" /></span>
