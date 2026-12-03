@@ -1,13 +1,14 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
+import CapsuleV6 from "@/app/_components/CapsuleV6";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
-import StyleCompte from "../style-compte";
 
-// Informations personnelles : prénom et nom du compte. Les comptes créés
-// avec Google ne peuvent pas les modifier ici : ils viennent du compte
-// Google, qui reste la source de vérité.
-type Compte = { email: string; prenom: string; nom: string; fournisseurs: string[] };
+// Informations personnelles (v6) : prénom et nom du compte. Les comptes
+// créés avec Google ne peuvent pas les modifier ici : ils viennent du
+// compte Google, qui reste la source de vérité.
+
+type Compte = { email: string; prenom: string; nom: string; cree_le: string; fournisseurs: string[] };
 
 export default function Informations() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -18,7 +19,7 @@ export default function Informations() {
   const [enCours, setEnCours] = useState(false);
 
   const appel = useCallback(async (url: string, init: RequestInit = {}) => {
-    return fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}), Authorization: `Bearer ${(await sessionActuelle())?.access_token}` } });
+    return fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}), Authorization: "Bearer " + ((await sessionActuelle())?.access_token ?? "") } });
   }, []);
 
   useEffect(() => {
@@ -36,19 +37,22 @@ export default function Informations() {
     });
   }, [session, appel]);
 
-  if (session === undefined) return <p className="meta">Chargement…</p>;
+  if (session === undefined) return <CapsuleV6><p className="muted">Chargement…</p></CapsuleV6>;
   if (!session) {
     return (
-      <div className="card">
-        <h1>Informations personnelles</h1>
-        <p>Connecte-toi pour gérer tes informations.</p>
-        <a className="btn" href="/connexion?suite=/mon-compte/informations">Se connecter</a>
-      </div>
+      <CapsuleV6>
+        <h1>Informations <mark>personnelles</mark></h1>
+        <section>
+          <p>Connecte-toi pour gérer tes informations.</p>
+          <a className="cv6-bouton" href="/connexion?suite=/mon-compte/informations">Se connecter</a>
+        </section>
+      </CapsuleV6>
     );
   }
-  if (!compte) return <p className="meta">{message?.texte ?? "Chargement…"}</p>;
+  if (!compte) return <CapsuleV6><p className="muted">{message?.texte ?? "Chargement…"}</p></CapsuleV6>;
 
   const googleSeul = compte.fournisseurs.length === 1 && compte.fournisseurs[0] === "google";
+  const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 
   async function enregistrer(e: React.FormEvent) {
     e.preventDefault();
@@ -65,38 +69,40 @@ export default function Informations() {
   }
 
   return (
-    <div className="etroit">
-      <StyleCompte />
-      <h1>Informations <span className="surligne">personnelles</span></h1>
-      <p className="meta fil-compte"><a className="lien" href="/mon-compte">Compte</a> / Informations personnelles</p>
+    <CapsuleV6>
+      <h1>Informations <mark>personnelles</mark></h1>
+      <p className="muted">Les informations associées à ton compte DataParl&apos;.</p>
       {message && <p className={message.ok ? "ok" : "erreur"} role="status">{message.texte}</p>}
-
-      <section className="section-compte">
+      <section>
         <h2>Mon identité</h2>
-        <p><strong>{compte.email}</strong><br />
-          <span className="meta">Ton adresse email ne peut pas être modifiée ici : écris-nous via le <a href="/contact">formulaire de contact</a> si besoin.</span></p>
+        <dl>
+          <dt>Adresse email</dt>
+          <dd>{compte.email}</dd>
+          <dt>Prénom</dt>
+          <dd>{compte.prenom || "Non renseigné"}</dd>
+          <dt>Nom</dt>
+          <dd>{compte.nom || "Non renseigné"}</dd>
+          <dt>Compte créé le</dt>
+          <dd>{fmt.format(new Date(compte.cree_le))}</dd>
+        </dl>
+        <p className="muted">Ton adresse email ne peut pas être modifiée ici : écris-nous via le <a href="https://www.dataparl.fr/contact">formulaire de contact</a> si besoin.</p>
         {googleSeul ? (
-          <div>
-            <div className="grille-2" style={{ textAlign: "left" }}>
-              <div><label htmlFor="i-prenom">Prénom</label>
-                <input id="i-prenom" type="text" value={compte.prenom} readOnly disabled /></div>
-              <div><label htmlFor="i-nom">NOM</label>
-                <input id="i-nom" type="text" value={compte.nom} readOnly disabled style={{ textTransform: "uppercase" }} /></div>
-            </div>
-            <p className="meta">Ton prénom et ton nom viennent de ton compte Google : ils ne sont pas modifiables ici.</p>
-          </div>
+          <>
+            <p>Ton prénom et ton nom viennent de ton compte Google : ils ne sont pas modifiables ici.</p>
+            <p><a href="/securite">Gérer mon adresse email →</a></p>
+          </>
         ) : (
           <form onSubmit={enregistrer}>
-            <div className="grille-2" style={{ textAlign: "left" }}>
-              <div><label htmlFor="i-prenom">Prénom</label>
-                <input id="i-prenom" type="text" required maxLength={60} value={prenom} onChange={(e) => setPrenom(e.target.value)} autoComplete="given-name" /></div>
-              <div><label htmlFor="i-nom">NOM</label>
-                <input id="i-nom" type="text" required maxLength={60} value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="family-name" style={{ textTransform: "uppercase" }} /></div>
-            </div>
-            <p><button className="btn" type="submit" disabled={enCours}>Enregistrer</button></p>
+            <label className="field">Prénom
+              <input type="text" required maxLength={60} value={prenom} onChange={(e) => setPrenom(e.target.value)} autoComplete="given-name" />
+            </label>
+            <label className="field">NOM
+              <input type="text" required maxLength={60} value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="family-name" style={{ textTransform: "uppercase" }} />
+            </label>
+            <p><button type="submit" disabled={enCours}>Enregistrer</button></p>
           </form>
         )}
       </section>
-    </div>
+    </CapsuleV6>
   );
 }
