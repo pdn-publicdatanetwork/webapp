@@ -10,12 +10,12 @@
     "test": "node --test --experimental-strip-types lib/*.test.ts app/_components/admin/*.test.ts"
   },
   "dependencies": {
-    "@sentry/nextjs": "^11.17.0",
+    "@sentry/nextjs": "^11.20.0",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "@supabase/supabase-js": "^2.119.2",
     "@vercel/analytics": "^2.0.1",
-    "@vercel/speed-insights": "^2.1.0",
+    "@vercel/speed-insights": "^2.1.1",
     "dp-firebase-admin": "file:shims/dp-firebase-admin",
     "firebase-admin": "^14.5.1",
     "graphology": "^0.25.4",
