@@ -16,7 +16,7 @@ import { authAdmin } from "./supabaseAdmin";
 // la biométrie). Le défi est porté par un cookie signé, valable 5 minutes.
 const COOKIE = "dp-wa";
 const DUREE_S = 300;
-const HOTES = ["admin.dataparl.fr", "webmail.dataparl.fr", "www.dataparl.fr", "dataparl.fr"];
+const HOTES = ["admin.dataparl.fr", "webmail.dataparl.fr", "www.dataparl.fr", "my.dataparl.fr", "dataparl.fr"];
 
 export function contexte(req: Request): { rpID: string; origine: string } | null {
   const hote = (req.headers.get("host") ?? "").toLowerCase();
