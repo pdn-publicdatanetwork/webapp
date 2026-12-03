@@ -225,6 +225,7 @@ export default function DataForm({
   };
 
   const avancer = () => {
+    if (etape === "verify" && verification) return; // vérification de session en cours
     const err = validerEtape();
     if (err) { setErreurEtape(err); return; }
     setErreurEtape("");
@@ -663,10 +664,10 @@ export default function DataForm({
     }
     if (etape === "review") {
       const lignesRecap: [string, string][] = [
-        ["Nom", (prenom + " " + nom).trim() || ":"],
-        ["E-mail", email || ":"],
+        ["Nom", (prenom + " " + nom).trim() || "non renseigné"],
+        ["E-mail", email || "non renseigné"],
         ["Sites", sites.map((sid) => SITES.find((x) => x.id === sid)?.label ?? sid).join(", ")],
-        ["Motif", MOTIFS.find((m) => m.id === motif)?.titre ?? ":"],
+        ["Motif", MOTIFS.find((m) => m.id === motif)?.titre ?? "non renseigné"],
       ];
       if (motif && motif !== "question" && precision.trim()) lignesRecap.push(["Précision", precision.trim()]);
       if (lien.trim()) lignesRecap.push(["Lien", lien.trim()]);
@@ -742,7 +743,7 @@ export default function DataForm({
             {ecran()}
             {erreurEtape && <p className="df5-error" role="alert">{erreurEtape}</p>}
           </div>
-          {etape !== "success" && etape !== "verify" && (
+          {etape !== "success" && (
             <div className="df5-bottom">
               {etape === "welcome" ? <span /> : (
                 <button type="button" className="df5-inlineback" onClick={precedent} aria-label="Étape précédente">
@@ -751,10 +752,12 @@ export default function DataForm({
               )}
               <div className="df5-right">
                 <span className="df5-shortcut">{etape === "message" ? "Ctrl + Entrée pour continuer" : "Entrée pour continuer"}</span>
+                {etape !== "verify" && (
                 <button type="button" className="df5-btn" onClick={avancer} disabled={envoi}>
                   {etape === "review" ? (envoi ? "Envoi..." : "Envoyer ma demande") : etape === "welcome" ? "Commencer" : "Continuer"}
                   <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d={etape === "review" ? "m5 12 4 4L19 6" : "M5 12h14m-6-6 6 6-6 6"} /></svg>
                 </button>
+                )}
               </div>
             </div>
           )}
