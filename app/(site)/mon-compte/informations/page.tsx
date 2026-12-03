@@ -85,12 +85,9 @@ export default function Informations() {
           <dt>Compte créé le</dt>
           <dd>{fmt.format(new Date(compte.cree_le))}</dd>
         </dl>
-        <p className="muted">Ton adresse email ne peut pas être modifiée ici : écris-nous via le <a href="https://www.dataparl.fr/contact">formulaire de contact</a> si besoin.</p>
+        <p className="muted">Ton adresse email se change depuis <a href="/securite">Sécurité et connexion</a>, comme tes méthodes de connexion.</p>
         {googleSeul ? (
-          <>
-            <p>Ton prénom et ton nom viennent de ton compte Google : ils ne sont pas modifiables ici.</p>
-            <p><a href="/securite">Gérer mon adresse email →</a></p>
-          </>
+          <p>Ton prénom et ton nom viennent de ton compte Google : ils ne sont pas modifiables ici.</p>
         ) : (
           <form onSubmit={enregistrer}>
             <label className="field">Prénom
