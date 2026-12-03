@@ -4,8 +4,9 @@ import { authAdmin } from "./supabaseAdmin";
 // Pièces jointes du formulaire de contact (DataForm') : capture d'écran,
 // PDF, photo... Dépôt par /api/contact uniquement. Stockage dans un bucket
 // PRIVÉ pieces-contact (jamais d'URL publique) ; consultation par l'équipe
-// via la base. Modèle calqué sur lib/associationPieces.ts. Purge : avec le
-// traitement du message, au plus tard 90 jours (TODO cron, voir la PR v5).
+// via /api/admin/contact/piece (lien temporaire). Modèle calqué sur
+// lib/associationPieces.ts. Purge : avec le traitement du message, au plus
+// tard 90 jours (cron quotidien /api/cron/purge-pieces-contact, 03:05 UTC).
 
 export const BUCKET_PIECES_CONTACT = "pieces-contact";
 export const LIMITE_PIECES = 5 * 1024 * 1024;
