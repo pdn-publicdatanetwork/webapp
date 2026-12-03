@@ -44,7 +44,7 @@ function Message({ m, onMaj }: { m: Msg; onMaj: () => void }) {
   }
 
   // Ouvre la pièce jointe dans un nouvel onglet via un lien temporaire (5 min)
-  // : la fenêtre est ouverte pendant le clic pour contourner le bloquage de
+  // : la fenêtre est ouverte pendant le clic pour contourner le blocage de
   // pop-ups, puis remplie avec le lien signé renvoyé par la route.
   async function ouvrirPiece(id: string) {
     setEtat(null);
