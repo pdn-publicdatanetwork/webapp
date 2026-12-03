@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
-  "triggers": { "crons": ["30 7 * * *", "0 8 * * *", "45 7 * * *", "30 10 * * *", "15 * * * *"] },
+  "triggers": { "crons": ["30 7 * * *", "0 8 * * *", "45 7 * * *", "30 10 * * *", "15 * * * *", "5 3 * * *"] },
 
   // Cache partagé entre isolates (correctif de fond de la panne du 25/11) :
   // sans ces liaisons, unstable_cache ne dédupliquait que par isolate et

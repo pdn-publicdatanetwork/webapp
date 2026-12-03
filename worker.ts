@@ -27,6 +27,7 @@ const CRONS: Record<string, string> = {
   "45 7 * * *": "/api/cron/slack-digest",
   "30 10 * * *": "/api/cron/enquete",
   "15 * * * *": "/api/cron/anti-abus",
+  "5 3 * * *": "/api/cron/purge-pieces-contact",
 };
 
 export default {

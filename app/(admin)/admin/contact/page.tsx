@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { useAdmin } from "@/app/_components/admin/Porte";
 import { dateHeure, useRessource } from "@/app/_components/admin/utils";
+import { tailleFormatee } from "@/app/(forms)/contact/PiecesJointes";
 import { SUJETS } from "@/lib/contact";
 
-type Msg = { id: string; prenom: string; nom: string; email: string; sujet: string; message: string; statut: string; created_at: string; repondu_at: string | null; note_admin: string | null };
+type Piece = { id: string; nom: string; taille: number; type_mime: string };
+type Msg = { id: string; prenom: string; nom: string; email: string; sujet: string; message: string; statut: string; created_at: string; repondu_at: string | null; note_admin: string | null; pieces: Piece[] };
 const STATUTS: [string, string][] = [["nouveau", "Nouveau"], ["en_cours", "En cours"], ["traite", "Traité"], ["spam", "Spam"]];
 const libelleSujet = (v: string) => SUJETS.find((s) => s.v === v)?.l ?? v;
 
@@ -41,6 +43,22 @@ function Message({ m, onMaj }: { m: Msg; onMaj: () => void }) {
     catch (e) { setEtat((e as Error).message); }
   }
 
+  // Ouvre la pièce jointe dans un nouvel onglet via un lien temporaire (5 min)
+  // : la fenêtre est ouverte pendant le clic pour contourner le bloquage de
+  // pop-ups, puis remplie avec le lien signé renvoyé par la route.
+  async function ouvrirPiece(id: string) {
+    setEtat(null);
+    const fenetre = window.open("", "_blank");
+    try {
+      const r = await api<{ url: string }>("/api/admin/contact/piece", { query: { id } });
+      if (fenetre) fenetre.location.href = r.url;
+      else setEtat("Navigateur : fenêtre bloquée, réessayez.");
+    } catch (e) {
+      if (fenetre) fenetre.close();
+      setEtat((e as Error).message);
+    }
+  }
+
   return (
     <article className="carte-admin">
       <header>
@@ -49,6 +67,19 @@ function Message({ m, onMaj }: { m: Msg; onMaj: () => void }) {
         <span className="meta">{dateHeure(m.created_at)}{m.repondu_at ? ` · répondu le ${dateHeure(m.repondu_at)}` : ""}</span>
       </header>
       <p className="corps-message">{m.message}</p>
+      {m.pieces && m.pieces.length > 0 && (
+        <p className="meta">
+          Pièces jointes :{" "}
+          {m.pieces.map((p, i) => (
+            <span key={p.id}>
+              {i > 0 && ", "}
+              <button type="button" className="lien-piece" style={{ padding: 0, margin: 0, border: "none", background: "none", color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit" }} title={p.nom + " (" + p.type_mime + ")"} onClick={() => void ouvrirPiece(p.id)}>
+                {p.nom} ({tailleFormatee(p.taille)})
+              </button>
+            </span>
+          ))}
+        </p>
+      )}
       <div className="actions">
         <select value={m.statut} onChange={(e) => statut(e.target.value)} aria-label="Statut">
           {STATUTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

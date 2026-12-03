@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import { PRIORITES, type Priorite } from "@/lib/enquete";
+import { useSuiviDataform } from "@/lib/dataformSuivi";
 
 // Questionnaire « Ton avis sur DataParl' » (forms.dataparl.fr/avis), interface
 // DataForm' : une question par écran, progression, chevrons, raccourcis
@@ -9,6 +10,8 @@ import { PRIORITES, type Priorite } from "@/lib/enquete";
 // restera le même pour d'autres enquêtes.
 
 const ETAPES = [0, 1, 2, 3, 4, 5];
+// Noms d'étapes du suivi drop-off (table dataform_evenements, formulaire "enquete").
+const ETAPES_SUIVI = ["accueil", "experience", "contenu", "note_globale", "priorites", "commentaire"];
 
 const svg = (children: ReactNode) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
@@ -63,6 +66,9 @@ export default function FormulaireEnquete({ jeton }: { jeton: string }) {
   const [merci, setMerci] = useState(false);
   const [deja, setDeja] = useState(false);
   const [message, setMessage] = useState("");
+
+  // Suivi drop-off (même mécanique que le contact, via /api/dataform/evenement).
+  useSuiviDataform("enquete", merci || deja ? "fin" : ETAPES_SUIVI[etape] ?? "autre", merci || deja);
 
   const index = ETAPES.indexOf(etape);
   const dernier = etape === ETAPES[ETAPES.length - 1];

@@ -18,7 +18,22 @@ export async function GET(req: Request) {
     if (statut && (STATUTS as readonly string[]).includes(statut)) q = q.eq("statut", statut);
     const { data, error } = await q;
     if (error) throw error;
-    return { messages: data };
+    // Pièces jointes des messages listés (métadonnées seules : le fichier vit
+    // dans le bucket privé pieces-contact, le téléchargement passe par
+    // /api/admin/contact/piece qui crée un lien temporaire).
+    const messages = data ?? [];
+    const ids = messages.map((m: { id: string }) => m.id);
+    const parMessage = new Map<string, { id: string; nom: string; taille: number; type_mime: string }[]>();
+    if (ids.length > 0) {
+      const { data: pieces } = await authAdmin().from("contact_pieces")
+        .select("id, message_id, nom, taille, type_mime").in("message_id", ids);
+      for (const p of pieces ?? []) {
+        const l = parMessage.get(p.message_id) ?? [];
+        l.push(p);
+        parMessage.set(p.message_id, l);
+      }
+    }
+    return { messages: messages.map((m: any) => ({ ...m, pieces: parMessage.get(m.id) ?? [] })) };
   }, "formulaires");
 }
 
