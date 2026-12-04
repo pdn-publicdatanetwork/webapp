@@ -8,7 +8,8 @@
 interface Env {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
-  ASSETS: Fetcher;
+  /* Binding d'assets wrangler (type Fetcher déclaré localement : le tsconfig racine ne connait pas les types Cloudflare). */
+  ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
 interface Rapport {
