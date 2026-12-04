@@ -207,6 +207,30 @@ jobs:
         run: |
           set -o pipefail
           npx --yes wrangler deploy 2>&1 | tee deploy.log
+      # Secrets du worker presse (SUPABASE_URL, SUPABASE_ANON_KEY) posés via l'API Workers,
+      # depuis les variables de build cloudflare_build_vars_presse (ci_secrets via la route ci-jeton).
+      # Aucune valeur dans le repo. Les secrets persistent d'un déploiement à l'autre.
+      - name: Secrets worker presse
+        run: |
+          pose() {
+            nom="$1"; valeur="$2"
+            if [ -z "$valeur" ]; then
+              echo "variable $nom absente cote ci_secrets" | tee -a secrets.log >&2
+              exit 1
+            fi
+            code=$(curl -sS -o /tmp/secret.json -w '%{http_code}' -X PUT \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/dataparl-presse/secrets" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+              --data "{\"name\":\"$nom\",\"text\":\"$valeur\",\"type\":\"secret_text\"}")
+            if [ "$code" != "200" ]; then
+              echo "pose secret $nom : HTTP $code" | tee -a secrets.log >&2
+              cat /tmp/secret.json 2>/dev/null | tee -a secrets.log >&2 || true
+              exit 1
+            fi
+            echo "secret $nom pose sur dataparl-presse"
+          }
+          pose SUPABASE_URL "$SUPABASE_URL"
+          pose SUPABASE_ANON_KEY "$SUPABASE_ANON_KEY"
       - name: Verdict presse
         if: always()
         env:
@@ -219,6 +243,7 @@ jobs:
           else
             echo "ECHEC" >> verdict.txt
             cat deploy.log 2>/dev/null >> verdict.txt || echo "(log illisible)" >> verdict.txt
+            cat secrets.log 2>/dev/null >> verdict.txt || true
           fi
           gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
 
