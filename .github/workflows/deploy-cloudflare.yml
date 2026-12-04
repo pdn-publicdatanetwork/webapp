@@ -173,9 +173,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Identite CI + attache du domaine
+      - name: Identite CI + domaine (attache ou detache)
         env:
           DOMAINE_INPUT: ${{ inputs.domaine }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           DOMAINE="$DOMAINE_INPUT"
           # Tout le journal de l'etape est capture pour le verdict en echec.
