@@ -1,9 +1,11 @@
 {
   // Worker DataParl' Presse (presse.dataparl.fr) — espace presse Newsroom.
-  // v0 : assets statiques (maquette v10 adaptée), pas de script, pas de build.
+  // Assets statiques dans public/, API dans worker/index.ts.
+  // SUPABASE_URL et SUPABASE_ANON_KEY sont posées par le job presse via l'API Workers.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "dataparl-presse",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "public" },
+  "assets": { "directory": "public", "run_worker_first": ["/api/*"] },
   "observability": { "enabled": true }
 }
