@@ -322,10 +322,7 @@ export default function Securite() {
         {gotrue && !identites.some((i) => i.provider === "google2") && !autresMethodes && (
           <p><button className="lien" onClick={() => setAutresMethodes(true)}>Ajouter un autre compte Google</button></p>
         )}
-        {!gotrue && (
-          <p className="muted">Ajouter ou retirer une méthode (Google, GitHub, X) sera possible quand la bascule de l'authentification sera terminée : la porte de connexion du site (auth.dataparl.fr) change et cette rubrique n'est pas encore reliée à la nouvelle. Les méthodes déjà reliées continuent de fonctionner.</p>
-        )}
-        <p className="muted">Garde toujours au moins une méthode de connexion active.</p>
+        {gotrue && <p className="muted">Garde toujours au moins une méthode de connexion active.</p>}
       </section>
 
       <section>
@@ -342,6 +339,7 @@ export default function Securite() {
         <p className="muted">Une fois défini, tu pourras aussi te connecter avec ton email et ce mot de passe. Les autres méthodes (Google, GitHub, X) restent disponibles.</p>
       </section>
 
+      {gotrue && (
       <section>
         <h2>Validation en deux étapes</h2>
         {facteurs.length > 0 ? (
@@ -359,8 +357,6 @@ export default function Securite() {
             </label>
             <p><button type="submit" disabled={enCours}>Valider et activer</button></p>
           </form>
-        ) : !gotrue ? (
-          <p className="muted">Cette fonction arrive : la validation en deux étapes n'est pas encore reliée à la nouvelle porte de connexion du site (auth.dataparl.fr). En attendant, les clés d'accès ci-dessous sécurisent déjà ta connexion.</p>
         ) : (
           <>
             <p>Une application d'authentification (Google Authenticator, 1Password, Aegis…) génère un code à 6 chiffres qui change toutes les minutes.</p>
@@ -368,6 +364,7 @@ export default function Securite() {
           </>
         )}
       </section>
+      )}
 
       <section>
         <h2>Clés d'accès et clés de sécurité</h2>
