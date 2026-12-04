@@ -137,3 +137,4 @@ export async function GET(req: Request) {
   // déploiement (env de la fonction), ignorée par le workflow sources.
   const dataKey = parCle.get("supabase_data_service_key") || null;
   return NextResponse.json({ sa, data_key: dataKey });
+}
