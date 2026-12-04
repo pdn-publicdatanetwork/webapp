@@ -13,11 +13,13 @@ export const maxDuration = 60;
 // par jeton OIDC GitHub éphémère (audience « dataparl-ci »), cette route valide
 // le jeton (JWKS GitHub + claims — NOTE: le claim job_workflow_ref envoyé par
 // GitHub contient le suffixe « @refs/heads/main ») puis sert selon
-// ?app=www|jobs :
+// ?app=www|jobs|presse :
 //   - token API Cloudflare : ci_secrets.cle « cloudflare_deploy_token »,
 //   - account id : ci_secrets.cle « cloudflare_account_id »,
-//   - variables de build NEXT_PUBLIC_* (JSON) : « cloudflare_build_vars_www »
-//     ou « cloudflare_build_vars_jobs », intégrées au bundle par le build.
+//   - variables de build NEXT_PUBLIC_* (JSON) : « cloudflare_build_vars_www »,
+//     « cloudflare_build_vars_jobs » ou « cloudflare_build_vars_presse »,
+//     intégrées au bundle par le build (le worker presse est statique : la
+//     ligne existe vide « {} »).
 // Rotation du token : nouvelle valeur dans la ligne SQL, rien d'autre.
 // Les secrets d'exécution (Supabase, Resend…) ne passent PAS par ici : ils
 // sont posés directement sur les Workers via l'API Cloudflare.
@@ -113,7 +115,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "non autorisé", raison: verdict.raison }, { status: 401 });
   }
   await journaliser("ok", "", verdict.claims);
-  const app = new URL(req.url).searchParams.get("app") === "jobs" ? "jobs" : "www";
+  const brut = new URL(req.url).searchParams.get("app") ?? "www";
+  const app = ["www", "jobs", "presse"].includes(brut) ? brut : "www";
   const { data, error } = await authAdmin()
     .from("ci_secrets")
     .select("cle,valeur")
