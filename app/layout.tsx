@@ -5,6 +5,7 @@ import MurAcces from "./_components/MurAcces";
 import TagsGoogle from "./_components/TagsGoogle";
 import PageTrace from "./_components/PageTrace";
 import JournalConnexion from "./_components/JournalConnexion";
+import RappelTheme from "./_components/RappelTheme";
 import "./globals.css";
 
 // Polices auto-hébergées par next/font : préchargées, avec une police de
@@ -84,6 +85,10 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
       </head>
       <body>
         {children}
+        {/* Thème : repose la classe .dark/.light après l'hydratation, qui
+            peut réécrire l'attribut class de <html> (variables de polices)
+            et retirer celle du script inline. Voir RappelTheme.tsx. */}
+        <RappelTheme />
         {/* Mur d'accès : deux voies (continuer gratuitement avec publicité /
             passer sans pub 3 € par mois), affiché une seule fois. Il remplace
             l'ancien bandeau cookies (app/_components/BandeauCookies.tsx). */}
