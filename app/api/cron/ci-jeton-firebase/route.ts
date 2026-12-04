@@ -116,21 +116,24 @@ export async function GET(req: Request) {
   const { data, error } = await authAdmin()
     .from("ci_secrets")
     .select("cle,valeur")
-    .eq("cle", "firebase_sa_ad_wm")
-    .maybeSingle();
+    .in("cle", ["firebase_sa_ad_wm", "supabase_data_service_key"]);
   if (error) {
     await journaliser("secret-indisponible", "ci_secrets: " + error.message, {});
     return NextResponse.json({ error: "secret CI indisponible" }, { status: 503 });
   }
-  if (!data?.valeur) {
+  const parCle = new Map((data ?? []).map((l: { cle: string; valeur: string }) => [l.cle, l.valeur] as const));
+  const sa = parCle.get("firebase_sa_ad_wm");
+  if (!sa) {
     await journaliser("secret-indisponible", "ligne firebase_sa_ad_wm vide", {});
     return NextResponse.json({ error: "secret CI indisponible" }, { status: 503 });
   }
   try {
-    JSON.parse(data.valeur);
+    JSON.parse(sa);
   } catch {
     await journaliser("secret-indisponible", "firebase_sa_ad_wm n'est pas un JSON valide", {});
     return NextResponse.json({ error: "secret CI indisponible" }, { status: 503 });
   }
-  return NextResponse.json({ sa: data.valeur });
-}
+  // Clé service_role du projet Supabase data : requise par le workflow de
+  // déploiement (env de la fonction), ignorée par le workflow sources.
+  const dataKey = parCle.get("supabase_data_service_key") || null;
+  return NextResponse.json({ sa, data_key: dataKey });
