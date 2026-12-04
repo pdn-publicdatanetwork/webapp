@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
+import BasculeTheme from "@/app/_components/BasculeTheme";
 import Turnstile, { reinitialiserTurnstile } from "./Turnstile";
 import PiecesJointes, { tailleFormatee } from "./PiecesJointes";
 
@@ -733,6 +734,7 @@ export default function DataForm({
           <div className="df5-topright">
             <a href="https://www.dataparl.fr">Retour au site <svg viewBox="0 0 24 24" className="df5-icon" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></a>
             <span>DataForm'</span>
+            <BasculeTheme />
           </div>
         </div>
       </header>
