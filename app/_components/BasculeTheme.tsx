@@ -14,11 +14,17 @@ export default function BasculeTheme() {
 
   useEffect(() => {
     const doc = document.documentElement;
-    // État effectif au chargement : .dark (choix sombre, ou système sombre
-    // sans choix explicite), sinon clair.
-    setSombre(doc.classList.contains("dark"));
     // Sans choix explicite, suivre le système en direct.
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    // État effectif au chargement : le choix mémorisé, sinon le réglage
+    // système. Même règle que le script inline et RappelTheme, plus fiable
+    // que lire la classe, que l'hydratation peut réécrire.
+    const calcule = () => {
+      let explicite: string | null = null;
+      try { explicite = localStorage.getItem("theme"); } catch {}
+      return explicite === "dark" || explicite === "light" ? explicite === "dark" : mq.matches;
+    };
+    setSombre(calcule());
     const suivre = (e: MediaQueryListEvent) => {
       let explicite: string | null = null;
       try { explicite = localStorage.getItem("theme"); } catch {}
