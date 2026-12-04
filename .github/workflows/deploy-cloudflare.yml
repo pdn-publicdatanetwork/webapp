@@ -1,18 +1,19 @@
-
 name: Deploy Cloudflare Workers
 
 # Mode « domaine » one-shot : workflow_dispatch avec l'input « domaine », ou
 # push touchant .github/domaine-trigger, rattache l'hote indique (sous-domaine
-# dataparl.fr uniquement) au Worker « dataparl » et poste le verdict dans
-# l'issue #174. Sans marqueur ni input : sortie neutre.
+# dataparl.fr uniquement) au Worker indique et poste le verdict dans
+# l'issue #174. Sans marqueur ni input : sortie neutre. Le Worker cible est
+# « dataparl » par defaut, sauf presse.dataparl.fr -> « dataparl-presse ».
 # Mode « detache » one-shot : le marqueur .github/domaine-detache-trigger
 # retire l'hote indique du Worker et restaure son CNAME Firebase Hosting
 # (cible recopiee de webmail.dataparl.fr), pour rendre admin.dataparl.fr a la
 # console de l'espace equipe. Verdict lui aussi poste dans l'issue #174.
 
 # Migration Vercel -> Cloudflare Workers (OpenNext). Se déclenche à chaque push
-# sur main : construit les deux apps puis publie les Workers (www: « dataparl »,
-# jobs: « dataparl-jobs »). Zéro secret GitHub : le token Cloudflare et les
+# sur main : construit les apps puis publie les Workers (www: « dataparl »,
+# jobs: « dataparl-jobs », presse: « dataparl-presse », espace presse en
+# assets statiques sans build). Zéro secret GitHub : le token Cloudflare et les
 # variables de build viennent de la route /api/cron/ci-jeton-cloudflare après
 # validation du jeton OIDC GitHub (audience « dataparl-ci »). Le workflow
 # attend jusqu'à 12 min que la route (servie par Vercel prod) soit prete :
@@ -31,7 +32,7 @@ on:
   workflow_dispatch:
     inputs:
       domaine:
-        description: "Hote dataparl.fr a rattacher au Worker dataparl (vide : deploy normal)"
+        description: "Hote dataparl.fr a rattacher au Worker indique (vide : deploy normal)"
         required: false
         default: ''
 
@@ -168,6 +169,59 @@ jobs:
           fi
           gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
 
+  presse:
+    if: inputs.domaine == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: presse
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Identité CI + variables de déploiement
+        run: |
+          rapport=""
+          for i in $(seq 1 48); do
+            oidc=$(curl -fsS --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=dataparl-ci" \
+              | python3 -c "import json,sys; sys.stdout.write(json.load(sys.stdin)['value'])") || continue
+            if curl -fsS --connect-timeout 15 --max-time 30 -H "x-oidc: $oidc" \
+              "https://dataparl.dataparl.workers.dev/api/cron/ci-jeton-cloudflare?app=presse" -o rapport.json; then
+              rapport=ok
+              break
+            fi
+            echo "route CI pas prete ou refusessee (essai $i/48), nouvelle tentative dans 15 s"
+            sleep 15
+          done
+          if [ -z "$rapport" ]; then
+            echo "route ci-jeton-cloudflare indisponible apres 12 min" >&2
+            exit 1
+          fi
+          jq -r '"CLOUDFLARE_API_TOKEN=" + .token, "CLOUDFLARE_ACCOUNT_ID=" + .account_id, (.build_vars // {} | to_entries[] | .key + "=" + (.value | tostring))' rapport.json > .cf-env
+          cat .cf-env >> "$GITHUB_ENV"
+          rm -f .cf-env rapport.json
+      - name: Deploy presse
+        run: |
+          set -o pipefail
+          npx --yes wrangler deploy 2>&1 | tee deploy.log
+      - name: Verdict presse
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          printf "DEPLOY PRESSE : " > verdict.txt
+          if [ "$JOB_STATUS" = "success" ]; then
+            echo "OK" >> verdict.txt
+          else
+            echo "ECHEC" >> verdict.txt
+            cat deploy.log 2>/dev/null >> verdict.txt || echo "(log illisible)" >> verdict.txt
+          fi
+          gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
+
   domaine:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -202,7 +256,11 @@ jobs:
             *.dataparl.fr) ;;
             *) echo "domaine refuse (seuls les sous-domaines dataparl.fr) : $DOMAINE" >&2; exit 1 ;;
           esac
-          echo "hote : $DOMAINE, mode : $MODE"
+          SERVICE="dataparl"
+          case "$DOMAINE" in
+            presse.dataparl.fr) SERVICE="dataparl-presse" ;;
+          esac
+          echo "hote : $DOMAINE, mode : $MODE, worker : $SERVICE"
           rapport=""
           for i in $(seq 1 48); do
             oidc=$(curl -fsS --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -301,7 +359,7 @@ jobs:
           code=$(curl -sS --max-time 30 -o attache.json -w '%{http_code}' -X PUT \
             -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
             "https://api.cloudflare.com/client/v4/accounts/$ACC/workers/domains" \
-            -d "{\"zone_id\":\"$ZONE\",\"hostname\":\"$DOMAINE\",\"service\":\"dataparl\",\"environment\":\"production\"}")
+            -d "{\"zone_id\":\"$ZONE\",\"hostname\":\"$DOMAINE\",\"service\":\"$SERVICE\",\"environment\":\"production\"}")
           cat attache.json
           [ "$code" = "200" ] || { echo "attache domaine : HTTP $code" >&2; exit 1; }
           st=""
@@ -314,10 +372,17 @@ jobs:
             sleep 20
           done
           sleep 30
-          code1=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://$DOMAINE/admin/health" || echo "000")
-          code2=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://$DOMAINE/users/matchprofile" || echo "000")
-          echo "recette : $DOMAINE/admin/health -> $code1, /users/matchprofile -> $code2"
-          printf "DOMAINE %s : attache au Worker dataparl, statut %s, recette health=%s matchprofile=%s\n" "$DOMAINE" "${st:-inconnu}" "$code1" "$code2" > verdict.txt
+          if [ "$SERVICE" = "dataparl" ]; then
+            code1=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://$DOMAINE/admin/health" || echo "000")
+            code2=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://$DOMAINE/users/matchprofile" || echo "000")
+            echo "recette : $DOMAINE/admin/health -> $code1, /users/matchprofile -> $code2"
+            printf "DOMAINE %s : attache au Worker %s, statut %s, recette health=%s matchprofile=%s\n" "$DOMAINE" "$SERVICE" "${st:-inconnu}" "$code1" "$code2" > verdict.txt
+          else
+            code1=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://$DOMAINE/" || echo "000")
+            titre=$(curl -fsS --max-time 30 "https://$DOMAINE/" 2>/dev/null | grep -o "<title>[^<]*</title>" | head -1 || true)
+            echo "recette : $DOMAINE/ -> $code1 $titre"
+            printf "DOMAINE %s : attache au Worker %s, statut %s, recette HTTP=%s %s\n" "$DOMAINE" "$SERVICE" "${st:-inconnu}" "$code1" "$titre" > verdict.txt
+          fi
           gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
 
       - name: Verdict domaine en echec
@@ -332,4 +397,3 @@ jobs:
           tail -c 10000 log-domaine.txt >> verdict-echec.txt 2>/dev/null || echo '(log illisible)' >> verdict-echec.txt
           printf '\n\140\140\140\n' >> verdict-echec.txt
           gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict-echec.txt || echo "publication verdict impossible"
-
