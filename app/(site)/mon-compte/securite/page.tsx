@@ -15,7 +15,7 @@ const PROC: Array<"google" | "google2" | "github" | "twitter"> = ["google", "goo
 
 type Facteur = { id: string; nom: string };
 
-const secondaire = { background: "#f1f3f6", color: "#102044" };
+const secondaire = { background: "var(--cv6-surface-2)", color: "var(--cv6-encre)" };
 
 export default function Securite() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);

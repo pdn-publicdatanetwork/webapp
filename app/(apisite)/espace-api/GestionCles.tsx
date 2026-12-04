@@ -164,7 +164,7 @@ export default function GestionCles() {
           })}
         </svg>
         <p className="muted" style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
-          <span><i aria-hidden="true" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, background: "#164dff", marginRight: 6 }} />Requêtes</span>
+          <span><i aria-hidden="true" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, background: "var(--cv6-bleu)", marginRight: 6 }} />Requêtes</span>
           <span>Quota quotidien : {historique.quota}</span>
           <span>{total} requête{total > 1 ? "s" : ""} sur la période</span>
         </p>
