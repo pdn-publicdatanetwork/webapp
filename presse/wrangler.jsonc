@@ -1,0 +1,9 @@
+{
+  // Worker DataParl' Presse (presse.dataparl.fr) — espace presse Newsroom.
+  // v0 : assets statiques (maquette v10 adaptée), pas de script, pas de build.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dataparl-presse",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "public" },
+  "observability": { "enabled": true }
+}
