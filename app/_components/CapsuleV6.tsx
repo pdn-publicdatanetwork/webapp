@@ -175,7 +175,7 @@ html.dark .cv6 {
 .cv6-layout { max-width: 1200px; margin: auto; display: grid; grid-template-columns: 258px minmax(0,1fr); gap: 54px; padding: 32px 24px 64px; min-height: 80vh; }
 .cv6-aside { background: var(--cv6-surface-2); border: 1px solid var(--cv6-bord); border-radius: 14px; padding: 14px; align-self: start; position: sticky; top: 24px; }
 .cv6-nav { display: flex; flex-direction: column; }
-.cv6-nav h4 { margin: 23px 10px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--cv6-encre-3); font-weight: 600; }
+.cv6-nav h4 { margin: 24px 10px 8px; font-size: 13px; font-weight: 500; line-height: 1.5; text-transform: none; letter-spacing: normal; color: var(--cv6-encre-3); }
 .cv6-nav a { display: flex; gap: 11px; align-items: center; color: inherit; padding: 11px 10px; font-size: 14px; border-radius: 8px; min-height: 44px; text-decoration: none; transition: background .16s ease; }
 .cv6-nav a:hover { background: var(--cv6-hov); text-decoration: none; }
 .cv6-nav a.active { background: var(--cv6-jaune-pale); color: var(--cv6-nav-actif); font-weight: 650; }

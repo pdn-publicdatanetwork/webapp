@@ -99,8 +99,8 @@ export default function ListeOffres({ offres }: { offres: OffreListe[] }) {
         .filtres { display: grid; gap: 18px; padding: 18px 16px; background: var(--card);
           border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 3px rgba(7,26,65,.05); }
         .filtres fieldset { border: 0; padding: 0; margin: 0; }
-        .filtres legend { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase;
-          letter-spacing: .04em; margin-bottom: 8px; }
+        .filtres legend { font-size: 13px; font-weight: 500; line-height: 1.5; color: var(--muted); text-transform: none;
+          letter-spacing: normal; margin-bottom: 8px; }
         .filtres label.radio, .filtres label.coche { display: flex; align-items: center; gap: 8px;
           font-weight: 400; font-size: .92rem; margin: 4px 0; cursor: pointer; }
         .filtres .compteur { color: var(--muted); font-size: .82rem; margin-left: auto; }
