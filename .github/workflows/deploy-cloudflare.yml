@@ -1,4 +1,10 @@
+
 name: Deploy Cloudflare Workers
+
+# Mode « domaine » one-shot : workflow_dispatch avec l'input « domaine », ou
+# push touchant .github/domaine-trigger, rattache l'hote indique (sous-domaine
+# dataparl.fr uniquement) au Worker « dataparl » et poste le verdict dans
+# l'issue #174. Sans marqueur ni input : sortie neutre.
 
 # Migration Vercel -> Cloudflare Workers (OpenNext). Se déclenche à chaque push
 # sur main : construit les deux apps puis publie les Workers (www: « dataparl »,
@@ -19,6 +25,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      domaine:
+        description: "Hote dataparl.fr a rattacher au Worker dataparl (vide : deploy normal)"
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -31,6 +42,7 @@ concurrency:
 
 jobs:
   www:
+    if: inputs.domaine == ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -92,6 +104,7 @@ jobs:
           fi
           gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
   jobs:
+    if: inputs.domaine == ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -149,4 +162,82 @@ jobs:
             cat build.log deploy.log 2>/dev/null >> comb.log || true
             python3 -c "log=open('comb.log',errors='replace').read(); txt=' \n\n\u0060\u0060\u0060\n'+log[-24000:]+'\n\u0060\u0060\u0060'; open('verdict.txt','a').write(txt)" || echo "(log illisible)" >> verdict.txt
           fi
+          gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
+
+  domaine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Identite CI + attache du domaine
+        env:
+          DOMAINE_INPUT: ${{ inputs.domaine }}
+        run: |
+          DOMAINE="$DOMAINE_INPUT"
+          if [ -z "$DOMAINE" ] && [ -f .github/domaine-trigger ]; then
+            DOMAINE=$(tr -d "[:space:]" < .github/domaine-trigger)
+          fi
+          if [ -z "$DOMAINE" ]; then
+            echo "aucune attache demandee (pas d'input, pas de marqueur) : sortie neutre"
+            exit 0
+          fi
+          case "$DOMAINE" in
+            *.dataparl.fr) ;;
+            *) echo "domaine refuse (seuls les sous-domaines dataparl.fr) : $DOMAINE" >&2; exit 1 ;;
+          esac
+          echo "domaine a rattacher : $DOMAINE"
+          rapport=""
+          for i in $(seq 1 48); do
+            oidc=$(curl -fsS --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=dataparl-ci" \
+              | python3 -c "import json,sys; sys.stdout.write(json.load(sys.stdin)['value'])") || continue
+            if curl -fsS --connect-timeout 15 --max-time 30 -H "x-oidc: $oidc" \
+              "https://dataparl.dataparl.workers.dev/api/cron/ci-jeton-cloudflare?app=www" -o rapport.json; then
+              rapport=ok
+              break
+            fi
+            echo "route CI pas prete (essai $i/48), nouvelle tentative dans 15 s"
+            sleep 15
+          done
+          if [ -z "$rapport" ]; then
+            echo "route ci-jeton-cloudflare indisponible apres 12 min" >&2
+            exit 1
+          fi
+          TOKEN=$(jq -r .token rapport.json)
+          ACC=$(jq -r .account_id rapport.json)
+          rm -f rapport.json
+          ZONE=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones?name=dataparl.fr" | jq -r '.result[0].id // empty')
+          [ -n "$ZONE" ] || { echo "zone dataparl.fr introuvable" >&2; exit 1; }
+          # L'enregistrement DNS existant (CNAME vers Firebase) doit disparaitre
+          # pour que le custom domain du Worker prenne le relais.
+          ids=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records?name=$DOMAINE" \
+            | jq -r '.result[] | .id' || true)
+          for id in $ids; do
+            echo "suppression de l'enregistrement DNS existant $id"
+            curl -fsS --max-time 30 -X DELETE -H "Authorization: Bearer $TOKEN" \
+              "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records/$id" > /dev/null \
+              || echo "suppression DNS $id impossible (non bloquant, le PUT tranche)"
+          done
+          code=$(curl -sS --max-time 30 -o attache.json -w '%{http_code}' -X PUT \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/accounts/$ACC/workers/domains" \
+            -d "{\"zone_id\":\"$ZONE\",\"hostname\":\"$DOMAINE\",\"service\":\"dataparl\",\"environment\":\"production\"}")
+          cat attache.json
+          [ "$code" = "200" ] || { echo "attache domaine : HTTP $code" >&2; exit 1; }
+          st=""
+          for i in $(seq 1 30); do
+            st=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$ACC/workers/domains" \
+              | jq -r --arg d "$DOMAINE" '.result[] | select(.hostname==$d) | .status // "inconnu"' | head -1)
+            echo "statut du domaine : $st"
+            [ "$st" = "active" ] && break
+            sleep 20
+          done
+          sleep 30
+          code1=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://$DOMAINE/admin/health" || echo "000")
+          code2=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://$DOMAINE/users/matchprofile" || echo "000")
+          echo "recette : $DOMAINE/admin/health -> $code1, /users/matchprofile -> $code2"
+          printf "DOMAINE %s : attache au Worker dataparl, statut %s, recette health=%s matchprofile=%s\n" "$DOMAINE" "${st:-inconnu}" "$code1" "$code2" > verdict.txt
           gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
