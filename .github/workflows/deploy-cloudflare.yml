@@ -255,21 +255,28 @@ jobs:
               CIBLE="$CIBLE2"
             fi
             echo "cible CNAME retenue : $CIBLE"
-            ids=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" \
-              "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records?name=$DOMAINE" \
-              | jq -r '.result[] | .id' || true)
-            for id in $ids; do
-              echo "suppression de l'enregistrement residuel $id"
-              curl -fsS --max-time 30 -X DELETE -H "Authorization: Bearer $TOKEN" \
-                "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records/$id" > /dev/null \
-                || echo "suppression DNS $id impossible (non bloquant)"
-            done
-            code=$(curl -sS --max-time 30 -o cn.json -w '%{http_code}' -X POST \
-              -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-              "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records" \
-              -d "{\"type\":\"CNAME\",\"name\":\"$DOMAINE\",\"content\":\"$CIBLE\",\"proxied\":false}")
-            cat cn.json
-            case "$code" in 2??) ;; *) echo "creation du CNAME : HTTP $code" >&2; exit 1 ;; esac
+            deja=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" \
+              "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records?type=CNAME&name=$DOMAINE" \
+              | jq -r '[.result[] | .content][0] // empty')
+            if [ "$deja" = "$CIBLE" ]; then
+              echo "CNAME $DOMAINE -> $CIBLE deja present : rien a faire"
+            else
+              ids=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" \
+                "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records?name=$DOMAINE" \
+                | jq -r '.result[] | .id' || true)
+              for id in $ids; do
+                echo "suppression de l'enregistrement residuel $id"
+                curl -fsS --max-time 30 -X DELETE -H "Authorization: Bearer $TOKEN" \
+                  "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records/$id" > /dev/null \
+                  || echo "suppression DNS $id impossible (non bloquant)"
+              done
+              code=$(curl -sS --max-time 30 -o cn.json -w '%{http_code}' -X POST \
+                -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+                "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records" \
+                -d "{\"type\":\"CNAME\",\"name\":\"$DOMAINE\",\"content\":\"$CIBLE\",\"proxied\":false}")
+              cat cn.json
+              case "$code" in 2??) ;; *) echo "creation du CNAME : HTTP $code" >&2; exit 1 ;; esac
+            fi
             sleep 60
             code1=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://$DOMAINE/" || echo "000")
             titre=$(curl -fsS --max-time 30 "https://$DOMAINE/" 2>/dev/null | grep -o "<title>[^<]*</title>" | head -1 || true)

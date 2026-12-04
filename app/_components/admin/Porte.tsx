@@ -130,6 +130,7 @@ async function parCleDAcces(chemin: string, avecSession: boolean): Promise<{ ok:
 }
 
 function SaisieCode({ github, passkey, totp, onOk, onDeco }: { github: string; passkey: boolean; totp: boolean; onOk: () => void; onDeco: () => void }) {
+  const [versEnrolement, setVersEnrolement] = useState(false);
   const f = useEnvoiCode(onOk);
   const [errCle, setErrCle] = useState<string | null>(null);
   async function cle() {
@@ -137,6 +138,7 @@ function SaisieCode({ github, passkey, totp, onOk, onDeco }: { github: string; p
     const r = await parCleDAcces("/api/admin/passkeys/verification", true);
     if (r.ok) onOk(); else setErrCle(r.error);
   }
+  if (versEnrolement) return <Enrolement github={github} onOk={onOk} onDeco={onDeco} />;
   return (
     <form onSubmit={f.valider}>
       <h1>Second facteur</h1>
@@ -150,6 +152,10 @@ function SaisieCode({ github, passkey, totp, onOk, onDeco }: { github: string; p
         {f.champ}
         {f.err && <p className="erreur">{f.err}</p>}
         <button className={passkey ? "secondaire" : undefined} disabled={f.envoi || f.code.length !== 6}>Valider</button>
+      </>}
+      {!totp && <>
+        <p className="meta">Ou active un code TOTP, utile si la clé d&apos;accès ne fonctionne pas sur cet appareil.</p>
+        <button type="button" className="secondaire" onClick={() => setVersEnrolement(true)}>Activer un code TOTP</button>
       </>}
       <p className="meta" style={{ marginTop: 14 }}>
         <button className="lien" onClick={onDeco}>Se déconnecter (changer de compte)</button>
