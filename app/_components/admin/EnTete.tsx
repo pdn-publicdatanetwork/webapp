@@ -1,3 +1,4 @@
+
 "use client";
 import { useEffect, useState } from "react";
 import { lien, type Espace } from "./liens";
@@ -34,6 +35,7 @@ const SECTIONS: Section[] = [
   {
     chemin: "/users", libelle: "Utilisateurs", acces: "comptes", entrees: [
       { chemin: "/users", libelle: "Comptes", acces: "comptes" },
+      { chemin: "/users/cvtheque", libelle: "CVthèque", acces: "comptes" },
       { chemin: "/users/abonnes", libelle: "Abonnés aux alertes", acces: "comptes" },
       { chemin: "/users/api-keys", libelle: "Clés API", acces: "cles_api" },
       { chemin: "/telechargements", libelle: "Téléchargements Sheets", acces: "comptes" },
