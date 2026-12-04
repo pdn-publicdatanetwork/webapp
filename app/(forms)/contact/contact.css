@@ -4,7 +4,11 @@
    rattachées au conteneur .df5 : ce fichier ne touche ni globals.css ni
    dataform.css (partagé avec l'enquête). Le CSS global pose
    button { padding: 11px 18px; margin-top: 18px } : le reset ci-dessous
-   rétablit des paddings explicites partout.
+   neutralise la marge et le curseur, et chaque classe de bouton porte son
+   propre padding. Piège de spécificité (constaté le 04/12, étiquettes
+   « Commencer » collées bord à bord) : jamais de padding: 0 dans ce reset,
+   .df5 button (0,1,1) battrait les paddings des classes (df5-btn, df5-choice,
+   df5-pill, df5-inlineback...) qui sont à (0,1,0).
    Mode nuit : même moteur de thème que le site (classes .dark/.light sur
    <html>, script inline + RappelTheme). Blocs sombres en marine profond,
    alignés sur Mon espace ; le texte sur les cartouches jaunes reste marine
@@ -151,7 +155,7 @@ html.dark .df5 {
 }
 .df5 *, .df5 *::before, .df5 *::after { box-sizing: border-box; }
 .df5 button, .df5 input, .df5 textarea, .df5 select { font: inherit; }
-.df5 button { cursor: pointer; padding: 0; margin: 0; }
+.df5 button { cursor: pointer; margin: 0; }
 .df5 button:disabled { cursor: not-allowed; }
 .df5 a { color: inherit; text-decoration: none; }
 .df5 a:hover { color: var(--blue); }
