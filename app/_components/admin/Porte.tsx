@@ -80,11 +80,7 @@ export default function Porte({ titre, children }: { titre: string; children: Re
         {etat.e === "chargement" && <p className="meta">Vérification de l&apos;accès…</p>}
         {etat.e === "anonyme" && <ConnexionEquipe onOk={verifier} />}
         {etat.e === "mdp" && <NouveauMotDePasse moi={etat} onOk={verifier} />}
-        {etat.e === "refuse" && <>
-          <h1>Accès refusé</h1>
-          <p>Ce compte ne fait pas partie de l&apos;équipe DataParl&apos;, ou il est suspendu.</p>
-          <button className="secondaire" onClick={async () => { await authBrowser().auth.signOut(); setEtat({ e: "anonyme" }); }}>Changer de compte</button>
-        </>}
+        {etat.e === "refuse" && <AccesRefuse onChanger={async () => { await authBrowser().auth.signOut(); setEtat({ e: "anonyme" }); }} />}
         {etat.e === "erreur" && <p className="erreur">Service indisponible. Réessaie dans un instant.</p>}
         {etat.e === "enrolement" && <Enrolement github={etat.nom} onOk={verifier} onDeco={async () => { await authBrowser().auth.signOut(); setEtat({ e: "anonyme" }); }} />}
         {etat.e === "code" && <SaisieCode github={etat.nom} passkey={etat.passkey} totp={etat.totp} onOk={verifier} onDeco={async () => { await authBrowser().auth.signOut(); setEtat({ e: "anonyme" }); }} />}
@@ -192,6 +188,22 @@ function Enrolement({ github, onOk, onDeco }: { github: string; onOk: () => void
   );
 }
 
+// Compte hors équipe ou suspendu : message bref puis retour au site public.
+// Le bouton laisse le temps de changer de compte avant la redirection.
+function AccesRefuse({ onChanger }: { onChanger: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(() => window.location.replace("https://www.dataparl.fr"), 3000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <>
+      <h1>Accès refusé</h1>
+      <p>Ce compte ne fait pas partie de l&apos;équipe DataParl&apos;, ou il est suspendu. Retour au site public…</p>
+      <button className="secondaire" onClick={onChanger}>Changer de compte</button>
+    </>
+  );
+}
+
 // Connexion d'un membre de l'équipe : adresse @dataparl.fr et mot de passe, ou GitHub.
 function ConnexionEquipe({ onOk }: { onOk: () => void }) {
   const [email, setEmail] = useState("");
@@ -228,7 +240,7 @@ function ConnexionEquipe({ onOk }: { onOk: () => void }) {
       <button disabled={envoi}>{envoi ? "Connexion…" : "Se connecter"}</button>{" "}
       <button type="button" className="secondaire" disabled={envoi} onClick={cle}>Touch ID / Face ID</button>
       <p className="meta" style={{ marginTop: 18 }}>
-        Administrateur avec GitHub ? <a href={`/connexion?suite=${encodeURIComponent(window.location.pathname)}`}>Se connecter avec GitHub</a>
+        Membre de l&apos;équipe ? <a href={`/connexion?suite=${encodeURIComponent(window.location.pathname)}`}>Se connecter avec Slack, Google ou GitHub</a>
       </p>
     </form>
   );

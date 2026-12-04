@@ -347,8 +347,11 @@ export default function Connexion() {
                 <button className="fournisseur slack" onClick={() => oauth("slack_oidc")} disabled={bloque}>
                   <IconeSlack /> Continuer avec Slack
                 </button>
+                <button className="fournisseur" onClick={() => oauth("google")} disabled={bloque}>
+                  <IconeGoogle /> Continuer avec Google
+                </button>
                 <p className="meta" style={{ margin: "10px 0" }}>
-                  L&apos;espace équipe se connecte avec Slack (ou GitHub pour les comptes historiques).
+                  L&apos;espace équipe se connecte avec Slack ou Google (ou GitHub pour les comptes historiques).
                 </p>
                 <button className="fournisseur github" onClick={() => oauth("github")} disabled={bloque}>
                   <IconeGitHub /> Continuer avec GitHub
