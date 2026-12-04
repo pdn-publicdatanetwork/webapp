@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import { PRIORITES, type Priorite } from "@/lib/enquete";
+import BasculeTheme from "@/app/_components/BasculeTheme";
 
 // Questionnaire « Ton avis sur DataParl' » (forms.dataparl.fr/avis), interface
 // DataForm' : une question par écran, progression, chevrons, raccourcis
@@ -134,7 +135,7 @@ export default function FormulaireEnquete({ jeton }: { jeton: string }) {
   if (merci || deja) {
     return (
       <div className="df-zone df-zone-avis">
-        <header className="df-entete"><span className="df-logo">Data<span className="df-surligne">Parl&apos;</span></span></header>
+        <header className="df-entete"><span className="df-logo">Data<span className="df-surligne">Parl&apos;</span></span><BasculeTheme /></header>
         <main className="df-main">
           <div className="df-center df-stack" style={{ maxWidth: "32rem", margin: "0 auto" }}>
             <div className="df-succes-check">✓</div>
@@ -151,7 +152,7 @@ export default function FormulaireEnquete({ jeton }: { jeton: string }) {
   if (envoi) {
     return (
       <div className="df-zone df-zone-avis">
-        <header className="df-entete"><span className="df-logo">Data<span className="df-surligne">Parl&apos;</span></span></header>
+        <header className="df-entete"><span className="df-logo">Data<span className="df-surligne">Parl&apos;</span></span><BasculeTheme /></header>
         <main className="df-main">
           <div className="df-center">
             <div className="df-spinner" />
@@ -170,6 +171,7 @@ export default function FormulaireEnquete({ jeton }: { jeton: string }) {
       <header className="df-entete">
         <span className="df-logo">Data<span className="df-surligne">Parl&apos;</span></span>
         <div className="df-progress"><div className="df-progress-fill" style={{ width: `${progression}%` }} /></div>
+        <BasculeTheme />
       </header>
       <main className="df-main">
         {etape === 0 && (

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import FormulaireEnquete from "./FormulaireEnquete";
+import BasculeTheme from "../_components/BasculeTheme";
 import { hashJeton } from "@/lib/mail";
 import { authAdmin } from "@/lib/supabaseAdmin";
 import "../(forms)/contact/dataform.css";
@@ -35,6 +36,7 @@ function EnteteAvis() {
   return (
     <header className="df-entete">
       <span className="df-logo">Data<span className="df-surligne">Parl&apos;</span></span>
+      <BasculeTheme />
     </header>
   );
 }

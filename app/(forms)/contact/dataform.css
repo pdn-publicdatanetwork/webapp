@@ -1,7 +1,11 @@
 /* DataForm' : formulaire de contact unifié (charte v2 www.dataparl.fr).
    Fond neutre froid, corail = action, jaune = surlignage, bleu = liens,
    Spectral = titres et marque. Tout est préfixé df- et scopé sous .df-zone
-   pour ne jamais fuiter dans le reste du site. */
+   pour ne jamais fuiter dans le reste du site.
+   Mode nuit : même moteur de thème que le site (classes .dark/.light sur
+   <html>, script inline + RappelTheme). Les blocs sombres reprennent la
+   déclinaison marine profonde de Mon espace : le texte sur les cartouches
+   jaunes reste marine dans les deux modes. */
 
 .df-zone {
   --df-bg: #f8fafc;
@@ -9,7 +13,10 @@
   --df-navy: #071a41;
   --df-bleu: #164dff;
   --df-corail: #f0444f;
+  --df-corail-hov: #d63a45;
+  --df-sur-corail: #ffffff;
   --df-yellow: #ffd23f;
+  --df-plein: #fff7d6;
   --df-red: #c8102e;
   --df-violet: #9333ea;
   --df-vert: #10b981;
@@ -32,6 +39,42 @@
   font-size: 16px;
   line-height: 1.55;
   color: var(--df-navy);
+}
+html.dark .df-zone {
+  --df-bg: #0c1425;
+  --df-cream: #10192b;
+  --df-navy: #f5f5f5;
+  --df-bleu: #91aaff;
+  --df-corail: #ff7a80;
+  --df-corail-hov: #e05a5a;
+  --df-sur-corail: #090f20;
+  --df-yellow: #ffbf1b;
+  --df-plein: #3a2f10;
+  --df-red: #ff6b7d;
+  --df-muted: #a3aec2;
+  --df-line: #28344a;
+  /* Composants partagés (bascule, titres hérités) : alignés sur la
+     palette DataForm' en sombre. */
+  --ink: #f5f5f5; --muted: #a3aec2; --line: #28344a; --card: #10192b;
+  --card-elevated: #1c2a42; --bg: #0c1425; --bleu: #91aaff; --corail: #ff7a80; --alerte: #ff6b7d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .df-zone {
+    --df-bg: #0c1425;
+    --df-cream: #10192b;
+    --df-navy: #f5f5f5;
+    --df-bleu: #91aaff;
+    --df-corail: #ff7a80;
+    --df-corail-hov: #e05a5a;
+    --df-sur-corail: #090f20;
+    --df-yellow: #ffbf1b;
+    --df-plein: #3a2f10;
+    --df-red: #ff6b7d;
+    --df-muted: #a3aec2;
+    --df-line: #28344a;
+    --ink: #f5f5f5; --muted: #a3aec2; --line: #28344a; --card: #10192b;
+    --card-elevated: #1c2a42; --bg: #0c1425; --bleu: #91aaff; --corail: #ff7a80; --alerte: #ff6b7d;
+  }
 }
 
 /* Le CSS global du site pose margin-top: 18px sur tous les <button> : les
@@ -169,7 +212,7 @@
   font-size: 1.2rem;
 }
 .df-hl-jaune {
-  background: #ffd23f;
+  background: var(--df-yellow);
   color: #071a41;
   padding: 0 0.12em;
 }
@@ -260,7 +303,7 @@
 
 .df-btn {
   background: var(--df-corail);
-  color: #fff;
+  color: var(--df-sur-corail);
   border: 1px solid var(--df-corail);
   border-radius: var(--df-radius-btn);
   padding: 11px 18px;
@@ -272,8 +315,8 @@
   display: inline-block;
 }
 .df-btn:hover:not(:disabled) {
-  background: #d63a45;
-  border-color: #d63a45;
+  background: var(--df-corail-hov);
+  border-color: var(--df-corail-hov);
 }
 .df-btn:disabled {
   opacity: 0.6;
@@ -403,12 +446,12 @@ textarea.df-field {
 }
 .df-btn-nav.solid {
   background: var(--df-corail);
-  color: #fff;
+  color: var(--df-sur-corail);
   border: 1px solid var(--df-corail);
 }
 .df-btn-nav.solid:hover:not(:disabled) {
-  background: #d63a45;
-  border-color: #d63a45;
+  background: var(--df-corail-hov);
+  border-color: var(--df-corail-hov);
 }
 .df-btn-nav.solid:disabled {
   opacity: 0.6;
@@ -422,7 +465,7 @@ textarea.df-field {
 .df-btn-envoyer {
   padding: 0.5rem 1.25rem;
   background: var(--df-corail);
-  color: #fff;
+  color: var(--df-sur-corail);
   border: 1px solid var(--df-corail);
   border-radius: var(--df-radius-btn);
   font: inherit;
@@ -431,8 +474,8 @@ textarea.df-field {
   cursor: pointer;
 }
 .df-btn-envoyer:hover:not(:disabled) {
-  background: #d63a45;
-  border-color: #d63a45;
+  background: var(--df-corail-hov);
+  border-color: var(--df-corail-hov);
 }
 .df-btn-envoyer:disabled {
   opacity: 0.6;
@@ -493,6 +536,19 @@ textarea.df-field {
   .df-footer .df-copyright {
     margin-left: 0;
   }
+}
+
+/* Bascule clair/sombre (composant BasculeTheme) : même pilule que le site,
+   couleurs de la charte DataForm'. */
+.df-zone .bascule-theme {
+  border: 1px solid var(--df-line);
+  background: var(--df-cream);
+  color: var(--df-navy);
+}
+.df-zone .bascule-theme:hover,
+.df-zone .bascule-theme:focus-visible {
+  border-color: var(--df-bleu);
+  color: var(--df-bleu);
 }
 
 /* Honeypot anti-spam : jamais visible, en prod il doit rester vide */

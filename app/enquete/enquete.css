@@ -33,7 +33,7 @@
 }
 
 .df-note-btn.pleine {
-  background: #fff7d6;
+  background: var(--df-plein);
   color: var(--df-navy);
 }
 
