@@ -22,10 +22,11 @@ const AUDIENCE = "dataparl-ci";
 const REPO = "pdn-publicdatanetwork/ad-wm";
 const REF_AUTORISE = "refs/heads/main";
 // Liste exacte : seuls les workflows espace équipe du dépôt ad-wm sont
-// habilités (sources = rapatriement, deploiement = fonction + console).
+// habilités (sources = rapatriement du bucket, console/fonction = déploiements).
 const WORKFLOWS_AUTORISES = [
-  "pdn-publicdatanetwork/ad-wm/.github/workflows/espace-equipe-sources.yml@refs/heads/main",
-  "pdn-publicdatanetwork/ad-wm/.github/workflows/espace-equipe-deploiement.yml@refs/heads/main",
+  "pdn-publicdatanetwork/ad-wm/.github/workflows/sources.yml@refs/heads/main",
+  "pdn-publicdatanetwork/ad-wm/.github/workflows/console-deploiement.yml@refs/heads/main",
+  "pdn-publicdatanetwork/ad-wm/.github/workflows/fonction-deploiement.yml@refs/heads/main",
 ];
 
 const b64url = (s: string) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
