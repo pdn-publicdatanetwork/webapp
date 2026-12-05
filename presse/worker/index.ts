@@ -1,6 +1,6 @@
 /**
  * Worker DataParl' Presse (presse.dataparl.fr)
- * API de l'espace presse : communiqués, reprises, abonnement, envoi individuel, mesure first-party.
+ * API de l'espace presse : communiqués, reprises, abonnement, envoi individuel par e-mail (Resend), mesure first-party.
  * Les assets statiques sont servis par le binding ASSETS (wrangler.jsonc) ;
  * run_worker_first limite ce script aux chemins /api/*.
  */
@@ -8,6 +8,8 @@
 interface Env {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
+  /* Clé d'envoi Resend restreinte au domaine dataparl.fr (ci_secrets, cloudflare_build_vars_presse). */
+  RESEND_API_KEY?: string;
   /* Binding d'assets wrangler (type Fetcher déclaré localement : le tsconfig racine ne connait pas les types Cloudflare). */
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
@@ -125,6 +127,71 @@ function texte(v: unknown, max: number): string {
 
 const RE_SLUG = /^[a-z0-9-]{1,120}$/;
 
+/* Échappement HTML pour les champs texte injectés dans le corps du mail. */
+function echapperHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+function dateFr(d: unknown): string {
+  const x = new Date(String(d || ""));
+  if (isNaN(x.getTime())) return "";
+  return x.getDate() + " " + (MOIS[x.getMonth()] || "") + " " + x.getFullYear();
+}
+
+/* E-mail d'un communiqué : HTML sobre aux couleurs de la marque, sans asset externe. */
+function corpsMailCommunique(cp: Record<string, unknown>): { sujet: string; html: string; texte: string } {
+  const sujet = String(cp["titre"] || "Communiqué DataParl’");
+  const date = dateFr(cp["date_publication"]);
+  const points = Array.isArray(cp["points"]) ? (cp["points"] as unknown[]).map((p) => String(p)) : [];
+  const pointsHtml = points.map((p) => "<li>" + echapperHtml(p) + "</li>").join("");
+  const html =
+    '<!doctype html><html lang="fr"><body style="margin:0;padding:24px;background:#f2f1e9;font-family:Georgia,serif;color:#071A41">' +
+    '<table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #d9d7cd">' +
+    '<tr><td style="background:#071A41;padding:18px 24px"><span style="font-size:20px;font-weight:bold;color:#FFD23F">DataParl’</span> <span style="color:#ffffff;font-size:14px">Espace presse</span></td></tr>' +
+    '<tr><td style="padding:24px">' +
+    (date ? '<p style="font-size:13px;color:#5d7396;margin:0 0 18px">Communiqué du ' + date + "</p>" : "") +
+    '<h1 style="font-size:24px;margin:0 0 12px">' + echapperHtml(sujet) + "</h1>" +
+    '<p style="font-size:16px;line-height:1.5">' + echapperHtml(String(cp["chapo"] || "")) + "</p>" +
+    (pointsHtml ? '<ul style="padding-left:20px;font-size:15px;line-height:1.6">' + pointsHtml + "</ul>" : "") +
+    '<div style="font-size:15px;line-height:1.6">' + String(cp["corps_html"] || "") + "</div>" +
+    '<p style="margin:24px 0 0"><a href="https://presse.dataparl.fr/#communiques" style="background:#FFD23F;color:#071A41;padding:10px 16px;text-decoration:none;font-family:Arial,sans-serif;font-size:14px">Voir l’espace presse en ligne</a></p>' +
+    "</td></tr>" +
+    '<tr><td style="padding:16px 24px;background:#f2f1e9;font-family:Arial,sans-serif;font-size:12px;color:#5d7396">' +
+    "Vous recevez ce message à votre demande depuis presse.dataparl.fr. Aucun abonnement n’a été créé. Contact presse : presse@dataparl.fr." +
+    "</td></tr></table></body></html>";
+  const texteBrut =
+    sujet + "\n" + (date ? "Communiqué du " + date + "\n\n" : "\n") +
+    String(cp["chapo"] || "") + "\n\n" +
+    points.map((p) => "- " + p).join("\n") + "\n\n" +
+    String(cp["corps_html"] || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() +
+    "\n\nVous recevez ce message à votre demande depuis presse.dataparl.fr. Aucun abonnement n’a été créé.";
+  return { sujet, html, texte: texteBrut };
+}
+
+/* Envoi réel via Resend ; renvoie true si l'API a accepté le message. */
+async function envoyerCommunique(env: Env, cp: Record<string, unknown>, email: string): Promise<boolean> {
+  if (!env.RESEND_API_KEY) return false;
+  const m = corpsMailCommunique(cp);
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: "DataParl’ Presse <presse@dataparl.fr>",
+        to: [email],
+        subject: m.sujet,
+        html: m.html,
+        text: m.texte,
+      }),
+    });
+    return r.status >= 200 && r.status < 300;
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -145,7 +212,7 @@ export default {
         const r = await sbSelect(
           env,
           "presse_communiques",
-          "select=slug,titre,chapo,tags,visuel_svg,date_publication&statut=eq.publie&order=date_publication.desc&limit=24",
+          "select=slug,titre,chapo,tags,visuel_svg,date_publication&statut=eq.publie&order=date_publication.desc,cree_le.desc&limit=24",
         );
         if (r.status !== 200) return json({ erreur: "source indisponible" }, 502);
         return json({ communiques: r.data });
@@ -200,7 +267,7 @@ export default {
         return json({ statut: "ok" });
       }
 
-      /* POST /api/envoi-cp : demande d'envoi individuel d'un communiqué */
+      /* POST /api/envoi-cp : envoi individuel d'un communiqué par e-mail (Resend) */
       if (request.method === "POST" && url.pathname === "/api/envoi-cp") {
         if (!autorise("envoi:" + ip, 8, 3600_000)) return json({ statut: "ralenti" }, 429);
         const data = await corpsJson(request);
@@ -209,11 +276,27 @@ export default {
         const slug = texte(data["slug"], 120);
         const email = texte(data["email"], 254);
         if (!RE_SLUG.test(slug) || !email) return json({ statut: "invalide" }, 400);
-        const r = await sbRpc(env, "presse_envoi_cp", { p_slug: slug, p_email: email });
-        if (r.status !== 200) return json({ statut: "invalide" }, 400);
-        if (r.data === "invalide" || r.data === "inconnu") return json({ statut: "invalide" }, 400);
-        if (r.data === "deja") return json({ statut: "ok" });
-        return json({ statut: "ok" });
+        const r = await sbRpc(env, "presse_envoi_traiter", { p_slug: slug, p_email: email });
+        const rep = (r.data ?? {}) as { statut?: string; id?: string };
+        if (r.status !== 200 || rep.statut === "invalide" || rep.statut === "inconnu") {
+          return json({ statut: "invalide" }, 400);
+        }
+        if (rep.statut === "deja") return json({ statut: "ok", envoi: "deja" });
+        if (rep.statut !== "cree" || !rep.id) return json({ statut: "invalide" }, 400);
+        if (!env.RESEND_API_KEY) return json({ statut: "ok", envoi: "non_actif" });
+        const c = await sbSelect(
+          env,
+          "presse_communiques",
+          "select=titre,chapo,points,corps_html,date_publication&statut=eq.publie&slug=eq." + encodeURIComponent(slug) + "&limit=1",
+        );
+        const liste = Array.isArray(c.data) ? (c.data as Record<string, unknown>[]) : [];
+        if (c.status !== 200 || liste.length === 0) {
+          await sbRpc(env, "presse_envoi_statut", { p_id: rep.id, p_statut: "echec" });
+          return json({ statut: "ok", envoi: "echec" });
+        }
+        const envoye = await envoyerCommunique(env, liste[0], email);
+        await sbRpc(env, "presse_envoi_statut", { p_id: rep.id, p_statut: envoye ? "envoye" : "echec" });
+        return json({ statut: "ok", envoi: envoye ? "envoye" : "echec" });
       }
 
       /* POST /api/desinscrire : désinscription par jeton */

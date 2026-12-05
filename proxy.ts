@@ -261,6 +261,15 @@ export async function proxy(req: NextRequest) {
   }
   if (host === DOMAINE) return vers(req, `www.${DOMAINE}`, path, 308);
 
+  // /presse : l'espace presse vit sur son propre domaine (worker dataparl-presse,
+  // presse.dataparl.fr). La redirection vaut pour dataparl.fr et www.dataparl.fr ;
+  // le site presse est monopage (ancres #communiques, #revue…), tout chemin
+  // /presse revient donc à sa racine. admin.dataparl.fr/presse (back-office) n'est
+  // pas concerné : ce bloc n'attrape que l'apex et www.
+  if ((host === DOMAINE || host === `www.${DOMAINE}`) && (path === "/presse" || path.startsWith("/presse/"))) {
+    return vers(req, `presse.${DOMAINE}`, "/", 308);
+  }
+
   // api.dataparl.fr : site et API mis en pause le 17/11/2026 (recentrage sur
   // les sujets prioritaires ; code archivé dans le repo dataparl-suite, dossier
   // api-archive). Les adresses avec une destination dédiée continuent de
