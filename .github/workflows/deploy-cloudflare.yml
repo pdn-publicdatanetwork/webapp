@@ -207,7 +207,7 @@ jobs:
         run: |
           set -o pipefail
           npx --yes wrangler deploy 2>&1 | tee deploy.log
-      # Secrets du worker presse (SUPABASE_URL, SUPABASE_ANON_KEY) posés via l'API Workers,
+      # Secrets du worker presse (SUPABASE_URL, SUPABASE_ANON_KEY, RESEND_API_KEY) posés via l'API Workers,
       # depuis les variables de build cloudflare_build_vars_presse (ci_secrets via la route ci-jeton).
       # Aucune valeur dans le repo. Les secrets persistent d'un déploiement à l'autre.
       - name: Secrets worker presse
@@ -231,6 +231,7 @@ jobs:
           }
           pose SUPABASE_URL "$SUPABASE_URL"
           pose SUPABASE_ANON_KEY "$SUPABASE_ANON_KEY"
+          pose RESEND_API_KEY "$RESEND_API_KEY"
       - name: Verdict presse
         if: always()
         env:
