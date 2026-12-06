@@ -13,25 +13,32 @@ export const maxDuration = 60;
 // par jeton OIDC GitHub éphémère (audience « dataparl-ci »), cette route valide
 // le jeton (JWKS GitHub + claims — NOTE: le claim job_workflow_ref envoyé par
 // GitHub contient le suffixe « @refs/heads/main ») puis sert selon
-// ?app=www|jobs|presse :
+// ?app=www|jobs|presse|pdvending :
 //   - token API Cloudflare : ci_secrets.cle « cloudflare_deploy_token »,
 //   - account id : ci_secrets.cle « cloudflare_account_id »,
 //   - variables de build NEXT_PUBLIC_* (JSON) : « cloudflare_build_vars_www »,
 //     « cloudflare_build_vars_jobs » ou « cloudflare_build_vars_presse »,
 //     intégrées au bundle par le build (le worker presse est statique : la
-//     ligne existe vide « {} »).
+//     ligne existe vide « {} » ; le worker pdvending, page de fin PasDeVélib
+//     du repo pdn-publicdatanetwork/pdvending, est statique aussi : ligne
+//     vide « {} », ajouté le 06/12/2026).
 // Rotation du token : nouvelle valeur dans la ligne SQL, rien d'autre.
 // Les secrets d'exécution (Supabase, Resend…) ne passent PAS par ici : ils
 // sont posés directement sur les Workers via l'API Cloudflare.
 
 const ISSUER = "https://token.actions.githubusercontent.com";
 const AUDIENCE = "dataparl-ci";
-const REPO = "pdn-publicdatanetwork/webapp";
+// Liste exacte : seuls les workflows de déploiement sont habilités. Aucune
+// correspondance par préfixe (audit du 26/11). Le 06/12/2026 : ajout du repo
+// pdvending (worker de fin PasDeVélib), même exigence d'exact-match.
+const REPOS_AUTORISES = [
+  "pdn-publicdatanetwork/webapp",
+  "pdn-publicdatanetwork/pdvending",
+];
 const REF_AUTORISE = "refs/heads/main";
-// Liste exacte : seul le workflow de déploiement est habilité. Aucune
-// correspondance par préfixe (audit du 26/11).
 const WORKFLOWS_AUTORISES = [
   "pdn-publicdatanetwork/webapp/.github/workflows/deploy-cloudflare.yml@refs/heads/main",
+  "pdn-publicdatanetwork/pdvending/.github/workflows/deploy.yml@refs/heads/main",
 ];
 
 const b64url = (s: string) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
@@ -98,7 +105,7 @@ async function validerJetonsOidc(jetons: string): Promise<Verdict> {
   if (charge.iss !== ISSUER) return refus("iss", charge);
   if (!audOk) return refus("aud", charge);
   if (typeof charge.exp !== "number" || charge.exp < Math.floor(Date.now() / 1000)) return refus("exp", charge);
-  if (charge.repository !== REPO) return refus("repository", charge);
+  if (typeof charge.repository !== "string" || !REPOS_AUTORISES.includes(charge.repository)) return refus("repository", charge);
   if (charge.ref !== REF_AUTORISE) return refus("ref", charge);
   if (typeof charge.job_workflow_ref !== "string" || !WORKFLOWS_AUTORISES.includes(charge.job_workflow_ref)) return refus("workflow", charge);
   return { ok: true, claims: charge };
@@ -116,7 +123,7 @@ export async function GET(req: Request) {
   }
   await journaliser("ok", "", verdict.claims);
   const brut = new URL(req.url).searchParams.get("app") ?? "www";
-  const app = ["www", "jobs", "presse"].includes(brut) ? brut : "www";
+  const app = ["www", "jobs", "presse", "pdvending"].includes(brut) ? brut : "www";
   const { data, error } = await authAdmin()
     .from("ci_secrets")
     .select("cle,valeur")
