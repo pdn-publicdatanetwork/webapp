@@ -1972,5 +1972,17 @@
   "lon": 5.423099,
   "score": 0.95,
   "ville": "Le Grand-Lemps"
+ },
+ "le cinépole, bât a, 180 avenue du stade 42170 saint-just saint-rambert": {
+  "lat": 45.51177,
+  "lon": 4.263203,
+  "score": 0.46,
+  "ville": "Saint-Just-Saint-Rambert"
+ },
+ "27 rue du maréchal lyautey 28200 chateaudun": {
+  "lat": 48.069964,
+  "lon": 1.325865,
+  "score": 0.96,
+  "ville": "Châteaudun"
  }
 }
