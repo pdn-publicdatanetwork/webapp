@@ -3,13 +3,13 @@ import type { Metadata } from "next";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "Nettoyage des fiches : doublons et changements de nom",
+  title: "Nettoyage des fiches collaborateurs : doublons et changements de nom",
   description:
     "Comment DataParl' détecte les doublons nés d'un changement de nom (mariage, divorce, orthographe) dans les listes officielles, vérifie les candidats et fusionne les fiches sans jamais effacer la trace de la correction.",
   alternates: { canonical: "/methode/nettoyage" },
   openGraph: {
     siteName: "DataParl'",
-    title: "Nettoyage des fiches : DataParl'",
+    title: "Nettoyage des fiches collaborateurs : DataParl'",
     description: "Doublons, changements de nom et fusions documentées, la méthode de nettoyage des fiches collaborateurs.",
     url: "https://www.dataparl.fr/methode/nettoyage",
     type: "article",
@@ -32,7 +32,7 @@ export default function NettoyageFiches() {
   return (
     <div className="methode">
       <p className="meta"><a href="/methode">← Méthode</a></p>
-      <h1>Le <span className="surligne">nettoyage</span> des fiches</h1>
+      <h1>Le <span className="surligne">nettoyage</span> des fiches collaborateurs</h1>
       <p className="lead">
         Les listes officielles changent l&apos;orthographe des noms : mariage, divorce, nom d&apos;usage,
         coquille corrigée. Chaque variation peut faire naître une seconde fiche pour une même
@@ -49,10 +49,24 @@ export default function NettoyageFiches() {
         les plus fréquentes :
       </p>
       <ul>
-        <li><strong>mariage ou divorce</strong> : un nom composé est ajouté, retiré ou recomposé (Duteurtre, puis Huard, puis Duteurtre-Huard) ;</li>
+        <li><strong>mariage ou divorce</strong> : un nom composé est ajouté, retiré ou recomposé ;</li>
         <li><strong>nom d&apos;usage ou pseudonyme</strong> : la personne est inscrite sous un nom qui n&apos;est pas celui de son état civil ;</li>
-        <li><strong>variante d&apos;orthographe</strong> : coquille de la source, accent ou trait d&apos;union déplacé, translittération (Aurléien Battut, puis Aurélien Battut).</li>
+        <li><strong>variante d&apos;orthographe</strong> : coquille de la source, accent ou trait d&apos;union déplacé, translittération.</li>
       </ul>
+
+
+      <h2 id="contexte">Le contexte : les noms d&apos;usage</h2>
+      <p>
+        À l&apos;automne 2025, la révélation que des collaborateurs de députés exerçaient sous un
+        nom d&apos;usage, distinct de leur nom d&apos;état civil, a déclenché une polémique. Fin
+        février 2026, la présidence de l&apos;Assemblée nationale a fait passer en revue
+        l&apos;ensemble des contrats et interdit l&apos;inscription sous pseudonyme dans les
+        listes : les personnes concernées y sont ensuite apparues sous leur nom d&apos;état civil.
+        Ces changements ont la même apparence qu&apos;un mariage ou qu&apos;une coquille, mais un
+        sens tout autre : impossible de trancher en ne regardant que les listes. C&apos;est une des
+        raisons pour lesquelles aucune fusion n&apos;est automatique au-delà de la simple
+        orthographe.
+      </p>
 
       <h2 id="detection">La détection</h2>
       <p>
@@ -95,9 +109,8 @@ export default function NettoyageFiches() {
       <ul>
         <li>
           <strong>Une carte « Précision » apparaît sur la fiche unifiée.</strong> Elle indique
-          l&apos;ancienne orthographe et le mois de bascule observé dans les listes, par exemple :
-          inscrit sous l&apos;orthographe « Anthony Marie De Lassée » dans les listes officielles
-          jusqu&apos;en février 2018, puis sous l&apos;orthographe « Anthony De Lassée ».
+          l&apos;ancienne orthographe et le mois de bascule observé dans les listes officielles,
+          sans en déduire le motif : ce que les listes montrent, et rien de plus.
         </li>
         <li>
           <strong>L&apos;ancienne adresse ne disparaît pas.</strong> Elle renvoie en permanence
