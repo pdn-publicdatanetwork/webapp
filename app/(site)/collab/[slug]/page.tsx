@@ -107,7 +107,7 @@ export default async function FicheCollab({ params }: Props) {
       <Partager slug={c.slug} nom={nom} />
 
       {/* Précision éditoriale (alias, renommage par la source), cf.
-          lib/notesCollab.ts : visible sans compte, comme le reste de l'entête. */}
+          lib/notesCollab.tsx : visible sans compte, comme le reste de l'entête. */}
       {NOTES_COLLAB[c.collab_cle] && (
         <p className="card" style={{ maxWidth: "none" }}>
           <strong>Précision : </strong>{NOTES_COLLAB[c.collab_cle].texte}.
