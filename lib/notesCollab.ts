@@ -5,5 +5,5 @@
 // ici seulement après y avoir consigné le tranchement.
 export const NOTES_COLLAB: Record<string, string> = {
   "chalendard robin":
-    "Inscrit sous le nom « Robin Michel » dans les listes officielles de l'Assemblée nationale jusqu'en février 2026",
+    "Deux fiches distinctes existaient, Robin Chalendard et Robin Michel : il s'agit de la même personne, connue sous le pseudo de Robin Michel à l'Assemblée nationale (source : Europe 1, 19 février 2026)",
 };
