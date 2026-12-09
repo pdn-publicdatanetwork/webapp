@@ -7,6 +7,7 @@ import Photo from "@/app/_components/Photo";
 import PubGoogle from "@/app/_components/PubGoogle";
 import CrayonEdition from "@/app/_components/CrayonEdition";
 import { eluDepuisFiche, eluDepuisId, equipe, lienOfficiel, mouvementsElu, statsElu } from "@/lib/elus";
+import { NOTES_COLLAB } from "@/lib/notesCollab";
 import { FONCTIONS_SOCIETES } from "@/lib/exclusions";
 import { CODE_CHAMBRE, CREDIT, photoAbsolue, urlLicence } from "@/lib/media";
 import { CHAMBRE_LONG, nomAffiche, prenomNom } from "@/lib/format";
@@ -433,6 +434,9 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
                       <td>
                         <a href={`/collab/k/${encodeURIComponent(c.collab_cle)}`}>{prenomNom(c.collab_prenom, c.collab_nom)}</a>
                         {c.statut === "conge_sans_solde" && <span className="meta"> (congé)</span>}
+                        {NOTES_COLLAB[c.collab_cle] && (
+                          <span className="meta"> (précision : {NOTES_COLLAB[c.collab_cle]})</span>
+                        )}
                       </td>
                       <td>{c.fonction || "Collaborateur"}</td>
                     </tr>
