@@ -2,6 +2,10 @@
 
 Historique des évolutions de la webapp DataParl' (dataparl.fr).
 
+## 2026-12-09
+
+- **Précisions d'alias sur les fiches collaborateurs** : carte « Précision » sur les fiches collab et mention dans les équipes des élus, alimentée par lib/notesCollab.ts (clé collab_cle, un tranchement pipeline = une entrée). Premier cas : Robin Chalendard, inscrit « Robin Michel » dans les listes officielles de l'AN jusqu'en février 2026 (fusion des données appliquée dans Supabase le 09/12, tranchement consigné dans doutes.csv du dépôt collaborateurs). Redirection 301 de /collab/michel_robin86403d2d vers /collab/chalendard_robin52a3079e : le slug canonique dérive de la clé d'identité et ne change pas.
+
 ## 2026-11-14
 
 - **Formulaires DataForm' détachés du site** : le contact et le questionnaire « Ton avis » vivent sur leur domaine dédié forms.dataparl.fr, dans le groupe de routes `(forms)` : ni en-tête, ni recherche, ni pied de page du site, la coquille `df-zone` occupe tout l'écran (en-tête en haut, pied en bas). www.dataparl.fr/contact, api.dataparl.fr/contact et jobs.dataparl.fr/contact redirigent en 308 vers forms.dataparl.fr/contact (paramètres conservés) ; survey.dataparl.fr redirige vers forms.dataparl.fr/avis en conservant le jeton ?j= (les API du questionnaire restent servies telles quelles). Les liens d'invitation (pop-up du site, cron J+3, renvoi admin et Slack) pointent directement sur forms.dataparl.fr/avis, la connexion depuis le formulaire passe par la porte auth.dataparl.fr avec retour au formulaire, et le lien contact du questionnaire mène au formulaire détaché.

@@ -50,6 +50,10 @@ const config: NextConfig = {
       { source: "/collaborateur", destination: "/collab", permanent: true },
       { source: "/collaborateurs", destination: "/collab", permanent: true },
       { source: "/equipes", destination: "/collab", permanent: true },
+      // Alias tranché (pipeline, doutes.csv c7e93a1f5b2d8604) : l'ancienne
+      // fiche « Robin Michel » (nom de la liste AN avant le 27/02/2026)
+      // renvoie vers la fiche unifiée de Robin Chalendard.
+      { source: "/collab/michel_robin86403d2d", destination: "/collab/chalendard_robin52a3079e", permanent: true },
       { source: "/espace-presse", destination: "/presse", permanent: true },
       { source: "/espace-presse/:chemin*", destination: "/presse/:chemin*", permanent: true },
       { source: "/vigiparl/methodologie", destination: "/vigiparl/methode", permanent: true },
