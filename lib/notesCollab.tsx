@@ -20,7 +20,7 @@ export const NOTES_COLLAB: Record<string, NoteCollab> = {
       },
     ],
   },
-  "galvan adrian": {
+  "adrian galvan": {
     texte:
       "Inscrit sous le nom d'usage « Adrian Galvan » dans les listes officielles de l'Assemblée nationale : il s'agit d'Adrian Besseyre, qui n'a pas changé de nom à l'état civil",
     sources: [
