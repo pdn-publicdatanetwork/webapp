@@ -109,7 +109,7 @@ export default function MethodeDataParl() {
       <ul>
         <li><strong>La date de publication n&apos;est pas la date réelle.</strong> Les listes officielles donnent rarement la date effective d&apos;un départ ou d&apos;une embauche : nous retenons la date de publication, et nous le disons.</li>
         <li><strong>L&apos;officiel peut être en retard.</strong> Après un scrutin, les groupes, commissions et fiches mettent des semaines à paraître : les pages affichent alors ce qui est publié, et marquent « à compléter » le reste plutôt que d&apos;inventer.</li>
-        <li><strong>Une même personne peut exister sous deux fiches.</strong> Un changement de nom (mariage, ajout d&apos;un second nom, nom composé avec tiret), une variante d&apos;orthographe ou une translittération peut faire naître deux fiches pour une même personne. La veille et les signalements permettent de détecter ces doublons puis de rattacher les deux fiches au même parcours, avec la correction documentée. Le dispositif n&apos;est pas infaillible : un doublon peut subsister.</li>
+        <li><strong>Une même personne peut exister sous deux fiches.</strong> Un changement de nom (mariage, ajout d&apos;un second nom, nom composé avec tiret), une variante d&apos;orthographe ou une translittération peut faire naître deux fiches pour une même personne. La veille et les signalements permettent de détecter ces doublons puis de rattacher les deux fiches au même parcours, avec la correction documentée. Le dispositif n&apos;est pas infaillible : un doublon peut subsister. Le détail des détections et des fusions est sur la page <a href="/methode/nettoyage">nettoyage des fiches</a>.</li>
         <li><strong>Les compléments manuels sont datés et sourcés.</strong> Une biographie rédigée par l&apos;équipe est signalée comme telle : elle n&apos;est jamais présentée comme une donnée officielle.</li>
         <li><strong>La rubrique « déclarée par l&apos;intéressé » dépend de l&apos;intéressé.</strong> DataParl&apos; n&apos;en vérifie que la cohérence avec les données officielles, pas l&apos;exhaustivité.</li>
       </ul>
@@ -122,7 +122,8 @@ export default function MethodeDataParl() {
       </p>
 
       <p className="meta" style={{ marginTop: 32 }}>
-        Voir aussi : <a href="/methode/sources">la liste des sources</a>,{" "}
+        Voir aussi : <a href="/methode/nettoyage">le nettoyage des fiches (doublons)</a>,{" "}
+        <a href="/methode/sources">la liste des sources</a>,{" "}
         <a href="https://www.data.gouv.fr/fr/organizations/dataparl/" target="_blank" rel="noopener noreferrer">les jeux de données publiés</a>,{" "}
         <a href="/faq">les questions fréquentes</a>,{" "}
         <a href="/informations-legales/mentions-legales">les mentions légales</a>
