@@ -1,8 +1,8 @@
 // Précisions éditoriales affichées sur les fiches collaborateurs et dans les
 // équipes des élus : alias, renommage par la source. Clé : collab_cle.
-// Chaque entrée correspond à un tranchement documenté dans le pipeline
-// (data/doutes.csv du dépôt collaborateurs) ; ajouter ou retirer une entrée
-// ici seulement après y avoir consigné le tranchement.
+// Chaque entrée correspond soit à un tranchement documenté dans le pipeline
+// (data/doutes.csv du dépôt collaborateurs), soit à une précision éditoriale
+// sourcée (alias, nom d'usage) ; le rendre ici seulement avec ses sources.
 export type NoteCollab = { texte: string; sources: { nom: string; url: string }[] };
 
 export const NOTES_COLLAB: Record<string, NoteCollab> = {
@@ -17,6 +17,24 @@ export const NOTES_COLLAB: Record<string, NoteCollab> = {
       {
         nom: "TF1 Info",
         url: "https://www.tf1info.fr/politique/verif-l-assistant-parlementaire-de-raphael-arnault-a-t-il-ete-embauche-sous-pseudo-a-l-assemblee-nationale-2425716.html",
+      },
+    ],
+  },
+  "adrian galvan": {
+    texte:
+      "Inscrit sous le nom d'usage « Adrian Galvan » dans les listes officielles de l'Assemblée nationale : il s'agit d'Adrian Besseyre, qui n'a pas changé de nom à l'état civil",
+    sources: [
+      {
+        nom: "Wikipédia",
+        url: "https://fr.wikipedia.org/wiki/Mort_de_Quentin_Deranque",
+      },
+      {
+        nom: "Zoomdici",
+        url: "https://www.zoomdici.fr/actualite/affaire-quentin-deranque-un-suspect-de-haute-loire-libere-lautre-poursuivi",
+      },
+      {
+        nom: "Observatoire des violences",
+        url: "https://www.observatoire-violences.fr/articles/lyon-quentin-militant-nationaliste-de-23-ans-assassine-par-des-antifas-de-la-jeune-garde",
       },
     ],
   },
