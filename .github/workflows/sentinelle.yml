@@ -1,16 +1,8 @@
 name: Sentinelle échecs CI
 
 # Alerte immédiate quand un workflow de main échoue (déploiement, build,
-# cron) : commentaire sur l'issue de sentinelle #205 + appel du Worker
-# Cloudflare dataparl-sentinelle qui envoie le mail d'alerte depuis
-# admin@mail.dataparl.com (Email Service).
-#
-# Zéro secret GitHub : le Worker vérifie le jeton OIDC de CE run
-# (id-token: write, audience dataparl-sentinelle), sa signature (JWKS
-# GitHub), l'émetteur et le dépôt autorisé, comme la route ci-jeton.
-# L'URL du Worker est la variable de dépôt SENTINELLE_URL (Settings ->
-# Secrets and variables -> Actions -> Variables) ; tant qu'elle est
-# vide, l'étape mail est simplement sautée.
+# cron) : commentaire sur l'issue de sentinelle #205 + alerte mail via
+# le Worker de sentinelle (chaîne détaillée dans la doc interne).
 
 on:
   workflow_run:
@@ -40,7 +32,7 @@ jobs:
           WF_MSG: ${{ github.event.workflow_run.head_commit.message }}
         run: |
           set -uo pipefail
-          corps=$(printf 'Échec du workflow « %s » sur main.\n\nCommit : \140%s\140 (%s)\nRun : %s\n\nColler ce lien à Vibe (Le Chat) pour diagnostic et correctif.' "$WF_NAME" "$WF_SHA" "$WF_MSG" "$WF_URL")
+          corps=$(printf 'Échec du workflow « %s » sur main.\n\nCommit : \140%s\140 (%s)\nRun : %s' "$WF_NAME" "$WF_SHA" "$WF_MSG" "$WF_URL")
           # 04/12 : ~100 runs de la sentinelle, zero commentaire poste sur #205
           # alors que les verdicts du deploy (meme forme d'appel, push) passent.
           # On tente gh puis le REST via curl, et en cas de double echec le log
