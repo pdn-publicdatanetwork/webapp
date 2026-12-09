@@ -6,7 +6,7 @@ import { collaborateurDepuisSlug, parlementaireDepuisId, parlementairesParElu, p
 import { nomAffiche } from "@/lib/format";
 import { slugCollectif } from "@/lib/collectifs";
 import { groupesDuCollab } from "@/lib/equipesGroupesData";
-import { NOTES_COLLAB } from "@/lib/notesCollab";
+import { NOTES_COLLAB, SourcesNoteCollab } from "@/lib/notesCollab";
 import { cabinetsDeCollab, ministresParIds } from "@/lib/gouvernement";
 import { finEffective, periode } from "@/lib/gouvernementTypes";
 import ParcoursCollab from "./ParcoursCollab";
@@ -110,7 +110,8 @@ export default async function FicheCollab({ params }: Props) {
           lib/notesCollab.ts : visible sans compte, comme le reste de l'entête. */}
       {NOTES_COLLAB[c.collab_cle] && (
         <p className="card" style={{ maxWidth: "none" }}>
-          <strong>Précision : </strong>{NOTES_COLLAB[c.collab_cle]}.
+          <strong>Précision : </strong>{NOTES_COLLAB[c.collab_cle].texte}.
+          <SourcesNoteCollab cle={c.collab_cle} />
         </p>
       )}
 
