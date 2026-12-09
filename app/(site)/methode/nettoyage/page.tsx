@@ -58,12 +58,11 @@ export default function NettoyageFiches() {
       <h2 id="contexte">Le contexte : les noms d&apos;usage</h2>
       <p>
         À l&apos;automne 2025, la révélation que des collaborateurs de députés exerçaient sous un
-        nom d&apos;usage, distinct de leur nom d&apos;état civil, a déclenché une polémique. Fin
+        nom d&apos;usage, distinct de leur nom d&apos;état civil, a déclenché une polémique. Le 24
         février 2026, la présidence de l&apos;Assemblée nationale a fait passer en revue
         l&apos;ensemble des contrats et interdit l&apos;inscription sous pseudonyme dans les
         listes : les personnes concernées y sont ensuite apparues sous leur nom d&apos;état civil.
-        Ces changements ont la même apparence qu&apos;un mariage ou qu&apos;une coquille, mais un
-        sens tout autre : impossible de trancher en ne regardant que les listes. C&apos;est une des
+        Ces changements ont la même apparence qu&apos;un mariage ou qu&apos;une coquille, mais relèvent d&apos;une autre logique : impossible de trancher en ne regardant que les listes. C&apos;est une des
         raisons pour lesquelles aucune fusion n&apos;est automatique au-delà de la simple
         orthographe.
       </p>
@@ -122,9 +121,9 @@ export default function NettoyageFiches() {
           désormais sur une seule trajectoire.
         </li>
         <li>
-          <strong>Chaque tranchement est consigné.</strong> Les fusions et les cas laissés en
-          suspens figurent dans le registre des doutes publié avec les
-          <a href="https://www.data.gouv.fr/fr/organizations/dataparl/" target="_blank" rel="noopener noreferrer"> jeux de données</a>.
+          <strong>Chaque tranchement est consigné.</strong> Les fusions documentées et les cas
+          laissés en suspens, en attente d&apos;une confirmation externe, figurent dans le
+          registre des doutes tenu avec les données sources : toute correction reste traçable.
         </li>
       </ul>
 
