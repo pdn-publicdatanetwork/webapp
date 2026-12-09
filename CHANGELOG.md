@@ -4,7 +4,7 @@ Historique des évolutions de la webapp DataParl' (dataparl.fr).
 
 ## 2026-12-09
 
-- **Précisions d'alias sur les fiches collaborateurs** : carte « Précision » sur les fiches collab et mention dans les équipes des élus, alimentée par lib/notesCollab.ts (clé collab_cle, un tranchement pipeline = une entrée). Premier cas : deux fiches distinctes existaient, Robin Chalendard et Robin Michel ; il s'agit de la même personne, connue sous le pseudo de Robin Michel à l'Assemblée nationale, la précision cite sa source (Europe 1, 19 février 2026) ; fusion des données appliquée dans Supabase le 09/12, tranchement consigné dans doutes.csv du dépôt collaborateurs. Redirection 301 de /collab/michel_robin86403d2d vers /collab/chalendard_robin52a3079e : le slug canonique dérive de la clé d'identité et ne change pas.
+- **Précisions d'alias sur les fiches collaborateurs** : carte « Précision » sur les fiches collab et mention dans les équipes des élus, alimentée par lib/notesCollab.ts (clé collab_cle, un tranchement pipeline = une entrée). Premier cas : deux fiches distinctes existaient, Robin Chalendard et Robin Michel ; il s'agit de la même personne, connue sous le pseudo de Robin Michel à l'Assemblée nationale, la précision (deux fiches distinctes, même personne : « Robin Michel » puis « Robin Chalendard ») est sourcée par des liens externes (Europe 1, TF1 Info), exception à la règle sans lien externe direct qui continue de s'appliquer à la page /methode/sources ; fusion des données appliquée dans Supabase le 09/12, tranchement consigné dans doutes.csv du dépôt collaborateurs. Redirection 301 de /collab/michel_robin86403d2d vers /collab/chalendard_robin52a3079e : le slug canonique dérive de la clé d'identité et ne change pas.
 
 ## 2026-11-14
 
