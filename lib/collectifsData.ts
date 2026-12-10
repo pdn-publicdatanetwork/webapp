@@ -58,6 +58,14 @@ export async function departementsExistants(): Promise<string[]> {
   return [...new Set(rows.map((r) => nomDepartement(r.departement || r.circonscription)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
 }
 
+// Circonscriptions législatives actives (Assemblée nationale : le champ
+// vaut « Département (2e circonscription) » ; la fiche est celle du
+// député en exercice).
+export async function circonscriptionsActives(): Promise<EluCollectif[]> {
+  return dataQueryTout<EluCollectif>("parlementaires",
+    new URLSearchParams({ select: COLS, actif: "eq.true", chambre: "eq.assemblee", order: "nom,prenom" }), 3600);
+}
+
 // Élus d'un département (toutes chambres confondues). Le nom est comparé en
 // entier après nettoyage, pour ne pas confondre « Seine » et « Seine-Maritime ».
 export async function elusDuDepartement(nom: string): Promise<EluCollectif[]> {

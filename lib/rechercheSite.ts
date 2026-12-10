@@ -3,7 +3,7 @@ import { suggererGroupes } from "./familles";
 import { CHAMBRE, prenomNom } from "./format";
 import { pagesPour } from "./pagesSite";
 import { rechercheGlobale } from "./referentiel";
-import { departementsExistants, partisAvecComptes } from "./collectifsData";
+import { circonscriptionsActives, departementsExistants, partisAvecComptes, type EluCollectif } from "./collectifsData";
 import { CODES_DEPARTEMENTS } from "./departementsCodes";
 import { hrefDepartement, hrefGroupe, hrefParti } from "./collectifs";
 import { cheminLogoGroupe } from "./media";
@@ -71,7 +71,7 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
   // Recherche par code départemental (« 78 » -> Yvelines) : correspondance
   // exacte sur la table officielle des codes, jamais d’approximation sur
   // un nombre ; le nom doit exister dans les fiches pour être proposé.
-  const cle = mots.length === 1 && /^\d{2,3}[ab]?$/.test(mots[0])
+  const cle = mots.length === 1 && /^\d{1,3}[ab]?$/.test(mots[0])
     ? (/^2[ab]$/.test(mots[0]) ? "2" + mots[0][1].toUpperCase() : mots[0])
     : undefined;
   const nomCode = cle ? CODES_DEPARTEMENTS[cle] : undefined;
@@ -87,6 +87,22 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
     const hrefCode = hrefDepartement(parCode, slugDepartement) ?? "";
     if (hrefCode) departements = [{ nom: parCode, href: hrefCode }, ...departements];
   }
+  // Circonscriptions législatives (« Gironde 2e », « Paris 5 ») : le numéro
+  // doit figurer dans la requête, sinon la recherche d’un département
+  // resterait noyée sous ses circonscriptions. Chaque circonscription
+  // renvoie vers la fiche du député en exercice.
+  const circonscriptions: Resultat[] = mots.some((m) => /^\d/.test(m))
+    ? (await circonscriptionsActives().catch(() => [] as EluCollectif[]))
+      .filter((f) => prefixe(f.circonscription))
+      .slice(0, 3)
+      .map((f) => ({
+        valeur: "circo:" + f.slug, libelle: f.circonscription,
+        detail: "Député : " + prenomNom(f.prenom, f.nom),
+        groupe: "Circonscriptions", href: "/parlementaires/" + encodeURIComponent(f.slug),
+        chambre: f.chambre,
+      }))
+    : [];
+
   const chambres = CHAMBRES_SITE.filter((c) => prefixe(c.libelle + " " + c.mots)).slice(0, 3);
   const blocs: Resultat[][] = [
     elus.map((e) => ({
@@ -102,6 +118,7 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
     })),
     groupes.map((g) => ({ valeur: "groupe:" + g.valeur, libelle: g.libelle, detail: g.detail, groupe: "Groupes politiques", href: g.href, logo: g.logo ?? undefined })),
     departements.map((d) => ({ valeur: "departement:" + d.href, libelle: d.nom, detail: "Département", groupe: "Départements", href: d.href })),
+    circonscriptions,
     partisData.map((p) => ({ valeur: "parti:" + p.sigle, libelle: libelleParti(p.sigle), detail: p.total + " élus", groupe: "Partis politiques", href: hrefParti(p.sigle) ?? "/parti" })),
     chambres.map((c) => ({ valeur: "chambre:" + c.href, libelle: c.libelle, detail: "Chambre parlementaire", groupe: "Chambres", href: c.href })),
     pages.map((p) => ({ valeur: "page:" + p.href, libelle: p.libelle, detail: p.detail, href: p.href, groupe: "Pages" })),
@@ -112,6 +129,7 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
   const nq = n(q);
   const fort = [false, false,
     groupes.some((g) => n(g.valeur) === nq),
+    false,
     false,
     partisData.some((p) => n(p.sigle) === nq),
     chambres.some((c) => n(c.libelle) === nq),
