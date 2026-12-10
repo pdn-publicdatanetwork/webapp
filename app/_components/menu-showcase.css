@@ -15,10 +15,11 @@ body.menu-ouvert { overflow: hidden; }
 /* Recherche pleine largeur du menu. */
 .menu-recherche { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); background: var(--card); border-radius: 9px; padding: 12px 16px; margin-bottom: 26px; }
 .menu-recherche:focus-within { outline: 2px solid var(--bleu); outline-offset: 1px; }
-.menu-recherche input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 1.05rem; outline: none; }
+.menu-recherche input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 1.05rem; outline: none; appearance: none; -webkit-appearance: none; }
+.menu-recherche input::-webkit-search-cancel-button { display: none; }
 .menu-recherche input::placeholder { color: var(--muted); }
 .menu-recherche .touche-entree { color: var(--muted); font-size: .8rem; border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; background: var(--bg); }
-.menu-recherche .effacer { border: 0; background: none; color: var(--muted); font-size: 1.3rem; line-height: 1; cursor: pointer; padding: 0 4px; }
+.menu-recherche .effacer { border: 0; background: none; color: var(--muted); font-size: 1.3rem; line-height: 1; cursor: pointer; padding: 0 4px; margin: 0; }
 
 /* Deux colonnes à gauche (Explorer, Outils), aperçu sticky à droite. */
 .menu-layout { display: grid; grid-template-columns: 1.3fr 1fr; gap: 36px; align-items: start; }
@@ -35,6 +36,8 @@ body.menu-ouvert { overflow: hidden; }
 .carte-outil strong { display: block; font-size: .95rem; line-height: 1.35; }
 .carte-outil small { display: block; color: var(--muted); font-size: .75rem; margin-top: 4px; line-height: 1.4; }
 .carte-outil .wordmark { margin-top: 2px; }
+.carte-outil.marque { flex-direction: column; align-items: flex-start; gap: 5px; }
+.carte-outil.marque .wordmark { margin-top: 0; }
 
 /* Marques : VigiParl' rouge, MixiParl' violet, DataParl' Jobs prune.
    Couleurs profondes fixes (clair et sombre) pour que « Parl' » reste blanc. */
@@ -59,15 +62,16 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .resultats-menu .vignette.chambre { background: #fff; }
 .resultats-menu .vignette.chambre img { object-fit: contain; padding: 4px; }
 .menu-vide, .menu-erreur { color: var(--muted); padding: 16px 0; margin: 0; }
-.menu-erreur button { margin-left: 8px; color: var(--bleu); background: none; border: 0; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.menu-erreur button { margin: 0 0 0 8px; color: var(--bleu); background: none; border: 0; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 /* Panneau d'aperçu, sticky sur ordinateur. */
 .apercu { position: sticky; top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 22px; max-height: calc(100dvh - var(--h-entete, 71px) - 36px); overflow: auto; overscroll-behavior: contain; }
 .apercu .sur-titre { font-size: .75rem; color: var(--muted); margin: 0 0 12px; }
 .apercu .visuel { height: 170px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; display: grid; place-items: center; margin-bottom: 14px; color: var(--muted); }
 .apercu .visuel svg { width: 85px; height: 85px; }
-.apercu .visuel-logo { background: #fff; }
-.apercu .visuel-logo img { max-width: 60%; max-height: 70%; object-fit: contain; }
+.apercu .logo-identite { width: 88px; height: 104px; flex: none; border: 1px solid var(--line); border-radius: 6px; background: #fff; display: grid; place-items: center; }
+.apercu .logo-identite img { max-width: 78%; max-height: 78%; object-fit: contain; }
+.apercu .logo-identite svg { width: 32px; height: 32px; }
 .apercu h3 { font-family: var(--font-spectral), Georgia, serif; font-size: 1.55rem; margin: 0 0 8px; line-height: 1.25; overflow-wrap: anywhere; }
 .apercu > p { color: var(--muted); margin: 0; }
 .cta-apercu { display: inline-block; margin-top: 16px; background: var(--jaune); color: #071A41; padding: 10px 15px; border-radius: 6px; font-weight: 600; text-decoration: none; }
@@ -84,19 +88,15 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .details-apercu dt { color: var(--muted); }
 .details-apercu dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
 
-/* Ligne compte et déconnexion sous le catalogue. */
-.menu-compte { display: flex; gap: 16px; margin: 22px 0 0; font-size: .85rem; }
-.menu-compte a, .menu-compte button { color: var(--muted); background: none; border: 0; padding: 0; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-
 /* En-tête : déclencheur de recherche, accès compte, hamburger. */
-.declencheur-recherche { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font: inherit; color: var(--muted); cursor: text; }
+.declencheur-recherche { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font: inherit; color: var(--muted); cursor: text; margin: 0; }
 .declencheur-recherche:hover, .declencheur-recherche:focus-visible { border-color: var(--bleu); color: var(--ink); }
 .declencheur-recherche .texte-declencheur { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .95rem; }
 .declencheur-recherche .raccourci-declencheur { font-size: .78rem; border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; background: var(--bg); }
 .actions-entete { display: flex; align-items: center; gap: 5px; margin-left: auto; }
-.icone-entete { width: 42px; height: 42px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; color: var(--ink); flex: none; }
+.icone-entete { width: 42px; height: 42px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; color: var(--ink); flex: none; background: none; padding: 0; margin: 0; }
 .icone-entete:hover, .icone-entete:focus-visible, .icone-entete[aria-expanded="true"] { border-color: var(--line); background: var(--card); }
-.icone-entete svg { width: 22px; height: 22px; }
+.icone-entete svg { width: 24px; height: 24px; }
 .entete-ouvert .declencheur-recherche { display: none; }
 
 @media (max-width: 900px) {

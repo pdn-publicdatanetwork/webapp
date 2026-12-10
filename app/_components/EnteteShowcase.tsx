@@ -80,7 +80,7 @@ export default function EnteteShowcase({ maintenance = false }: { maintenance?: 
           <a className="icone-entete" href="https://my.dataparl.fr/" aria-label="Mon compte" title="Mon compte">
             <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="9" r="3" /><path d="M5.5 19c.6-6.2 12.4-6.2 13 0" /></svg>
           </a>
-          <BasculeTheme />
+          <BasculeTheme variante="entete" />
           {!maintenance && (
             <button type="button" className="icone-entete" aria-expanded={ouvert} aria-controls="menu-showcase" aria-label={ouvert ? "Fermer le menu" : "Ouvrir le menu"} title="Menu" onClick={() => (ouvert ? fermer() : ouvrir(false))}>
               {ouvert ? (

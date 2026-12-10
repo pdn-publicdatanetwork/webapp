@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 // pose un choix explicite mémorisé dans localStorage (« dark » ou « light »),
 // traduit par les classes .dark / .light sur <html>, qui priment sur le
 // réglage système (globals.css : blocs html.dark et :root:not(.light)).
-export default function BasculeTheme() {
+export default function BasculeTheme({ variante }: { variante?: "entete" }) {
   const [sombre, setSombre] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -46,6 +46,19 @@ export default function BasculeTheme() {
     setSombre(apres);
   }
 
+  if (variante === "entete") {
+    return (
+      <button type="button" className="icone-entete" onClick={basculer}
+        aria-label={sombre ? "Passer en thème clair" : "Passer en thème sombre"}
+        title={sombre ? "Thème clair" : "Thème sombre"}>
+        {sombre ? (
+          <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></svg>
+        ) : (
+          <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" viewBox="0 0 24 24"><path d="M20.9 13.3A9 9 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3Z" /></svg>
+        )}
+      </button>
+    );
+  }
   return (
     <button
       type="button"
