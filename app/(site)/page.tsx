@@ -4,7 +4,15 @@ import type { MouvementAffiche } from "@/lib/format";
 import LigneMouvement from "../_components/LigneMouvement";
 import { Ic, IC_ALERTES, IC_ENVELOPPE, IC_GOUVERNEMENT, IC_MOUVEMENTS, IC_PARLEMENTAIRES, IC_SENATORIALES, IC_UTILISATEURS } from "../_components/icones";
 
-export const revalidate = 300;
+// Page dynamique (et non ISR) : sur Cloudflare Workers, l'entree du cache
+// incremental R2 (durabilite « long-lived », PR #191) ne revalidait jamais,
+// la page d'accueil servait indefiniment un rendu anterieur a la collecte
+// (constat du 10/12/2026 : zero requete de donnees home sur 24 h de logs,
+// « Derniers mouvements » figes a la veille alors que /daily rafraichissait
+// normalement). Comme /daily, la page est rendue a chaque requete ; la
+// fraicheur des donnees reste assuree par les TTL unstable_cache de
+// dataQuery (5 min pour les mouvements, 1 h pour les compteurs).
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 // Données structurées schema.org (SEO et réponses des assistants IA) :
