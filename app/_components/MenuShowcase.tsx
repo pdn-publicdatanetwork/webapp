@@ -45,6 +45,7 @@ const CATEGORIES: ReadonlyArray<[cle: string, libelle: string]> = [
   ["Groupes politiques", "Groupes parlementaires"],
   ["Partis politiques", "Partis politiques"],
   ["Départements", "Départements"],
+  ["Circonscriptions", "Circonscriptions"],
   ["Chambres", "Chambres"],
   ["Pages", "Pages et produits"],
 ];
@@ -68,6 +69,7 @@ const ICONE_CATEGORIE: Record<string, Icone> = {
   "Groupes politiques": "gens",
   "Partis politiques": "drapeau",
   "Départements": "carte",
+  "Circonscriptions": "carte",
   "Chambres": "edifice",
   "Pages": "journal",
 };
@@ -386,6 +388,8 @@ function PhotoElu({ chambre, slug, nom, classe }: { chambre?: string; slug: stri
 function VignetteResultat({ resultat }: { resultat: Resultat }) {
   if (resultat.groupe === "Élus" && resultat.chambre && resultat.valeur.startsWith("elu:"))
     return <PhotoElu chambre={resultat.chambre} slug={resultat.valeur.slice(4)} nom={resultat.libelle} classe="vignette photo-vignette" />;
+  if (resultat.groupe === "Circonscriptions" && resultat.chambre && resultat.valeur.startsWith("circo:"))
+    return <PhotoElu chambre={resultat.chambre} slug={resultat.valeur.slice(6)} nom={resultat.libelle} classe="vignette photo-vignette" />;
   if (resultat.groupe === "Chambres" && LOGO_CHAMBRE[resultat.libelle])
     return (
       <span className="vignette chambre">
@@ -535,6 +539,22 @@ function PanneauApercu({ apercu }: { apercu: Apercu }) {
         {r.detail && <p>{r.detail}</p>}
         <p>Ses élus et leurs équipes, dans toutes les chambres.</p>
         {cta("Voir les élus du parti")}
+      </>
+    );
+  }
+  if (r.groupe === "Circonscriptions") {
+    return (
+      <>
+        <p className="sur-titre">Circonscription législative</p>
+        <div className="tete-entite">
+          <PhotoElu chambre={r.chambre} slug={r.valeur.startsWith("circo:") ? r.valeur.slice(6) : ""} nom={r.libelle} classe="photo-identite" />
+          <div className="identite-entite">
+            <h3>{r.libelle}</h3>
+            {r.detail && <p>{r.detail}</p>}
+            {chambre && <p>{chambre}</p>}
+          </div>
+        </div>
+        {cta("Consulter la fiche")}
       </>
     );
   }
