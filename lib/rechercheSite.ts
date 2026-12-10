@@ -3,15 +3,18 @@ import { suggererGroupes } from "./familles";
 import { CHAMBRE, prenomNom } from "./format";
 import { pagesPour } from "./pagesSite";
 import { rechercheGlobale } from "./referentiel";
-import { departementsExistants } from "./collectifsData";
-import { hrefDepartement } from "./collectifs";
+import { codesDepartements, departementsExistants, partisAvecComptes } from "./collectifsData";
+import { hrefDepartement, hrefGroupe, hrefParti } from "./collectifs";
+import { cheminLogoGroupe } from "./media";
+import { libelleParti } from "./partisNoms";
 import { slugDepartement } from "./senatorialesClassement";
 
-// Recherche unifiée : élus, collaborateurs, groupes, départements, chambres
-// et pages. Insensible aux accents (clés normalisées côté base et ici).
-// Les résultats portent leur catégorie dans « groupe » ; le menu plein
-// écran (MenuShowcase) les regroupe et masque les catégories vides.
-export type Resultat = { valeur: string; libelle: string; detail?: string; href: string; groupe: string; chambre?: string; libelleGroupe?: string };
+// Recherche unifiée : élus, collaborateurs, groupes, partis, départements,
+// chambres et pages. Insensible aux accents (clés normalisées côté base et
+// ici). Les résultats portent leur catégorie dans « groupe » ; le menu plein
+// écran (MenuShowcase) les regroupe, masque les catégories vides et suit
+// l'ordre de la réponse (le moteur met les correspondances exactes en tête).
+export type Resultat = { valeur: string; libelle: string; detail?: string; href: string; groupe: string; chambre?: string; libelleGroupe?: string; logo?: string };
 
 const TEXTE = /^[\p{L}\p{N} .'’-]{2,60}$/u;
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -31,14 +34,45 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
     const jetons = norm(cible).split(" ").filter(Boolean);
     return mots.length > 0 && mots.every((m) => jetons.some((t) => t.startsWith(m)));
   };
-  const { elus, collabs } = await rechercheGlobale(q).catch(() => ({ elus: [], collabs: [] }));
-  const groupes = suggererGroupes(q, 3).filter((g) => g.valeur.length > 0);
+  let { elus, collabs } = await rechercheGlobale(q).catch(() => ({ elus: [], collabs: [] }));
+  // Tolérance aux fautes de frappe : si personne ne ressort, une seconde
+  // passe retire la dernière lettre des mots longs (« braun pivt » ->
+  // « braun piv »). Jamais sur les codes numériques : ils restent stricts.
+  if (elus.length === 0 && collabs.length === 0) {
+    const passe = mots.map((x) => (x.length >= 4 && !/^\d+$/.test(x) ? x.slice(0, -1) : x));
+    if (passe.join(" ") !== mots.join(" ")) {
+      ({ elus, collabs } = await rechercheGlobale(passe.join(" ")).catch(() => ({ elus: [], collabs: [] })));
+    }
+  }
+  const groupes = suggererGroupes(q, 3).filter((g) => g.valeur.length > 0).map((g) => {
+    // Un groupe de chambre a sa fiche (/groupe/an-rn/) et son logo ; une
+    // famille politique reste sur la page mouvements.
+    const fiche = g.chambre ? hrefGroupe(g.chambre, g.valeur) : null;
+    return {
+      valeur: g.valeur, libelle: g.libelle, detail: g.detail,
+      href: fiche ?? "/mouvements/parlement?groupe=" + encodeURIComponent(g.valeur),
+      logo: g.chambre ? cheminLogoGroupe(g.chambre, g.valeur) : null,
+    };
+  });
   const pages = pagesPour(q, 3);
-  const departements = (await departementsExistants().catch(() => []))
+  const partisData = (await partisAvecComptes().catch(() => []))
+    .filter((p) => prefixe(libelleParti(p.sigle)) || prefixe(p.sigle))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 3);
+  let departements = (await departementsExistants().catch(() => []))
     .filter(prefixe)
     .slice(0, 3)
     .map((nom) => ({ nom, href: hrefDepartement(nom, slugDepartement) ?? "" }))
     .filter((d) => d.href);
+  // Recherche par code départemental (« 78 » -> Yvelines) : correspondance
+  // exacte uniquement, pas de correspondance approximative sur un nombre.
+  const parCode: string | undefined = mots.length === 1 && /^\d{2,3}[ab]?$/.test(mots[0])
+    ? (await codesDepartements().catch(() => ({} as Record<string, string>)))[mots[0]]
+    : undefined;
+  if (parCode && !departements.some((d) => d.nom === parCode)) {
+    const hrefCode = hrefDepartement(parCode, slugDepartement) ?? "";
+    if (hrefCode) departements = [{ nom: parCode, href: hrefCode }, ...departements];
+  }
   const chambres = CHAMBRES_SITE.filter((c) => prefixe(c.libelle + " " + c.mots)).slice(0, 3);
   const blocs: Resultat[][] = [
     elus.map((e) => ({
@@ -54,16 +88,18 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
     })),
     groupes.map((g) => ({ valeur: "groupe:" + g.valeur, libelle: g.libelle, detail: g.detail, groupe: "Groupes politiques", href: "/mouvements/parlement?groupe=" + encodeURIComponent(g.valeur) })),
     departements.map((d) => ({ valeur: "departement:" + d.href, libelle: d.nom, detail: "Département", groupe: "Départements", href: d.href })),
+    partisData.map((p) => ({ valeur: "parti:" + p.sigle, libelle: libelleParti(p.sigle), detail: p.total + " élus", groupe: "Partis politiques", href: hrefParti(p.sigle) ?? "/parti" })),
     chambres.map((c) => ({ valeur: "chambre:" + c.href, libelle: c.libelle, detail: "Chambre parlementaire", groupe: "Chambres", href: c.href })),
     pages.map((p) => ({ valeur: "page:" + p.href, libelle: p.libelle, detail: p.detail, href: p.href, groupe: "Pages" })),
   ];
-  // Un groupe, une chambre ou une page en correspondance exacte passe devant
-  // (« eco », « assemblée », « vigiparl »).
+  // Un groupe, un parti, une chambre ou une page en correspondance exacte passe devant
+  // (« eco », « EPR », « assemblée », « vigiparl »).
   const n = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   const nq = n(q);
   const fort = [false, false,
     groupes.some((g) => n(g.valeur) === nq),
     false,
+    partisData.some((p) => n(p.sigle) === nq),
     chambres.some((c) => n(c.libelle) === nq),
     pages.some((p) => n(p.libelle).startsWith(nq) && nq.length >= 4)];
   const ordre = blocs.map((_, i) => i).sort((a, b) => Number(fort[b]) - Number(fort[a]));

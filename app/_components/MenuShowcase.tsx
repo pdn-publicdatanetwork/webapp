@@ -43,6 +43,7 @@ const CATEGORIES: ReadonlyArray<[cle: string, libelle: string]> = [
   ["Élus", "Parlementaires"],
   ["Collaborateurs", "Collaborateurs"],
   ["Groupes politiques", "Groupes parlementaires"],
+  ["Partis politiques", "Partis politiques"],
   ["Départements", "Départements"],
   ["Chambres", "Chambres"],
   ["Pages", "Pages et produits"],
@@ -65,6 +66,7 @@ const ICONE_CATEGORIE: Record<string, Icone> = {
   "Élus": "gens",
   "Collaborateurs": "gens",
   "Groupes politiques": "gens",
+  "Partis politiques": "drapeau",
   "Départements": "carte",
   "Chambres": "edifice",
   "Pages": "journal",
@@ -86,7 +88,7 @@ const ICONES: Record<Icone, ReactNode> = {
 };
 
 // Miroir du type Resultat de lib/rechercheSite.ts (module serveur).
-type Resultat = { valeur: string; libelle: string; detail?: string; href: string; groupe: string; chambre?: string; libelleGroupe?: string };
+type Resultat = { valeur: string; libelle: string; detail?: string; href: string; groupe: string; chambre?: string; libelleGroupe?: string; logo?: string };
 type Apercu = { type: "produit"; produit: Produit; colonne: string } | { type: "resultat"; resultat: Resultat };
 
 export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }: { ouvert: boolean; versRecherche: boolean; onFermer: () => void; outil?: string }) {
@@ -172,10 +174,25 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     return () => { clearTimeout(minuteur); };
   }, [saisie, relance, ouvert, outil]);
 
-  // Groupement par catégorie : seules les catégories renseignées s'affichent.
-  const sections = useMemo(() => CATEGORIES
-    .map(([cle, libelle]) => ({ libelle, lignes: resultats.filter((r) => r.groupe === cle).slice(0, MAX_PAR_CATEGORIE) }))
-    .filter((s) => s.lignes.length > 0), [resultats]);
+  // Dépliage « Voir tous les résultats » : une catégorie peut dépasser les
+  // cinq lignes initiales ; la réponse du moteur en contient jusqu'à 30.
+  const [depliees, setDepliees] = useState<string[]>([]);
+  useEffect(() => { setDepliees([]); }, [resultats]);
+
+  // Groupement par catégorie : seules les catégories renseignées s'affichent,
+  // dans l'ordre de pertinence de la réponse (le moteur place les
+  // correspondances exactes en tête : « sénat » ouvre sur la chambre
+  // avant tout homonyme).
+  const sections = useMemo(() => {
+    const ordre: string[] = [];
+    const vues = new Set<string>();
+    for (const r of resultats) if (!vues.has(r.groupe)) { vues.add(r.groupe); ordre.push(r.groupe); }
+    return ordre.map((cle) => ({
+      cle,
+      libelle: CATEGORIES.find(([c]) => c === cle)?.[1] ?? cle,
+      lignes: resultats.filter((r) => r.groupe === cle),
+    }));
+  }, [resultats]);
 
   // Premier résultat aperçu par défaut ; catalogue hors recherche.
   useEffect(() => {
@@ -258,10 +275,10 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
             {enRecherche ? (
               <div className={"resultats-menu" + (enCours ? " en-charge" : "")} ref={zoneResultats} aria-busy={enCours}>
                 {sections.map((s) => (
-                  <section key={s.libelle} aria-label={s.libelle}>
+                  <section key={s.cle} aria-label={s.libelle}>
                     <h3 className="titre-categorie">{s.libelle} ({s.lignes.length})</h3>
                     <div className="liste-outils">
-                      {s.lignes.map((r) => {
+                      {s.lignes.slice(0, depliees.includes(s.cle) ? s.lignes.length : MAX_PAR_CATEGORIE).map((r) => {
                         const marque: "vigi" | "mixi" | "jobs" | undefined = MARQUES_PAGES[r.libelle];
                         return (
                           <a key={r.valeur} className={"carte-outil resultat" + (marque ? " marque" : "")} href={r.href} aria-label={r.libelle}
@@ -285,6 +302,9 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
                         );
                       })}
                     </div>
+                    {s.lignes.length > MAX_PAR_CATEGORIE && !depliees.includes(s.cle) && (
+                      <button type="button" className="voir-tous" onClick={() => setDepliees((d) => [...d, s.cle])}>Voir tous les résultats ({s.lignes.length})</button>
+                    )}
                   </section>
                 ))}
                 {!enCours && !erreur && nombre === 0 && <p className="menu-vide">Aucun résultat pour cette recherche.</p>}
@@ -373,6 +393,13 @@ function VignetteResultat({ resultat }: { resultat: Resultat }) {
         <img src={LOGO_CHAMBRE[resultat.libelle]} alt="" loading="lazy" />
       </span>
     );
+  if (resultat.logo)
+    return (
+      <span className="vignette logo">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={resultat.logo} alt="" loading="lazy" />
+      </span>
+    );
   return <span className="vignette" aria-hidden="true">{ICONES[ICONE_CATEGORIE[resultat.groupe] ?? "journal"]}</span>;
 }
 
@@ -428,10 +455,29 @@ function PanneauApercu({ apercu }: { apercu: Apercu }) {
     return (
       <>
         <p className="sur-titre">Groupe parlementaire</p>
-        <div className="visuel" aria-hidden="true">{ICONES.gens}</div>
+        {r.logo ? (
+          <div className="visuel visuel-blanc">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={r.logo} alt="" loading="lazy" />
+          </div>
+        ) : (
+          <div className="visuel" aria-hidden="true">{ICONES.gens}</div>
+        )}
         <h3>{r.libelle}</h3>
         {r.detail && <p>{r.detail}</p>}
         {cta("Voir les élus du groupe")}
+      </>
+    );
+  }
+  if (r.groupe === "Partis politiques") {
+    return (
+      <>
+        <p className="sur-titre">Parti politique</p>
+        <div className="visuel" aria-hidden="true">{ICONES.drapeau}</div>
+        <h3>{r.libelle}</h3>
+        {r.detail && <p>{r.detail}</p>}
+        <p>Ses élus et leurs équipes, dans toutes les chambres.</p>
+        {cta("Voir les élus du parti")}
       </>
     );
   }
