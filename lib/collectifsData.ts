@@ -58,6 +58,17 @@ export async function departementsExistants(): Promise<string[]> {
   return [...new Set(rows.map((r) => nomDepartement(r.departement || r.circonscription)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
 }
 
+// Codes numériques des départements (« 33 - Gironde » -> { "33": "Gironde" }).
+export async function codesDepartements(): Promise<Record<string, string>> {
+  const rows = await fichesActives();
+  const out: Record<string, string> = {};
+  for (const r of rows) {
+    const m = (r.departement || "").trim().match(/^(\d{2,3}[ab]?)\s*[-–]\s*(.+)$/);
+    if (m) out[m[1]] = m[2].trim();
+  }
+  return out;
+}
+
 // Élus d'un département (toutes chambres confondues). Le nom est comparé en
 // entier après nettoyage, pour ne pas confondre « Seine » et « Seine-Maritime ».
 export async function elusDuDepartement(nom: string): Promise<EluCollectif[]> {

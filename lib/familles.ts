@@ -162,7 +162,7 @@ export function resume(f: Famille): string {
   return parChambre.map((x) => `${x.sigle} ${x.chambre === "senat" ? "au Sénat" : x.chambre === "assemblee" ? "à l'AN" : "au PE"}`).join(", ");
 }
 
-export type Suggestion = { valeur: string; libelle: string; detail: string; famille: string };
+export type Suggestion = { valeur: string; libelle: string; detail: string; famille: string; chambre?: Chambre };
 
 // Autocomplétion : « GEST », « verts », « écolo » ou « ECO » proposent la
 // famille ECO, puis les groupes correspondants.
@@ -184,7 +184,7 @@ export function suggererGroupes(saisie: string, max = 8): Suggestion[] {
     for (const x of f.groupes) {
       const n = norm(x.sigle);
       if ((n.startsWith(q) || norm(x.libelle).split(" ").some((m) => m.startsWith(q))) && !out.some((o) => o.valeur === x.sigle)) {
-        out.push({ valeur: x.sigle, libelle: `${x.sigle} (${NOM_CHAMBRE[x.chambre]})`, detail: x.libelle + (x.jusqua ? `, jusqu'en ${x.jusqua}` : ""), famille: f.code });
+        out.push({ valeur: x.sigle, libelle: `${x.sigle} (${NOM_CHAMBRE[x.chambre]})`, detail: x.libelle + (x.jusqua ? `, jusqu'en ${x.jusqua}` : ""), famille: f.code, chambre: x.chambre });
       }
     }
   }

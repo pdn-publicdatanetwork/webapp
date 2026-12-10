@@ -61,6 +61,9 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .resultats-menu .vignette img { width: 100%; height: 100%; object-fit: cover; }
 .resultats-menu .vignette.chambre { background: #fff; }
 .resultats-menu .vignette.chambre img { object-fit: contain; padding: 4px; }
+.resultats-menu .vignette.logo { background: #fff; }
+.resultats-menu .vignette.logo img { object-fit: contain; padding: 4px; }
+.resultats-menu .voir-tous { border: 0; background: none; color: var(--bleu); font: inherit; font-size: .85rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 0; margin: 2px 0 0; }
 .menu-vide, .menu-erreur { color: var(--muted); padding: 16px 0; margin: 0; }
 .menu-erreur button { margin: 0 0 0 8px; color: var(--bleu); background: none; border: 0; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
@@ -69,6 +72,8 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .apercu .sur-titre { font-size: .75rem; color: var(--muted); margin: 0 0 12px; }
 .apercu .visuel { height: 170px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; display: grid; place-items: center; margin-bottom: 14px; color: var(--muted); }
 .apercu .visuel svg { width: 85px; height: 85px; }
+.apercu .visuel-blanc { background: #fff; }
+.apercu .visuel-blanc img { max-width: 80%; max-height: 80%; object-fit: contain; }
 .apercu .logo-identite { width: 88px; height: 104px; flex: none; border: 1px solid var(--line); border-radius: 6px; background: #fff; display: grid; place-items: center; }
 .apercu .logo-identite img { max-width: 78%; max-height: 78%; object-fit: contain; }
 .apercu .logo-identite svg { width: 32px; height: 32px; }
