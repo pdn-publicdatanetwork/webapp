@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent as ClavierReact, MouseEvent as SourisReact, ReactNode } from "react";
 import { cheminPhoto } from "@/lib/media";
-import MenuDeconnexion from "./MenuDeconnexion";
 import "./menu-showcase.css";
 
 // Menu plein écran « Hover Showcase » : catalogue Explorer et Outils à
@@ -265,7 +264,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
                       {s.lignes.map((r) => {
                         const marque: "vigi" | "mixi" | "jobs" | undefined = MARQUES_PAGES[r.libelle];
                         return (
-                          <a key={r.valeur} className="carte-outil resultat" href={r.href} aria-label={r.libelle}
+                          <a key={r.valeur} className={"carte-outil resultat" + (marque ? " marque" : "")} href={r.href} aria-label={r.libelle}
                             onMouseEnter={() => viser({ type: "resultat", resultat: r })}
                             onMouseLeave={quitter}
                             onFocus={() => viserSansDelai({ type: "resultat", resultat: r })}
@@ -311,7 +310,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
                   <h2>Outils</h2>
                   <div className="liste-outils">
                     {OUTILS.map((p) => (
-                      <a key={p.nom} ref={p.marque === "vigi" ? vigi : p.marque === "mixi" ? mixi : undefined} className="carte-outil" href={p.href} aria-label={p.nom}
+                      <a key={p.nom} ref={p.marque === "vigi" ? vigi : p.marque === "mixi" ? mixi : undefined} className={"carte-outil" + (p.marque ? " marque" : "")} href={p.href} aria-label={p.nom}
                         onMouseEnter={() => viser({ type: "produit", produit: p, colonne: "Outils" })}
                         onMouseLeave={quitter}
                         onFocus={() => viserSansDelai({ type: "produit", produit: p, colonne: "Outils" })}>
@@ -332,7 +331,6 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
                 </section>
               </div>
             )}
-            <p className="menu-compte"><a href="https://my.dataparl.fr/">Mon compte</a><MenuDeconnexion /></p>
           </div>
           {apercu && (
             <aside className="apercu" aria-label="Aperçu">
@@ -449,19 +447,26 @@ function PanneauApercu({ apercu }: { apercu: Apercu }) {
     );
   }
   if (r.groupe === "Chambres") {
+    const logo: string | undefined = LOGO_CHAMBRE[r.libelle];
     return (
       <>
         <p className="sur-titre">Chambre parlementaire</p>
-        {LOGO_CHAMBRE[r.libelle] ? (
-          <div className="visuel visuel-logo">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={LOGO_CHAMBRE[r.libelle]} alt="" loading="lazy" />
+        <div className="tete-entite">
+          <div className="logo-identite">
+            {logo ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={logo} alt="" loading="lazy" />
+              </>
+            ) : (
+              <span aria-hidden="true">{ICONES.edifice}</span>
+            )}
           </div>
-        ) : (
-          <div className="visuel" aria-hidden="true">{ICONES.edifice}</div>
-        )}
-        <h3>{r.libelle}</h3>
-        <p>Élus, groupes et collaborateurs de la chambre.</p>
+          <div className="identite-entite">
+            <h3>{r.libelle}</h3>
+            <p>Élus, groupes et collaborateurs de la chambre.</p>
+          </div>
+        </div>
         {cta("Explorer la chambre")}
       </>
     );
