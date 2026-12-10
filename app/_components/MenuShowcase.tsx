@@ -403,6 +403,62 @@ function VignetteResultat({ resultat }: { resultat: Resultat }) {
   return <span className="vignette" aria-hidden="true">{ICONES[ICONE_CATEGORIE[resultat.groupe] ?? "journal"]}</span>;
 }
 
+// Aperçu enrichi d’un parlementaire : équipe en exercice et derniers
+// mouvements, chargés à la demande (route /api/apercu) et mis en cache
+// pour la durée de la visite. Le panneau reste immédiat, ces données
+// arrivent ensuite.
+type ApercuElu = { actif: boolean; equipe: { cle: string; prenom: string; nom: string; fonction: string }[]; mouvements: { date: string; type: string; collab: string }[] };
+const cacheApercuElu = new Map<string, Promise<ApercuElu | null>>();
+function apercuElu(slug: string) {
+  if (!cacheApercuElu.has(slug)) {
+    cacheApercuElu.set(slug, fetch("/api/apercu?elu=" + encodeURIComponent(slug)).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  }
+  return cacheApercuElu.get(slug)!;
+}
+
+function EquipeElu({ slug }: { slug: string }) {
+  const [donnees, setDonnees] = useState<ApercuElu | null | undefined>();
+  useEffect(() => {
+    let vivant = true;
+    setDonnees(undefined);
+    apercuElu(slug).then((d) => { if (vivant) setDonnees(d); });
+    return () => { vivant = false; };
+  }, [slug]);
+  if (donnees === undefined) return <p className="zone-charge">Chargement en cours…</p>;
+  if (!donnees || (!donnees.equipe.length && !donnees.mouvements.length)) return null;
+  const libelle: Record<string, string> = { arrivee: "Arrivée", depart: "Départ", transfert: "Transfert" };
+  return (
+    <>
+      {donnees.equipe.length > 0 && (
+        <>
+          <h4>Équipe en exercice ({donnees.equipe.length})</h4>
+          <ul className="equipe-apercu">
+            {donnees.equipe.map((c) => (
+              <li key={c.cle}>
+                <a href={"/collab/k/" + encodeURIComponent(c.cle)}>{c.prenom} {c.nom}</a>
+                <small>{c.fonction}</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {donnees.mouvements.length > 0 && (
+        <>
+          <h4>Derniers mouvements</h4>
+          <ul className="mouvements-apercu">
+            {donnees.mouvements.map((m, i) => (
+              <li key={i}>
+                <span><em>{libelle[m.type] ?? m.type}</em> {m.collab}</span>
+                <small>{new Date(m.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
 function PanneauApercu({ apercu }: { apercu: Apercu }) {
   if (apercu.type === "produit") {
     const p = apercu.produit;
@@ -436,6 +492,7 @@ function PanneauApercu({ apercu }: { apercu: Apercu }) {
           {chambre && <><dt>Chambre</dt><dd>{chambre}</dd></>}
           {r.detail?.includes("ancien mandat") && <><dt>Mandat</dt><dd>Mandat clos (plus en exercice)</dd></>}
         </dl>
+        {r.valeur.startsWith("elu:") && <EquipeElu slug={r.valeur.slice(4)} />}
         {cta("Consulter la fiche")}
       </>
     );
