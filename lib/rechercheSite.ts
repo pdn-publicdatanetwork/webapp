@@ -3,7 +3,8 @@ import { suggererGroupes } from "./familles";
 import { CHAMBRE, prenomNom } from "./format";
 import { pagesPour } from "./pagesSite";
 import { rechercheGlobale } from "./referentiel";
-import { codesDepartements, departementsExistants, partisAvecComptes } from "./collectifsData";
+import { departementsExistants, partisAvecComptes } from "./collectifsData";
+import { CODES_DEPARTEMENTS } from "./departementsCodes";
 import { hrefDepartement, hrefGroupe, hrefParti } from "./collectifs";
 import { cheminLogoGroupe } from "./media";
 import { libelleParti } from "./partisNoms";
@@ -44,7 +45,10 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
       ({ elus, collabs } = await rechercheGlobale(passe.join(" ")).catch(() => ({ elus: [], collabs: [] })));
     }
   }
-  const groupes = suggererGroupes(q, 3).filter((g) => g.valeur.length > 0).map((g) => {
+  // Seuls les groupes officiels d’une chambre ont une fiche et un logo ;
+  // les familles transversales (ECO, NI et apparentés) relèvent de la
+  // catégorie partis, elles ne sont pas des groupes parlementaires.
+  const groupes = suggererGroupes(q, 3).filter((g) => g.chambre && g.valeur.length > 0).map((g) => {
     // Un groupe de chambre a sa fiche (/groupe/an-rn/) et son logo ; une
     // famille politique reste sur la page mouvements.
     const fiche = g.chambre ? hrefGroupe(g.chambre, g.valeur) : null;
@@ -65,11 +69,21 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
     .map((nom) => ({ nom, href: hrefDepartement(nom, slugDepartement) ?? "" }))
     .filter((d) => d.href);
   // Recherche par code départemental (« 78 » -> Yvelines) : correspondance
-  // exacte uniquement, pas de correspondance approximative sur un nombre.
-  const parCode: string | undefined = mots.length === 1 && /^\d{2,3}[ab]?$/.test(mots[0])
-    ? (await codesDepartements().catch(() => ({} as Record<string, string>)))[mots[0]]
+  // exacte sur la table officielle des codes, jamais d’approximation sur
+  // un nombre ; le nom doit exister dans les fiches pour être proposé.
+  const cle = mots.length === 1 && /^\d{2,3}[ab]?$/.test(mots[0])
+    ? (/^2[ab]$/.test(mots[0]) ? "2" + mots[0][1].toUpperCase() : mots[0])
     : undefined;
-  if (parCode && !departements.some((d) => d.nom === parCode)) {
+  const nomCode = cle ? CODES_DEPARTEMENTS[cle] : undefined;
+  const sansArticle = (s: string) => slugDepartement(s).replace(/^(la|le|les|l)-/, "");
+  let parCode: string | undefined;
+  if (nomCode) {
+    const sansArt = sansArticle(nomCode);
+    if (!departements.some((d) => sansArticle(d.nom) === sansArt)) {
+      parCode = (await departementsExistants().catch(() => [] as string[])).find((nom) => sansArticle(nom) === sansArt);
+    }
+  }
+  if (parCode) {
     const hrefCode = hrefDepartement(parCode, slugDepartement) ?? "";
     if (hrefCode) departements = [{ nom: parCode, href: hrefCode }, ...departements];
   }
@@ -86,7 +100,7 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
       detail: [c.genre === "F" ? "Collaboratrice" : "Collaborateur", c.chambres.split(" ").map((x) => CHAMBRE[x]).join(", "), c.actif ? "en poste" : "jusqu'en " + c.derniere_date.slice(0, 4)].filter(Boolean).join(", "),
       href: "/collab/" + encodeURIComponent(c.slug),
     })),
-    groupes.map((g) => ({ valeur: "groupe:" + g.valeur, libelle: g.libelle, detail: g.detail, groupe: "Groupes politiques", href: "/mouvements/parlement?groupe=" + encodeURIComponent(g.valeur) })),
+    groupes.map((g) => ({ valeur: "groupe:" + g.valeur, libelle: g.libelle, detail: g.detail, groupe: "Groupes politiques", href: g.href, logo: g.logo ?? undefined })),
     departements.map((d) => ({ valeur: "departement:" + d.href, libelle: d.nom, detail: "Département", groupe: "Départements", href: d.href })),
     partisData.map((p) => ({ valeur: "parti:" + p.sigle, libelle: libelleParti(p.sigle), detail: p.total + " élus", groupe: "Partis politiques", href: hrefParti(p.sigle) ?? "/parti" })),
     chambres.map((c) => ({ valeur: "chambre:" + c.href, libelle: c.libelle, detail: "Chambre parlementaire", groupe: "Chambres", href: c.href })),
