@@ -56,6 +56,12 @@ const LOGO_CHAMBRE: Record<string, string> = {
   "Sénat": "/logos/senat.svg",
   "Parlement européen": "/logos/parlement-europeen.svg",
 };
+// Wordmarks des produits dans les résultats de recherche (catégorie Pages).
+const MARQUES_PAGES: Record<string, "vigi" | "mixi" | "jobs"> = {
+  "VigiParl'": "vigi",
+  "MixiParl'": "mixi",
+  "DataParl' Jobs": "jobs",
+};
 const ICONE_CATEGORIE: Record<string, Icone> = {
   "Élus": "gens",
   "Collaborateurs": "gens",
@@ -256,17 +262,29 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
                   <section key={s.libelle} aria-label={s.libelle}>
                     <h3 className="titre-categorie">{s.libelle} ({s.lignes.length})</h3>
                     <div className="liste-outils">
-                      {s.lignes.map((r) => (
-                        <a key={r.valeur} className="carte-outil resultat" href={r.href}
-                          onMouseEnter={() => viser({ type: "resultat", resultat: r })}
-                          onMouseLeave={quitter}
-                          onFocus={() => viserSansDelai({ type: "resultat", resultat: r })}
-                          onKeyDown={(e) => clavierRangee(e, e.currentTarget)}
-                          onClick={(e) => clicResultat(e, { type: "resultat", resultat: r })}>
-                          <VignetteResultat resultat={r} />
-                          <span className="texte-outil"><strong>{r.libelle}</strong>{r.detail && <small>{r.detail}</small>}</span>
-                        </a>
-                      ))}
+                      {s.lignes.map((r) => {
+                        const marque: "vigi" | "mixi" | "jobs" | undefined = MARQUES_PAGES[r.libelle];
+                        return (
+                          <a key={r.valeur} className="carte-outil resultat" href={r.href} aria-label={r.libelle}
+                            onMouseEnter={() => viser({ type: "resultat", resultat: r })}
+                            onMouseLeave={quitter}
+                            onFocus={() => viserSansDelai({ type: "resultat", resultat: r })}
+                            onKeyDown={(e) => clavierRangee(e, e.currentTarget)}
+                            onClick={(e) => clicResultat(e, { type: "resultat", resultat: r })}>
+                            {marque ? (
+                              <>
+                                <Marque marque={marque} />
+                                <span className="texte-outil">{r.detail && <small>{r.detail}</small>}</span>
+                              </>
+                            ) : (
+                              <>
+                                <VignetteResultat resultat={r} />
+                                <span className="texte-outil"><strong>{r.libelle}</strong>{r.detail && <small>{r.detail}</small>}</span>
+                              </>
+                            )}
+                          </a>
+                        );
+                      })}
                     </div>
                   </section>
                 ))}
@@ -445,6 +463,17 @@ function PanneauApercu({ apercu }: { apercu: Apercu }) {
         <h3>{r.libelle}</h3>
         <p>Élus, groupes et collaborateurs de la chambre.</p>
         {cta("Explorer la chambre")}
+      </>
+    );
+  }
+  const marquePage: "vigi" | "mixi" | "jobs" | undefined = MARQUES_PAGES[r.libelle];
+  if (marquePage) {
+    return (
+      <>
+        <p className="sur-titre">Outils</p>
+        <div className="visuel"><Marque marque={marquePage} grande /></div>
+        {r.detail && <p>{r.detail}</p>}
+        {cta(r.href.startsWith("http") ? "Ouvrir" : "Accéder")}
       </>
     );
   }
