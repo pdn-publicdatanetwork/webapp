@@ -92,6 +92,20 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .details-apercu { margin: 14px 0 4px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 7px 12px; font-size: .82rem; }
 .details-apercu dt { color: var(--muted); }
 .details-apercu dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
+/* Aperçu enrichi d’un parlementaire : équipe en exercice et derniers
+   mouvements, chargés au survol via /api/apercu (cache client par élu). */
+.apercu h4 { font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 8px; }
+.equipe-apercu { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.equipe-apercu li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.equipe-apercu a { color: var(--ink); font-weight: 550; text-decoration: none; }
+.equipe-apercu a:hover, .equipe-apercu a:focus-visible { text-decoration: underline; }
+.equipe-apercu small { color: var(--muted); font-size: .74rem; text-align: right; }
+.mouvements-apercu { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: .8rem; }
+.mouvements-apercu li { display: flex; justify-content: space-between; gap: 10px; }
+.mouvements-apercu em { font-style: normal; color: var(--muted); }
+.mouvements-apercu small { color: var(--muted); white-space: nowrap; }
+.zone-charge { margin: 14px 0 0; font-size: .8rem; color: var(--muted); }
+
 
 /* En-tête : déclencheur de recherche, accès compte, hamburger. */
 .declencheur-recherche { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font: inherit; color: var(--muted); cursor: text; margin: 0; }
