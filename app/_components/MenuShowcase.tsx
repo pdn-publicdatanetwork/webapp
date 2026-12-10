@@ -1,0 +1,460 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent, KeyboardEvent as ClavierReact, MouseEvent as SourisReact, ReactNode } from "react";
+import { cheminPhoto } from "@/lib/media";
+import MenuDeconnexion from "./MenuDeconnexion";
+import "./menu-showcase.css";
+
+// Menu plein écran « Hover Showcase » : catalogue Explorer et Outils à
+// gauche, recherche transversale, panneau d'aperçu sticky à droite. Design
+// figé depuis la maquette dataparl-hover-showcase-fiches.html. La recherche
+// s'appuie sur le moteur existant (/api/search) : les résultats arrivent
+// groupés par catégorie (champ « groupe »), les catégories vides ne
+// s'affichent pas, effacer rétablit le catalogue.
+
+type Icone = "activite" | "gens" | "edifice" | "drapeau" | "carte" | "graph" | "grille" | "reseau" | "journal" | "cloche" | "serviette";
+
+type Produit = { nom: string; desc: string; href: string; icone: Icone; marque?: "vigi" | "mixi" | "jobs" };
+
+const EXPLORER: Produit[] = [
+  { nom: "Mouvements", desc: "Arrivées, départs et transferts", href: "/mouvements", icone: "activite" },
+  { nom: "Collaborateurs", desc: "Profils et parcours professionnels", href: "/collab", icone: "gens" },
+  { nom: "Parlementaires", desc: "Élus, mandats et équipes", href: "/parlementaires", icone: "edifice" },
+  { nom: "Groupes parlementaires", desc: "Composition des groupes", href: "/groupe", icone: "gens" },
+  { nom: "Partis politiques", desc: "Les formations politiques", href: "/parti", icone: "drapeau" },
+  { nom: "Départements", desc: "Les élus par territoire", href: "/departement", icone: "carte" },
+  { nom: "Gouvernement", desc: "Ministres et cabinets", href: "/gouv", icone: "edifice" },
+  { nom: "Sénatoriales 2026", desc: "Le renouvellement du Sénat", href: "/senatoriales2026", icone: "graph" },
+];
+
+const OUTILS: Produit[] = [
+  { nom: "VigiParl'", desc: "Le renouvellement des équipes", href: "/vigiparl", icone: "graph", marque: "vigi" },
+  { nom: "MixiParl'", desc: "La mixité des équipes", href: "/mixiparl", icone: "graph", marque: "mixi" },
+  { nom: "Trombinoscope", desc: "Les visages du Parlement", href: "/collab/an/trombinoscope", icone: "grille" },
+  { nom: "Réseau des collaborateurs", desc: "Les liens entre les parcours", href: "/mapping", icone: "reseau" },
+  { nom: "Carte des permanences parlementaires", desc: "Localiser les permanences des élus", href: "/parlementaires/map", icone: "carte" },
+  { nom: "DataParl' Daily", desc: "L'essentiel des mouvements", href: "/daily", icone: "journal" },
+  { nom: "Alertes", desc: "Votre veille personnalisée", href: "/alertes", icone: "cloche" },
+  { nom: "DataParl' Jobs", desc: "Les offres d'emploi parlementaires", href: "https://jobs.dataparl.fr/", icone: "serviette", marque: "jobs" },
+];
+
+// Catégories du moteur (lib/rechercheSite.ts) et libellés d'affichage.
+const CATEGORIES: ReadonlyArray<[cle: string, libelle: string]> = [
+  ["Élus", "Parlementaires"],
+  ["Collaborateurs", "Collaborateurs"],
+  ["Groupes politiques", "Groupes parlementaires"],
+  ["Départements", "Départements"],
+  ["Chambres", "Chambres"],
+  ["Pages", "Pages et produits"],
+];
+const MAX_PAR_CATEGORIE = 5;
+
+const NOM_CHAMBRE_LONG: Record<string, string> = { assemblee: "Assemblée nationale", senat: "Sénat", europarl: "Parlement européen" };
+const LOGO_CHAMBRE: Record<string, string> = {
+  "Assemblée nationale": "/logos/assemblee-nationale.svg",
+  "Sénat": "/logos/senat.svg",
+  "Parlement européen": "/logos/parlement-europeen.svg",
+};
+const ICONE_CATEGORIE: Record<string, Icone> = {
+  "Élus": "gens",
+  "Collaborateurs": "gens",
+  "Groupes politiques": "gens",
+  "Départements": "carte",
+  "Chambres": "edifice",
+  "Pages": "journal",
+};
+
+const traits = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, viewBox: "0 0 24 24" };
+const ICONES: Record<Icone, ReactNode> = {
+  activite: <svg {...traits}><path d="M2 12h5l3-7 4 14 3-7h5" /></svg>,
+  gens: <svg {...traits}><circle cx="9" cy="8" r="3" /><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5" /></svg>,
+  edifice: <svg {...traits}><path d="m2 8 10-5 10 5M4 10h16M6 11v8m6-8v8m6-8v8M2 21h20" /></svg>,
+  drapeau: <svg {...traits}><path d="M5 22V3h14l-3 5 3 5H5" /></svg>,
+  carte: <svg {...traits}><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15" /></svg>,
+  graph: <svg {...traits}><path d="M3 3v18h18M7 16v-4m5 4V7m5 9V4" /></svg>,
+  grille: <svg {...traits}><rect height="7" width="7" x="3" y="3" /><rect height="7" width="7" x="14" y="3" /><rect height="7" width="7" x="3" y="14" /><rect height="7" width="7" x="14" y="14" /></svg>,
+  reseau: <svg {...traits}><circle cx="12" cy="4" r="3" /><circle cx="4" cy="19" r="3" /><circle cx="20" cy="19" r="3" /><path d="m10 7-5 9m9-9 5 9M7 19h10" /></svg>,
+  journal: <svg {...traits}><rect height="18" rx="2" width="16" x="4" y="3" /><path d="M8 7h8M8 11h8M8 15h5" /></svg>,
+  cloche: <svg {...traits}><path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4ZM10 21h4" /></svg>,
+  serviette: <svg {...traits}><rect height="14" rx="2" width="18" x="3" y="7" /><path d="M8 7V3h8v4M3 13h18" /></svg>,
+};
+
+// Miroir du type Resultat de lib/rechercheSite.ts (module serveur).
+type Resultat = { valeur: string; libelle: string; detail?: string; href: string; groupe: string; chambre?: string; libelleGroupe?: string };
+type Apercu = { type: "produit"; produit: Produit; colonne: string } | { type: "resultat"; resultat: Resultat };
+
+export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }: { ouvert: boolean; versRecherche: boolean; onFermer: () => void; outil?: string }) {
+  const [saisie, setSaisie] = useState("");
+  const [resultats, setResultats] = useState<Resultat[]>([]);
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState(false);
+  const [relance, setRelance] = useState(0);
+  const [apercu, setApercu] = useState<Apercu | null>(null);
+  const [tactile, setTactile] = useState(false);
+  const champ = useRef<HTMLInputElement>(null);
+  const premiereCarte = useRef<HTMLAnchorElement>(null);
+  const zoneResultats = useRef<HTMLDivElement>(null);
+  const survol = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requete = useRef<AbortController | null>(null);
+  const vigi = useRef<HTMLAnchorElement>(null);
+  const mixi = useRef<HTMLAnchorElement>(null);
+
+  const enRecherche = saisie.trim().length >= 2;
+
+  // Écran tactile : premier contact sur un résultat = aperçu, second contact
+  // ou bouton explicite = navigation.
+  useEffect(() => { setTactile(window.matchMedia("(hover: none)").matches); }, []);
+
+  // Fermeture : remise à zéro, effacer rétablit Explorer et Outils.
+  useEffect(() => {
+    if (ouvert) return;
+    setSaisie(""); setResultats([]); setEnCours(false); setErreur(false); setApercu(null);
+  }, [ouvert]);
+
+  // Arrière-plan verrouillé : scroll bloqué, contenu derrière inerte.
+  useEffect(() => {
+    if (!ouvert) return;
+    document.body.classList.add("menu-ouvert");
+    const arrierePlan = Array.from(document.querySelectorAll<HTMLElement>("main, footer"));
+    arrierePlan.forEach((el) => { el.inert = true; });
+    return () => {
+      document.body.classList.remove("menu-ouvert");
+      arrierePlan.forEach((el) => { el.inert = false; });
+    };
+  }, [ouvert]);
+
+  // À l'ouverture : curseur dans la recherche (déclencheur, « / ») ou sur la
+  // première carte du catalogue (hamburger).
+  useEffect(() => {
+    if (!ouvert) return;
+    const t = setTimeout(() => { (versRecherche ? champ.current : premiereCarte.current)?.focus({ preventScroll: true }); }, 0);
+    return () => clearTimeout(t);
+  }, [ouvert, versRecherche]);
+
+  // Échap referme le menu.
+  useEffect(() => {
+    if (!ouvert) return;
+    const surTouche = (e: KeyboardEvent) => { if (e.key === "Escape") onFermer(); };
+    window.addEventListener("keydown", surTouche);
+    return () => window.removeEventListener("keydown", surTouche);
+  }, [ouvert, onFermer]);
+
+  // Recherche : moteur existant, saisie temporisée 200 ms, requêtes
+  // obsolètes annulées, réponses hors ordre ignorées.
+  useEffect(() => {
+    if (!ouvert) return;
+    const q = saisie.trim();
+    if (q.length < 2) { requete.current?.abort(); setEnCours(false); setErreur(false); return; }
+    const minuteur = setTimeout(() => {
+      requete.current?.abort();
+      const controle = new AbortController();
+      requete.current = controle;
+      setEnCours(true);
+      fetch("/api/search?q=" + encodeURIComponent(q) + "&limit=30", { signal: controle.signal })
+        .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+        .then((d: { resultats?: Resultat[] }) => {
+          if (controle.signal.aborted) return;
+          const res = d.resultats ?? [];
+          setResultats(outil
+            ? res.map((x) => (x.href.startsWith("/parlementaires/") ? { ...x, href: "/" + outil + "/" + x.href.slice("/parlementaires/".length) } : x))
+            : res);
+          setErreur(false);
+          setEnCours(false);
+        })
+        .catch(() => { if (!controle.signal.aborted) { setErreur(true); setEnCours(false); } });
+    }, 200);
+    return () => { clearTimeout(minuteur); };
+  }, [saisie, relance, ouvert, outil]);
+
+  // Groupement par catégorie : seules les catégories renseignées s'affichent.
+  const sections = useMemo(() => CATEGORIES
+    .map(([cle, libelle]) => ({ libelle, lignes: resultats.filter((r) => r.groupe === cle).slice(0, MAX_PAR_CATEGORIE) }))
+    .filter((s) => s.lignes.length > 0), [resultats]);
+
+  // Premier résultat aperçu par défaut ; catalogue hors recherche.
+  useEffect(() => {
+    if (!ouvert) return;
+    if (enRecherche) setApercu(resultats.length ? { type: "resultat", resultat: resultats[0] } : null);
+    else setApercu({ type: "produit", produit: EXPLORER[0], colonne: "Explorer" });
+  }, [resultats, enRecherche, ouvert]);
+
+  // VigiParl' / MixiParl' : depuis une fiche de parlementaire, les cartes
+  // pointent sur l'élu courant (même règle que l'ancien menu).
+  useEffect(() => {
+    if (!ouvert) return;
+    const m = window.location.pathname.match(/^\/parlementaires\/([^/]+?)(?:\/bio|\/historique)?$/);
+    if (!m) return;
+    if (vigi.current) vigi.current.href = "/vigiparl/" + m[1];
+    if (mixi.current) mixi.current.href = "/mixiparl/" + m[1];
+  }, [ouvert]);
+
+  function viser(a: Apercu) {
+    if (survol.current) clearTimeout(survol.current);
+    survol.current = setTimeout(() => setApercu(a), 180);
+  }
+  function quitter() { if (survol.current) { clearTimeout(survol.current); survol.current = null; } }
+  function viserSansDelai(a: Apercu) { quitter(); setApercu(a); }
+
+  function dejaVise(a: Apercu) {
+    if (!apercu || apercu.type !== a.type) return false;
+    if (apercu.type === "produit" && a.type === "produit") return apercu.produit === a.produit;
+    if (apercu.type === "resultat" && a.type === "resultat") return apercu.resultat === a.resultat;
+    return false;
+  }
+
+  function effacer() { setSaisie(""); champ.current?.focus(); }
+
+  function soumettre(e: FormEvent) {
+    e.preventDefault();
+    const premier = zoneResultats.current?.querySelector<HTMLAnchorElement>("a.resultat");
+    if (premier) window.location.assign(premier.href);
+  }
+
+  function clavierChamp(e: ClavierReact<HTMLInputElement>) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      zoneResultats.current?.querySelector<HTMLAnchorElement>("a.resultat")?.focus();
+    }
+  }
+
+  function clavierRangee(e: ClavierReact, cible: HTMLAnchorElement) {
+    const toutes = zoneResultats.current ? Array.from(zoneResultats.current.querySelectorAll<HTMLAnchorElement>("a.resultat")) : [];
+    const i = toutes.indexOf(cible);
+    if (e.key === "ArrowDown") { e.preventDefault(); toutes[Math.min(i + 1, toutes.length - 1)]?.focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); if (i <= 0) champ.current?.focus(); else toutes[i - 1]?.focus(); }
+  }
+
+  function clicResultat(e: SourisReact, a: Apercu) {
+    if (!tactile || dejaVise(a)) return;
+    e.preventDefault();
+    quitter();
+    setApercu(a);
+    document.querySelector(".apercu")?.scrollIntoView({ block: "nearest" });
+  }
+
+  if (!ouvert) return null;
+  const nombre = resultats.length;
+  const annonce = enCours ? "Recherche en cours" : enRecherche ? (erreur ? "La recherche n'a pas abouti" : nombre ? nombre + " résultat" + (nombre > 1 ? "s" : "") : "Aucun résultat") : "";
+
+  return (
+    <div id="menu-showcase" className="menu-showcase" role="dialog" aria-modal="true" aria-label="Menu et recherche DataParl'">
+      <p className="sr-only" role="status">{annonce}</p>
+      <div className="inner">
+        <form className="menu-recherche" role="search" onSubmit={soumettre}>
+          <svg aria-hidden="true" fill="none" height="19" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24" width="19"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6" /></svg>
+          <input ref={champ} type="search" aria-label="Rechercher sur DataParl'" placeholder="Rechercher sur DataParl'…" autoComplete="off" value={saisie}
+            onChange={(e) => setSaisie(e.target.value)} onKeyDown={clavierChamp} />
+          {saisie && <button type="button" className="effacer" aria-label="Effacer la recherche" onClick={effacer}>×</button>}
+          <span className="touche-entree" aria-hidden="true">↵</span>
+        </form>
+        <div className="menu-layout">
+          <div>
+            {enRecherche ? (
+              <div className={"resultats-menu" + (enCours ? " en-charge" : "")} ref={zoneResultats} aria-busy={enCours}>
+                {sections.map((s) => (
+                  <section key={s.libelle} aria-label={s.libelle}>
+                    <h3 className="titre-categorie">{s.libelle} ({s.lignes.length})</h3>
+                    <div className="liste-outils">
+                      {s.lignes.map((r) => (
+                        <a key={r.valeur} className="carte-outil resultat" href={r.href}
+                          onMouseEnter={() => viser({ type: "resultat", resultat: r })}
+                          onMouseLeave={quitter}
+                          onFocus={() => viserSansDelai({ type: "resultat", resultat: r })}
+                          onKeyDown={(e) => clavierRangee(e, e.currentTarget)}
+                          onClick={(e) => clicResultat(e, { type: "resultat", resultat: r })}>
+                          <VignetteResultat resultat={r} />
+                          <span className="texte-outil"><strong>{r.libelle}</strong>{r.detail && <small>{r.detail}</small>}</span>
+                        </a>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+                {!enCours && !erreur && nombre === 0 && <p className="menu-vide">Aucun résultat pour cette recherche.</p>}
+                {erreur && <p className="menu-erreur">La recherche n&apos;a pas abouti. <button type="button" onClick={() => setRelance((n) => n + 1)}>Réessayer</button></p>}
+              </div>
+            ) : (
+              <div className="catalogue">
+                <section aria-label="Explorer">
+                  <h2>Explorer</h2>
+                  <div className="liste-outils">
+                    {EXPLORER.map((p, i) => (
+                      <a key={p.nom} ref={i === 0 ? premiereCarte : undefined} className="carte-outil" href={p.href} aria-label={p.nom}
+                        onMouseEnter={() => viser({ type: "produit", produit: p, colonne: "Explorer" })}
+                        onMouseLeave={quitter}
+                        onFocus={() => viserSansDelai({ type: "produit", produit: p, colonne: "Explorer" })}>
+                        <span className="icone-outil" aria-hidden="true">{ICONES[p.icone]}</span>
+                        <span className="texte-outil"><strong>{p.nom}</strong><small>{p.desc}</small></span>
+                      </a>
+                    ))}
+                  </div>
+                </section>
+                <section aria-label="Outils">
+                  <h2>Outils</h2>
+                  <div className="liste-outils">
+                    {OUTILS.map((p) => (
+                      <a key={p.nom} ref={p.marque === "vigi" ? vigi : p.marque === "mixi" ? mixi : undefined} className="carte-outil" href={p.href} aria-label={p.nom}
+                        onMouseEnter={() => viser({ type: "produit", produit: p, colonne: "Outils" })}
+                        onMouseLeave={quitter}
+                        onFocus={() => viserSansDelai({ type: "produit", produit: p, colonne: "Outils" })}>
+                        {p.marque ? (
+                          <>
+                            <Marque marque={p.marque} />
+                            <span className="texte-outil"><small>{p.desc}</small></span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="icone-outil" aria-hidden="true">{ICONES[p.icone]}</span>
+                            <span className="texte-outil"><strong>{p.nom}</strong><small>{p.desc}</small></span>
+                          </>
+                        )}
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            )}
+            <p className="menu-compte"><a href="https://my.dataparl.fr/">Mon compte</a><MenuDeconnexion /></p>
+          </div>
+          {apercu && (
+            <aside className="apercu" aria-label="Aperçu">
+              <PanneauApercu apercu={apercu} />
+            </aside>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Marque({ marque, grande = false }: { marque: "vigi" | "mixi" | "jobs"; grande?: boolean }) {
+  return (
+    <span className={"wordmark wordmark-" + marque + (grande ? " wordmark-grand" : "")}>
+      {marque === "jobs" ? "Data" : marque === "vigi" ? "Vigi" : "Mixi"}
+      <span className="bloc-parl">Parl&apos;</span>
+      {marque === "jobs" && <span className="suffixe-jobs">Jobs</span>}
+    </span>
+  );
+}
+
+function PhotoElu({ chambre, slug, nom, classe }: { chambre?: string; slug: string; nom: string; classe: string }) {
+  const [echec, setEchec] = useState(false);
+  const adresse = chambre && slug ? cheminPhoto(chambre, slug, classe.includes("photo-vignette") ? 96 : 200) : null;
+  if (!adresse || echec) return <span className={classe + " photo-secours"} aria-hidden="true">{ICONES.gens}</span>;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className={classe} src={adresse} alt={"Photo officielle de " + nom} loading="lazy" onError={() => setEchec(true)} />
+  );
+}
+
+function VignetteResultat({ resultat }: { resultat: Resultat }) {
+  if (resultat.groupe === "Élus" && resultat.chambre && resultat.valeur.startsWith("elu:"))
+    return <PhotoElu chambre={resultat.chambre} slug={resultat.valeur.slice(4)} nom={resultat.libelle} classe="vignette photo-vignette" />;
+  if (resultat.groupe === "Chambres" && LOGO_CHAMBRE[resultat.libelle])
+    return (
+      <span className="vignette chambre">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={LOGO_CHAMBRE[resultat.libelle]} alt="" loading="lazy" />
+      </span>
+    );
+  return <span className="vignette" aria-hidden="true">{ICONES[ICONE_CATEGORIE[resultat.groupe] ?? "journal"]}</span>;
+}
+
+function PanneauApercu({ apercu }: { apercu: Apercu }) {
+  if (apercu.type === "produit") {
+    const p = apercu.produit;
+    return (
+      <>
+        <p className="sur-titre">{apercu.colonne}</p>
+        {p.marque ? <div className="visuel"><Marque marque={p.marque} grande /></div> : <div className="visuel" aria-hidden="true">{ICONES[p.icone]}</div>}
+        {!p.marque && <h3>{p.nom}</h3>}
+        <p>{p.desc}</p>
+        <a className="cta-apercu" href={p.href}>{p.href.startsWith("http") ? "Ouvrir" : "Accéder"}<span aria-hidden="true"> →</span></a>
+      </>
+    );
+  }
+  const r = apercu.resultat;
+  const cta = (texte: string) => <a className="cta-apercu" href={r.href}>{texte}<span aria-hidden="true"> →</span></a>;
+  const chambre = r.chambre ? NOM_CHAMBRE_LONG[r.chambre] ?? r.chambre : null;
+  if (r.groupe === "Élus") {
+    return (
+      <>
+        <p className="sur-titre">Parlementaire</p>
+        <div className="tete-entite">
+          <PhotoElu chambre={r.chambre} slug={r.valeur.startsWith("elu:") ? r.valeur.slice(4) : ""} nom={r.libelle} classe="photo-identite" />
+          <div className="identite-entite">
+            <h3>{r.libelle}</h3>
+            {r.libelleGroupe && <p className="groupe-elu">{r.libelleGroupe}</p>}
+            {chambre && <p>{chambre}</p>}
+          </div>
+        </div>
+        <dl className="details-apercu">
+          {r.libelleGroupe && <><dt>Groupe parlementaire</dt><dd>{r.libelleGroupe}</dd></>}
+          {chambre && <><dt>Chambre</dt><dd>{chambre}</dd></>}
+          {r.detail?.includes("ancien mandat") && <><dt>Mandat</dt><dd>Mandat clos (plus en exercice)</dd></>}
+        </dl>
+        {cta("Consulter la fiche")}
+      </>
+    );
+  }
+  if (r.groupe === "Collaborateurs") {
+    return (
+      <>
+        <p className="sur-titre">Collaborateur parlementaire</p>
+        <div className="visuel" aria-hidden="true">{ICONES.gens}</div>
+        <h3>{r.libelle}</h3>
+        {r.detail && <p>{r.detail}</p>}
+        {cta("Consulter la fiche")}
+      </>
+    );
+  }
+  if (r.groupe === "Groupes politiques") {
+    return (
+      <>
+        <p className="sur-titre">Groupe parlementaire</p>
+        <div className="visuel" aria-hidden="true">{ICONES.gens}</div>
+        <h3>{r.libelle}</h3>
+        {r.detail && <p>{r.detail}</p>}
+        {cta("Voir les élus du groupe")}
+      </>
+    );
+  }
+  if (r.groupe === "Départements") {
+    return (
+      <>
+        <p className="sur-titre">Département</p>
+        <div className="visuel" aria-hidden="true">{ICONES.carte}</div>
+        <h3>{r.libelle}</h3>
+        <p>Ses députés, sénateurs et députés européens, avec leurs équipes.</p>
+        {cta("Voir les élus du département")}
+      </>
+    );
+  }
+  if (r.groupe === "Chambres") {
+    return (
+      <>
+        <p className="sur-titre">Chambre parlementaire</p>
+        {LOGO_CHAMBRE[r.libelle] ? (
+          <div className="visuel visuel-logo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={LOGO_CHAMBRE[r.libelle]} alt="" loading="lazy" />
+          </div>
+        ) : (
+          <div className="visuel" aria-hidden="true">{ICONES.edifice}</div>
+        )}
+        <h3>{r.libelle}</h3>
+        <p>Élus, groupes et collaborateurs de la chambre.</p>
+        {cta("Explorer la chambre")}
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="sur-titre">Page DataParl'</p>
+      <div className="visuel" aria-hidden="true">{ICONES.journal}</div>
+      <h3>{r.libelle}</h3>
+      {r.detail && <p>{r.detail}</p>}
+      {cta("Ouvrir")}
+    </>
+  );
+}
