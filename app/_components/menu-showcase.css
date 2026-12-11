@@ -131,9 +131,10 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .assistant-nouveau:hover { color: var(--ink); }
 .tendances-titre { display: flex; align-items: center; gap: 6px; }
 .tendances-titre svg { color: var(--jaune); flex: none; }
-.assistant-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.assistant-sources a { font-size: .74rem; color: var(--ink); text-decoration: none; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 2px 9px; margin: 0; }
+.assistant-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }.assistant-sources a { font-size: .74rem; color: var(--ink); text-decoration: none; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 2px 9px; margin: 0; }
 .assistant-sources a:hover, .assistant-sources a:focus-visible { border-color: var(--bleu); text-decoration: underline; }
+.assistant-orientation { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: .8rem; font-weight: 600; color: #071A41; background: var(--jaune); border: 0; border-radius: 6px; padding: 8px 13px; text-decoration: none; cursor: pointer; }
+.assistant-orientation:hover, .assistant-orientation:focus-visible { background: var(--bleu); color: #fff; }
 
 /* En-tête : déclencheur de recherche, accès compte, hamburger. */
 .declencheur-recherche { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font: inherit; color: var(--muted); cursor: text; margin: 0; }

@@ -340,8 +340,8 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
       body: JSON.stringify({ messages: envoyes }),
     })
       .then((r) => { if (r.status === 401) { setAssistantConnecte(false); throw new Error(); } if (r.status === 429) { setAssistantQuota(true); throw new Error(); } if (!r.ok) throw new Error(); return r.json(); })
-      .then((d: { reponse?: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[] }) => {
-        const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [], fiche: d.fiche, chronologie: Array.isArray(d.chronologie) ? d.chronologie.slice(0, 8) : undefined };
+      .then((d: { reponse?: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[]; orientation?: OrientationMessage }) => {
+        const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [], fiche: d.fiche, chronologie: Array.isArray(d.chronologie) ? d.chronologie.slice(0, 8) : undefined, orientation: d.orientation };
         setMessagesAssistant((m) => [...m, reponse]);
         setAssistantEnCours(false);
       })
@@ -574,7 +574,8 @@ function EntreeAssistant({ connecte, surOuvrir }: { connecte: boolean | null; su
 
 type FicheMessage = { nom: string; chambre: string; groupe?: string | null; slug?: string | null; lien: string };
 type EvenementMessage = { date: string; type: string; collaborateur: string; fonction?: string | null };
-type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[] };
+type OrientationMessage = { libelle: string; href: string };
+type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[]; orientation?: OrientationMessage };
 function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, retour }: {
   messages: MessageAssistant[];
   question: string;
@@ -624,6 +625,9 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
                     <a key={s.href} href={s.href}>{s.libelle}</a>
                   ))}
                 </span>
+              )}
+              {m.role === "assistant" && m.orientation && (
+                <a className="assistant-orientation" href={m.orientation.href}>{m.orientation.libelle}</a>
               )}
             </div>
           ))}

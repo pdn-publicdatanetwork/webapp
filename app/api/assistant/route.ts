@@ -49,6 +49,28 @@ function autorise(ip: string) {
   return true;
 }
 
+// Orientation contextuelle (CDC, étape 07) : pour une demande hors données
+// (candidature, correction, presse, clé API...), le modèle peut terminer sa
+// réponse par un marqueur [orientation:cle]. La route le retire du texte et
+// renvoie le bouton correspondant : jamais de redirection automatique.
+const ORIENTATIONS: Record<string, { libelle: string; href: string }> = {
+  contact: { libelle: "Contacter l'équipe DataParl'", href: "/contact" },
+  correction: { libelle: "Demander une correction de fiche", href: "/contact" },
+  rgpd: { libelle: "Informations légales et données personnelles", href: "/informations-legales" },
+  espace: { libelle: "Aller à Mon espace", href: "/mon-compte" },
+  api: { libelle: "Demander une clé API", href: "/mon-espace-api" },
+  jobs: { libelle: "Voir les offres Jobs", href: "/jobs" },
+  alertes: { libelle: "Gérer mes alertes", href: "/alertes" },
+  presse: { libelle: "Espace presse", href: "/presse" },
+};
+function extraireOrientation(t: string): { texte: string; orientation?: { libelle: string; href: string } } {
+  const m = t.match(/\[orientation:([a-z_]+)\]/);
+  if (!m) return { texte: t };
+  const texte = t.replace(/\s*\[orientation:[a-z_]+\]/g, "").trim();
+  const orientation = ORIENTATIONS[m[1]];
+  return orientation ? { texte, orientation } : { texte };
+}
+
 // Prompt et modèle de l'agent, gardés une heure en mémoire.
 const cacheAgent: { instructions: string; modele: string; expire: number } = { instructions: "", modele: "mistral-medium-latest", expire: 0 };
 async function chargerAgent(cle: string, agentId: string) {
@@ -196,8 +218,10 @@ export async function POST(req: Request) {
       break;
     }
     if (!texte.trim()) throw new Error();
-    void journaliser({ question, reponse: texte, statut: "ok", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "", tokensEntree, tokensSortie });
-    return NextResponse.json({ reponse: texte, sources: sources.slice(0, 4), ...(fiche ? { fiche } : {}), ...(chronologie ? { chronologie } : {}) }, { headers: { "Cache-Control": "no-store" } });
+    const { texte: reponse, orientation } = extraireOrientation(texte);
+    if (!reponse.trim()) throw new Error();
+    void journaliser({ question, reponse, statut: "ok", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "", tokensEntree, tokensSortie });
+    return NextResponse.json({ reponse, sources: sources.slice(0, 4), ...(fiche ? { fiche } : {}), ...(chronologie ? { chronologie } : {}), ...(orientation ? { orientation } : {}) }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "" });
     return NextResponse.json({ error: "assistant_indisponible" }, { status: 502 });
