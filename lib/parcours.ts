@@ -5,6 +5,7 @@ import {
   appartenancesDe, collaborateursParId, parlementairesParElu, periodesCollab, periodesElu, personne,
   type Appartenance, type Parlementaire, type Periode,
 } from "./referentiel";
+import { NOM_ANONYMISE } from "./publicationCollab";
 
 // Parcours enrichis : pour chaque période, l'élu (fiche, groupe à l'époque)
 // et ses commissions pendant la période.
@@ -71,6 +72,6 @@ export async function parcoursElu(personneId: string): Promise<LigneEquipe[]> {
   const collabs = new Map((await collaborateursParId([...new Set(periodes.map((p) => p.collab_id))])).map((c) => [c.collab_id, c]));
   return enrichir(periodes, fiches, appartenances).map((p) => {
     const c = collabs.get(p.collab_id);
-    return { ...p, collab: { nom: c ? prenomNom(c.prenom, c.nom) : "", slug: c?.slug ?? "", genre: c?.genre ?? "X" } };
+    return { ...p, collab: { nom: c ? (c.anonyme ? NOM_ANONYMISE : prenomNom(c.prenom, c.nom)) : "", slug: c?.slug ?? "", genre: c?.genre ?? "X" } };
   });
 }

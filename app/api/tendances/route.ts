@@ -105,6 +105,8 @@ async function resoudre(chemin: string, contexte: Contexte): Promise<Resultat | 
   if (mCollab) {
     const col = await collaborateurDepuisSlug(mCollab[1]).catch(() => null);
     if (!col) return null;
+    // Fiche anonymisée : jamais mise en avant dans les tendances.
+    if (col.anonyme) return null;
     const chambres = (col.chambres || "").split(" ").filter(Boolean).map((x) => CHAMBRE[x]).join(", ");
     return {
       valeur: "collab:" + col.slug, libelle: prenomNom(col.prenom, col.nom), groupe: "Collaborateurs",

@@ -1,5 +1,6 @@
 import "server-only";
-import { dataQuery, dataQueryTout, COLONNES_PUBLIQUES } from "./data";
+import { dataQuery, dataQueryTout, COLONNES_PUBLIQUES, retraits } from "./data";
+import { idDepuisCle } from "./publicationCollab";
 import { PREMIERE_ANNEE, turnoverAnnuel } from "./stats";
 
 // DataParl' Sheets : tableur en ligne maison, open source. Chaque feuille lit
@@ -138,10 +139,13 @@ export const FEUILLES: FeuilleDef[] = [
       { cle: "fonction", label: "Fonction", genre: "texte" },
     ],
     charger: async () => {
-      const { rows } = await dataQuery<{ date_event: string; chambre: string; type: string; collab_prenom: string; collab_nom: string; elu_nom: string; elu_groupe: string | null; fonction: string | null }>(
+      const { rows } = await dataQuery<{ date_event: string; chambre: string; type: string; collab_cle: string; collab_prenom: string; collab_nom: string; elu_nom: string; elu_groupe: string | null; fonction: string | null }>(
         "mouvements", new URLSearchParams({ select: COLONNES_PUBLIQUES, source: "eq.live", order: "date_event.desc,id.asc", limit: "2000" }), 900,
       );
-      return rows.map((r) => ({
+      // Mouvements des collaborateurs retirés : exclus de la feuille.
+      const retires = await retraits().catch(() => new Map());
+      const visibles = rows.filter((r) => !retires.has(idDepuisCle(r.collab_cle)));
+      return visibles.map((r) => ({
         date_event: r.date_event, chambre: CHAMBRE_LONG[r.chambre] ?? r.chambre, type: r.type,
         collab: `${r.collab_prenom} ${r.collab_nom}`.trim(), elu_nom: r.elu_nom, elu_groupe: r.elu_groupe, fonction: r.fonction,
       }));
@@ -198,10 +202,11 @@ export const FEUILLES: FeuilleDef[] = [
           "periodes", new URLSearchParams({ select: "collab_id,chambre,elu_nom,debut,fonction", en_cours: "eq.true", order: "elu_nom.asc" }),
         );
         const collabs = await dataQueryTout<{ collab_id: string; prenom: string; nom: string }>(
-          "collaborateurs", new URLSearchParams({ select: "collab_id,prenom,nom" }),
+          "collaborateurs", new URLSearchParams({ select: "collab_id,prenom,nom", publication_status: "neq.withdrawn" }),
         );
         const noms = new Map(collabs.map((c) => [c.collab_id, `${c.prenom} ${c.nom}`]));
-        return rows.map((r) => ({
+        // Collaborateurs retirés de la publication : hors liste.
+        return rows.filter((r) => noms.has(r.collab_id)).map((r) => ({
           collab: noms.get(r.collab_id) ?? "",
           elu: r.elu_nom,
           chambre: CHAMBRE_LONG[r.chambre] ?? r.chambre,

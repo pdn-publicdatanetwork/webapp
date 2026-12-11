@@ -1,7 +1,8 @@
 import "server-only";
 import { aujourdhuiParis } from "./alertes";
 import { ajusterJournee } from "./exclusions";
-import { COLONNES_PUBLIQUES, dataQuery, dataQueryTout, type Mouvement } from "./data";
+import { COLONNES_PUBLIQUES, dataQuery, dataQueryTout, retraits, type Mouvement } from "./data";
+import { anonymiserLignes } from "./publicationCollab";
 
 // Pages « daily » : les mouvements publiés un jour donné.
 export const PREMIER_JOUR = "2015-01-01";
@@ -78,5 +79,7 @@ export async function mouvementsLibres(date: string, jour: Jour | undefined): Pr
   while (reste > 0 && pris.some((p, i) => p < parChambre[i].length)) {
     for (let i = 0; i < presentes.length && reste > 0; i++) if (pris[i] < parChambre[i].length) { pris[i]++; reste--; }
   }
-  return parChambre.flatMap((rows, i) => rows.slice(0, pris[i]));
+  // Les mouvements d'un collaborateur retiré restent comptés, mais son
+  // identité n'est jamais publiée.
+  return anonymiserLignes(parChambre.flatMap((rows, i) => rows.slice(0, pris[i])), await retraits().catch(() => new Map()));
 }

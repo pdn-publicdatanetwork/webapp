@@ -17,6 +17,7 @@ import { partFemmes, pct, tauxTurnover } from "@/lib/stats";
 import { hrefGroupe, hrefDepartement, hrefParti, sansGroupe } from "@/lib/collectifs";
 import { slugDepartement } from "@/lib/senatoriales";
 import { editionsManuelles } from "@/lib/editionsManuelles";
+import { MENTION_ANONYMISE } from "@/lib/publicationCollab";
 
 import "./fiche-elu.css";
 
@@ -432,7 +433,11 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
                   {collabs.map((c, i) => (
                     <tr key={i}>
                       <td>
-                        <a href={`/collab/k/${encodeURIComponent(c.collab_cle)}`}>{prenomNom(c.collab_prenom, c.collab_nom)}</a>
+                        {c.collab_cle ? (
+                          <a href={`/collab/k/${encodeURIComponent(c.collab_cle)}`}>{prenomNom(c.collab_prenom, c.collab_nom)}</a>
+                        ) : (
+                          <>{prenomNom(c.collab_prenom, c.collab_nom)} <span className="meta">({MENTION_ANONYMISE})</span></>
+                        )}
                         {c.statut === "conge_sans_solde" && <span className="meta"> (congé)</span>}
                         {NOTES_COLLAB[c.collab_cle] && (
                           <span className="meta">
@@ -515,7 +520,13 @@ async function FicheSimple({ id }: { id: string }) {
         <tbody>
           {collabs.map((c, i) => (
             <tr key={i}>
-              <td><a href={`/collab/k/${encodeURIComponent(c.collab_cle)}`}>{prenomNom(c.collab_prenom, c.collab_nom)}</a></td>
+              <td>
+                {c.collab_cle ? (
+                  <a href={`/collab/k/${encodeURIComponent(c.collab_cle)}`}>{prenomNom(c.collab_prenom, c.collab_nom)}</a>
+                ) : (
+                  <>{prenomNom(c.collab_prenom, c.collab_nom)} <span className="meta">({MENTION_ANONYMISE})</span></>
+                )}
+              </td>
               <td>{c.fonction || "Collaborateur"}</td>
             </tr>
           ))}

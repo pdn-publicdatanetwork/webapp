@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { DATA_SUPABASE_KEY, DATA_SUPABASE_URL } from "./env";
 import { FONCTIONS_SOCIETES, paramExclusionMvts } from "./exclusions";
 import { siglesDe } from "./familles";
+import { anonymiserLignes } from "./publicationCollab";
 
 // Lecture des données publiques (base dataparl, RLS : select ouvert).
 
@@ -96,7 +97,29 @@ export async function derniersMouvements(limit = 10, chambre?: Mouvement["chambr
   });
   if (chambre) p.set("chambre", `eq.${chambre}`);
   p.set("not.or", paramExclusionMvts());
-  return (await dataQuery<Mouvement>("mouvements", p)).rows;
+  const retires = await retraits().catch(() => new Map<string, Retrait>());
+  return anonymiserLignes((await dataQuery<Mouvement>("mouvements", p)).rows, retires);
+}
+
+// ── Retrait de publication des collaborateurs (RGPD, art. 17) ──────────────
+
+// Collaborateurs dont l'identité est retirée de la publication. Les données
+// restent en base (périodes, relations et statistiques intactes) : seules les
+// interfaces publiques changent. Cache aligné sur la table collaborateurs.
+export type Retrait = { collab_id: string; collab_cle: string; anonymous_slug: string };
+export async function retraits(): Promise<Map<string, Retrait>> {
+  const { rows } = await dataQuery<Retrait>("collaborateurs",
+    new URLSearchParams({ select: "collab_id,collab_cle,anonymous_slug", publication_status: "eq.withdrawn", anonymous_slug: "not.is.null" }), 3600);
+  return new Map(rows.map((r) => [r.collab_id, r] as const));
+}
+
+// Clause PostgREST excluant les mouvements des collaborateurs retirés
+// (recherche, exports), ou null s'il n'y en a aucun.
+export async function clauseRetraitsMvts(): Promise<string | null> {
+  const retires = await retraits().catch(() => new Map<string, Retrait>());
+  if (!retires.size) return null;
+  const cles = [...retires.values()].map((r) => q_(r.collab_cle)).join(",");
+  return `collab_cle.in.(${cles})`;
 }
 
 export async function compteAffectations(): Promise<Record<string, number>> {
@@ -219,7 +242,7 @@ export function normaliser(t: string): string {
 }
 
 // Construit les paramètres PostgREST ; renvoie null si un filtre est invalide.
-export function parametresRecherche(f: Filtres): URLSearchParams | null {
+export async function parametresRecherche(f: Filtres): Promise<URLSearchParams | null> {
   const p = new URLSearchParams({
     select: COLONNES_PUBLIQUES,
     order: "date_event.desc,id.asc",
@@ -255,7 +278,12 @@ export function parametresRecherche(f: Filtres): URLSearchParams | null {
     }
   }
   if (et.length) p.set("and", `(${et.join(",")})`);
-  p.set("not.or", paramExclusionMvts());
+  // Collaborateurs retirés de la publication : leurs mouvements n'apparaissent
+  // plus dans la recherche publique (les données restent en base).
+  const clauseRetraits = await clauseRetraitsMvts().catch(() => null);
+  const exclusions = paramExclusionMvts();
+  const dedans = exclusions.startsWith("(") && exclusions.endsWith(")") ? exclusions.slice(1, -1) : exclusions;
+  p.set("not.or", clauseRetraits ? `(${dedans},${clauseRetraits})` : exclusions);
   return p;
 }
 

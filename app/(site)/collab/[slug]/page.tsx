@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { CHAMBRE_LONG, prenomNom } from "@/lib/format";
 import { libellePeriode, moisAnnee } from "@/lib/periodes";
-import { collaborateurDepuisSlug, parlementaireDepuisId, parlementairesParElu, personne, periodesCollab, suppleanceDuCollab } from "@/lib/referentiel";
+import { collaborateurDepuisSlug, parlementaireDepuisId, parlementairesParElu, personne, periodesCollab, suppleanceDuCollab, type Collaborateur } from "@/lib/referentiel";
 import { nomAffiche } from "@/lib/format";
 import { slugCollectif } from "@/lib/collectifs";
 import { groupesDuCollab } from "@/lib/equipesGroupesData";
@@ -16,6 +16,7 @@ import Partager from "./Partager";
 import styles from "./fiche.module.css";
 import PubGoogle from "@/app/_components/PubGoogle";
 import BlocRetenir from "@/app/_components/BlocRetenir";
+import { MENTION_ANONYMISE, MENTION_RETRAIT, NOM_ANONYMISE } from "@/lib/publicationCollab";
 
 // Fraîcheur horaire : le balayage JORF du matin (cron ~07:10 UTC) apparaît
 // sur le site dans la journée (avant : 24 h).
@@ -26,6 +27,16 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await collaborateurDepuisSlug((await params).slug).catch(() => null);
   if (!c) return { title: "Collaborateur" };
+  // Fiche anonymisée (retrait de publication) : aucune métadonnée nominative,
+  // aucune indexation, aucun partage.
+  if (c.anonyme) {
+    return {
+      title: NOM_ANONYMISE,
+      description: MENTION_ANONYMISE + ".",
+      alternates: { canonical: "/collab/" + c.slug },
+      robots: { index: false, follow: false, nosnippet: true },
+    };
+  }
   const nom = prenomNom(c.prenom, c.nom);
   // Claims Google (brief) : title « Nom | DataParl' » (template du layout racine),
   // description « Parcours de Nom sur DataParl' : élus, mouvements et historique
@@ -43,6 +54,10 @@ export default async function FicheCollab({ params }: Props) {
   const { slug } = await params;
   const c = await collaborateurDepuisSlug(slug).catch(() => null);
   if (!c) notFound();
+  // Retrait de publication : l'ancienne URL nominative redirige en permanence
+  // vers la fiche anonymisée, jamais l'inverse.
+  if (c.anonyme && slug !== c.slug) permanentRedirect("/collab/" + c.slug);
+  if (c.anonyme) return <FicheAnonymisee c={c} />;
   const periodes = await periodesCollab(c.collab_id);
   const actuelles = periodes.filter((p) => p.en_cours);
   // Déduplication : une ligne par poste en cours (chambre, employeur,
@@ -272,6 +287,37 @@ export default async function FicheCollab({ params }: Props) {
       <p className="meta" style={{ marginTop: 32 }}>
         Fiche établie d&apos;après les listes officielles de collaborateurs publiées par l&apos;Assemblée nationale et le Sénat.
         Deux personnes homonymes peuvent être confondues. Pour faire rectifier ou masquer une information :{" "}
+        <a href="/contact?sujet=rgpd">formulaire de contact</a>.
+      </p>
+    </>
+  );
+}
+
+// Fiche d'un collaborateur dont l'identité est retirée de la publication
+// (RGPD, art. 17) : le parcours certifié reste, l'identité ne quitte jamais le
+// serveur (lib/publicationCollab.ts). Gabarit : maquette v2.
+function FicheAnonymisee({ c }: { c: Collaborateur }) {
+  return (
+    <>
+      <p className="meta" style={{ marginBottom: 0 }}>Collaborateur parlementaire</p>
+      <h1>{NOM_ANONYMISE}</h1>
+      <p className="lead">{MENTION_ANONYMISE}.</p>
+      <p className="card" style={{ maxWidth: "none" }}>
+        <strong>Retrait à la demande du collaborateur : </strong>{MENTION_RETRAIT}
+      </p>
+      <section className={styles.bloc}>
+        <div className={styles.enteteBloc}>
+          <h2>Parcours</h2>
+          <span className={`${styles.badge} ${styles.badgeOfficiel}`}>✓ Certifié DataParl&apos;, listes officielles</span>
+        </div>
+        <p className="meta" style={{ margin: "2px 0 14px" }}>
+          Chaque poste provient des listes officielles de l&apos;Assemblée nationale et du Sénat, vérifiées par DataParl&apos;.
+        </p>
+        <ParcoursCollab id={c.collab_id} suite={`/collab/${c.slug}`} />
+      </section>
+      <BlocRetenir />
+      <p className="meta" style={{ marginTop: 32 }}>
+        Pour exercer vos droits sur les données publiées (accès, rectification, effacement) :{" "}
         <a href="/contact?sujet=rgpd">formulaire de contact</a>.
       </p>
     </>

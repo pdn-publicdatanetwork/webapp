@@ -3,6 +3,7 @@ import { estDebloque } from "@/lib/deblocage";
 import { parcoursCollab } from "@/lib/parcours";
 import { collaborateurDepuisSlug, collaborateursParId } from "@/lib/referentiel";
 import { prenomNom } from "@/lib/format";
+import { NOM_ANONYMISE } from "@/lib/publicationCollab";
 import { utilisateur } from "@/lib/userAuth";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
   if (!(await estDebloque(user.id, id)).ok) return NextResponse.json({ error: "vidéo à regarder", pub: true, cible: id }, { status: 402, headers: { "Cache-Control": "private, no-store" } });
   try {
     const [periodes, collabs] = await Promise.all([parcoursCollab(id), collaborateursParId([id]).catch(() => [])]);
-    const nom = collabs[0] ? prenomNom(collabs[0].prenom, collabs[0].nom) : "";
+    const nom = collabs[0] ? (collabs[0].anonyme ? NOM_ANONYMISE : prenomNom(collabs[0].prenom, collabs[0].nom)) : "";
     return NextResponse.json({ periodes, nom }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ error: "données indisponibles" }, { status: 503 });

@@ -18,6 +18,8 @@ export async function GET(req: Request) {
   }
   const c = await collaborateurDepuisSlug(slug).catch(() => null);
   if (!c) return NextResponse.json({ error: "fiche introuvable" }, { status: 404 });
+  // Identité retirée de la publication : pas de profil déclaré non plus.
+  if (c.anonyme) return NextResponse.json({ declarations: [], vide: true });
   const declarations = await declarationsVisibles(String(c.collab_id));
   return NextResponse.json({
     declarations,

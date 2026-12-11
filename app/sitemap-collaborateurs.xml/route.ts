@@ -15,7 +15,7 @@ export async function GET() {
   if (!estInactif("/collab", await cheminsInactifs()))
     try {
       collabs = await dataQueryTout<{ slug: string; actif: boolean }>("collaborateurs",
-        new URLSearchParams({ select: "slug,actif", order: "actif.desc,slug" }), 86400);
+        new URLSearchParams({ select: "slug,actif", publication_status: "neq.withdrawn", order: "actif.desc,slug" }), 86400);
     } catch { /* plan vide plutôt qu'une erreur */ }
   return reponseXml(urlset(collabs.map((c): Url => ({
     loc: `https://www.dataparl.fr/collab/${encodeURIComponent(c.slug)}`,

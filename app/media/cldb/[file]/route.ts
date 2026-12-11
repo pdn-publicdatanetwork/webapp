@@ -1,4 +1,5 @@
 import { dataAdmin } from "@/lib/supabaseAdmin";
+import { dataQuery } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ file: string }
   const m = /^([0-9a-f]{8})\.(jpg|jpeg|png|webp)$/.exec(fichier);
   if (!m) return new Response("introuvable", { status: 404 });
   const collabId = m[1];
+
+  // Photo d'un collaborateur retiré de la publication : plus jamais servie.
+  const { rows: fiche } = await dataQuery<{ publication_status: string | null }>("collaborateurs",
+    new URLSearchParams({ select: "publication_status", collab_id: `eq.${collabId}` }), 3600)
+    .catch(() => ({ rows: [] as { publication_status: string | null }[] }));
+  if (fiche[0]?.publication_status === "withdrawn") return new Response("introuvable", { status: 404 });
 
   const db = dataAdmin();
   // Le format peut avoir changé depuis la mise en cache de l'URL (jpg -> png) :

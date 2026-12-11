@@ -1,5 +1,6 @@
 import "server-only";
-import { dataQuery, referentiel, type Elu, type Mouvement, COLONNES_PUBLIQUES } from "./data";
+import { dataQuery, referentiel, retraits, type Elu, type Mouvement, COLONNES_PUBLIQUES } from "./data";
+import { anonymiserLignes } from "./publicationCollab";
 import { slugSenat } from "./format";
 
 // Retrouve un élu à partir de l'identifiant d'URL :
@@ -37,7 +38,10 @@ export async function equipe(e: Elu) {
     select: "collab_cle,collab_nom,collab_prenom,collab_civilite,fonction,statut",
     chambre: `eq.${e.chambre}`, or: filtreElu(e), order: "collab_nom", limit: "200",
   });
-  return (await dataQuery<{ collab_cle: string; collab_nom: string; collab_prenom: string; collab_civilite: string; fonction: string; statut: string }>("affectations", p, 3600)).rows;
+  const rows = (await dataQuery<{ collab_cle: string; collab_nom: string; collab_prenom: string; collab_civilite: string; fonction: string; statut: string }>("affectations", p, 3600)).rows;
+  // Collaborateurs retirés de la publication : identité remplacée, la ligne
+  // reste (l'effectif de l'équipe ne change pas).
+  return anonymiserLignes(rows, await retraits().catch(() => new Map()));
 }
 
 export async function mouvementsElu(e: Elu, limit = 5) {
@@ -46,7 +50,8 @@ export async function mouvementsElu(e: Elu, limit = 5) {
     or: `(elu_cle.eq."${e.cle}",elu_origine_cle.eq."${e.cle}"${e.id ? `,elu_id.eq."${e.id}",elu_origine_id.eq."${e.id}"` : ""})`,
     order: "date_event.desc", limit: String(limit),
   });
-  return (await dataQuery<Mouvement>("mouvements", p, 3600)).rows;
+  const rows = (await dataQuery<Mouvement>("mouvements", p, 3600)).rows;
+  return anonymiserLignes(rows, await retraits().catch(() => new Map()));
 }
 
 export async function statsElu(e: Elu) {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { dataQueryTout, normaliser } from "@/lib/data";
+import { dataQueryTout, normaliser, retraits } from "@/lib/data";
+import { idDepuisCle } from "@/lib/publicationCollab";
 import { emailCollab, emailElu } from "@/lib/emails";
 import { idParlementaire } from "@/lib/format";
 import { authAdmin } from "@/lib/supabaseAdmin";
@@ -56,6 +57,10 @@ export async function GET(req: Request) {
   } catch {
     return NextResponse.json({ error: "données indisponibles" }, { status: 503 });
   }
+  // Collaborateurs retirés de la publication : aucune ligne nominative ne
+  // sort, même pour les comptes connectés (emails compris).
+  const retires = await retraits().catch(() => new Map());
+  lignes = lignes.filter((l) => !retires.has(idDepuisCle(l.collab_cle)));
 
   const { data: opp } = await authAdmin().from("opposition_emails").select("chambre, collab_cle");
   const masques = new Set((opp ?? []).map((o) => `${o.chambre}|${o.collab_cle}`));
