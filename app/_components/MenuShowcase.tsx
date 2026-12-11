@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent as ClavierReact, MouseEvent as SourisReact, ReactNode } from "react";
 import { cheminLogoGroupe, cheminPhoto } from "@/lib/media";
 import { hrefGroupe, slugCollectif } from "@/lib/collectifs";
+import { sessionFirebase } from "@/lib/sessionFirebase";
 import "./menu-showcase.css";
 
 // Menu plein écran « Hover Showcase » : catalogue Explorer et Outils à
@@ -185,7 +186,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
       const controle = new AbortController();
       requete.current = controle;
       setEnCours(true);
-      fetch("/api/search?q=" + encodeURIComponent(q) + "&limit=30", { signal: controle.signal })
+      sessionFirebase().then((s) => fetch("/api/search?q=" + encodeURIComponent(q) + "&limit=30", { signal: controle.signal, headers: s?.it ? { Authorization: "Bearer " + s.it } : undefined }))
         .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
         .then((d: { resultats?: Resultat[] }) => {
           if (controle.signal.aborted) return;
@@ -457,16 +458,29 @@ function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean)
   const [messages, setMessages] = useState<MessageAssistant[]>([]);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState(false);
+  const [connecte, setConnecte] = useState<boolean | null>(null);
   // Conversation ouverte : le panneau masque « Les plus consultés » pour
   // laisser la place à la discussion avec l'Assistant.
   const conversationRef = useRef(surConversation);
   conversationRef.current = surConversation;
   useEffect(() => { conversationRef.current?.(messages.length > 0); }, [messages.length]);
 
-  function envoyer(e: FormEvent) {
+  // Le DataParl' Assistant est réservé aux comptes connectés : la session
+  // est lue une fois à l'ouverture du menu (cookie dp-firebase).
+  useEffect(() => {
+    let vivant = true;
+    sessionFirebase()
+      .then((s) => { if (vivant) setConnecte(!!s); })
+      .catch(() => { if (vivant) setConnecte(false); });
+    return () => { vivant = false; };
+  }, []);
+
+  async function envoyer(e: FormEvent) {
     e.preventDefault();
     const q = question.trim();
     if (!q || enCours) return;
+    const session = await sessionFirebase();
+    if (!session) { setConnecte(false); return; }
     const demande: MessageAssistant = { role: "user", content: q };
     const envoyes: MessageAssistant[] = [...messages, demande].slice(-10);
     setQuestion("");
@@ -475,10 +489,10 @@ function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean)
     setEnCours(true);
     fetch("/api/assistant", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(session.it ? { Authorization: "Bearer " + session.it } : {}) },
       body: JSON.stringify({ messages: envoyes }),
     })
-      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+      .then((r) => { if (r.status === 401) { setConnecte(false); throw new Error(); } if (!r.ok) throw new Error(); return r.json(); })
       .then((d: { reponse?: string; sources?: { libelle: string; href: string }[] }) => {
         const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [] };
         setMessages((m) => [...m, reponse]);
@@ -505,7 +519,7 @@ function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean)
         DataParl&apos; Assistant
       </p>
       {messages.length === 0 ? (
-        <p className="assistant-intro">Posez votre question, même difficile : l&apos;Assistant interroge les données de DataParl&apos;.</p>
+        <p className="assistant-intro">{connecte === false ? <>Les réponses du DataParl&apos; Assistant sont réservées aux comptes connectés.</> : <>Posez votre question, même difficile : l&apos;Assistant interroge les données de DataParl&apos;.</>}</p>
       ) : (
         <div className="assistant-fil" role="log" aria-live="polite">
           {messages.map((m, i) => (
@@ -525,10 +539,14 @@ function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean)
       )}
       {enCours && <p className="assistant-etat" role="status">Réponse en cours…</p>}
       {erreur && <p className="assistant-etat" role="status">L&apos;assistant n&apos;a pas répondu, réessayez.</p>}
+      {connecte === false ? (
+        <a className="assistant-connexion" href="/mon-compte">Me connecter pour interroger l&apos;Assistant</a>
+      ) : (
       <form className="assistant-formulaire" onSubmit={envoyer}>
         <input type="text" aria-label="Question à DataParl' Assistant" placeholder="Poser une question…" autoComplete="off" maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />
         <button type="submit" disabled={enCours || !question.trim()}>Envoyer</button>
       </form>
+      )}
       {messages.length > 0 && !enCours && (
         <button type="button" className="assistant-nouveau" onClick={recommencer}>Nouvelle question</button>
       )}
