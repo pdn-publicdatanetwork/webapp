@@ -78,3 +78,5 @@ html.dark .daily-reseaux-liens a:hover { color: var(--jaune); }
   .daily-outils button { padding: 6px 9px; }
   .daily-abonnement { align-items: flex-start; flex-direction: column; gap: 14px; }
 }
+
+/* Témoin du 12/12/2026 : aucun changement de style. */
