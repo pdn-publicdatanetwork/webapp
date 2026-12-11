@@ -6,6 +6,6 @@
   "name": "dataparl-presse",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "public", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "public", "run_worker_first": ["/api/*", "/communique/*", "/sitemap.xml"] },
   "observability": { "enabled": true }
 }

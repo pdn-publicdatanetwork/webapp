@@ -192,9 +192,138 @@ async function envoyerCommunique(env: Env, cp: Record<string, unknown>, email: s
   }
 }
 
+/* URL référencable d'un communiqué (presse.dataparl.fr/communique/<slug>) :
+   app shell + métadonnées complètes (titre, description, canonique, Open Graph,
+   Twitter Card, JSON-LD NewsArticle avec le texte intégral dans articleBody) et
+   le slug injecté pour que l'interface ouvre le bon communiqué sans fragment #.
+   Les liens en #communique/<slug> continuent de fonctionner côté client. */
+const VISUEL_OG = "https://www.dataparl.fr/media/visuels/lancement-assistant-1200x630.png";
+
+function echapHtml(v: string): string {
+  return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/* corps_html vers texte plein pour articleBody (contenu dans le HTML initial). */
+function texteIntegral(corps: string): string {
+  return corps
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&rsquo;|&#8217;/g, "’")
+    .replace(/&laquo;\s?/g, "« ")
+    .replace(/\s?&raquo;/g, " »")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function pageCommunique(env: Env, slug: string, origine: string): Promise<Response> {
+  const r = await sbSelect(
+    env,
+    "presse_communiques",
+    "select=slug,titre,chapo,points,corps_html,date_publication&statut=eq.publie&slug=eq." +
+      encodeURIComponent(slug) +
+      "&limit=1",
+  );
+  const liste = Array.isArray(r.data) ? (r.data as Record<string, unknown>[]) : [];
+  if (r.status !== 200 || liste.length === 0) {
+    return Response.redirect(origine + "/#communiques", 302);
+  }
+  const c = liste[0];
+  const asset = await env.ASSETS.fetch(new Request(origine + "/index.html"));
+  if (!asset.ok) return Response.redirect(origine + "/#communiques", 302);
+  const html = await asset.text();
+  const titre = typeof c.titre === "string" ? c.titre : "Communiqué de presse";
+  const chapo = typeof c.chapo === "string" ? c.chapo : "";
+  const corps = typeof c.corps_html === "string" ? c.corps_html : "";
+  const urlCp = origine + "/communique/" + slug;
+  const jsonld = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "NewsArticle",
+    headline: titre,
+    description: chapo,
+    articleBody: texteIntegral(corps),
+    datePublished: c.date_publication,
+    image: [VISUEL_OG],
+    mainEntityOfPage: urlCp,
+    publisher: { "@type": "Organization", name: "DataParl’" },
+  });
+  const metas = [
+    '<link rel="canonical" href="' + urlCp + '">',
+    '<meta name="description" content="' + echapHtml(chapo) + '">',
+    '<meta property="og:site_name" content="DataParl’">',
+    '<meta property="og:type" content="article">',
+    '<meta property="og:title" content="' + echapHtml(titre) + '">',
+    '<meta property="og:description" content="' + echapHtml(chapo) + '">',
+    '<meta property="og:url" content="' + urlCp + '">',
+    '<meta property="og:image" content="' + VISUEL_OG + '">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:title" content="' + echapHtml(titre) + '">',
+    '<meta name="twitter:description" content="' + echapHtml(chapo) + '">',
+    '<meta name="twitter:image" content="' + VISUEL_OG + '">',
+    '<script type="application/ld+json">' + jsonld.replace(/</g, "\\u003c") + "</script>",
+    "<script>window.__cpSlug=" + JSON.stringify(slug) + ";</script>",
+  ].join("");
+  const sortie = html
+    .replace("<title>DataParl’ : Espace presse</title>", "<title>" + echapHtml(titre) + " | DataParl’ Presse</title>")
+    .replace('<meta content="noindex" name="robots"/>', '<meta content="index, follow" name="robots"/>')
+    .replace("</head>", metas + "</head>");
+  return new Response(sortie, {
+    status: 200,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+  });
+}
+
+async function sitemapPresse(env: Env, origine: string): Promise<Response> {
+  const r = await sbSelect(
+    env,
+    "presse_communiques",
+    "select=slug,date_publication&statut=eq.publie&order=date_publication.desc&limit=200",
+  );
+  const liste = Array.isArray(r.data) ? (r.data as Record<string, unknown>[]) : [];
+  const items = liste
+    .map(
+      (c) =>
+        "<url><loc>" +
+        origine +
+        "/communique/" +
+        String(c.slug) +
+        "</loc>" +
+        (c.date_publication ? "<lastmod>" + String(c.date_publication) + "</lastmod>" : "") +
+        "</url>",
+    )
+    .join("");
+  const xml =
+    '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+    items +
+    "</urlset>";
+  return new Response(xml, {
+    status: 200,
+    headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (request.method === "GET" && url.pathname === "/sitemap.xml") {
+      return sitemapPresse(env, url.origin);
+    }
+
+    if (request.method === "GET" && url.pathname.startsWith("/communique/")) {
+      let slug = url.pathname.slice("/communique/".length);
+      try {
+        slug = decodeURIComponent(slug);
+      } catch {
+        slug = "";
+      }
+      slug = slug.replace(/\/+$/, "");
+      if (!RE_SLUG.test(slug)) return env.ASSETS.fetch(request);
+      return pageCommunique(env, slug, url.origin);
+    }
 
     if (!url.pathname.startsWith("/api/")) {
       return env.ASSETS.fetch(request);
