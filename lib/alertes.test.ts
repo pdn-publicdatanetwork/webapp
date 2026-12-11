@@ -28,6 +28,16 @@ test("filtres : partis suivis", () => {
   assert.equal(correspond(m({ type: "transfert", elu_groupe: "EcoS", elu_origine_groupe: "GEST" }), { ...tout, partis: ["GEST"] }, new Set()), true);
 });
 
+test("sélection personnalisée : logique inclusive", () => {
+  // Un seul critère qui correspond suffit, quels que soient les autres
+  // critères suivis (arbitrage du 12/12/2026 : union, pas intersection).
+  assert.equal(correspond(m({}), { ...tout, groupes: ["ECO"], elus: ["jadot_yannick21093m"] }, new Set(["21093M"])), true);
+  // Ici seul l'élu correspond (pas le groupe) : inclus quand même.
+  assert.equal(correspond(m({ elu_groupe: "LR" }), { ...tout, groupes: ["ECO"], elus: ["x"] }, new Set(["21093M"])), true);
+  // Aucun critère ne correspond : exclu.
+  assert.equal(correspond(m({ elu_groupe: "LR" }), { ...tout, partis: ["GEST"], elus: ["x"] }, new Set(["PA1"])), false);
+});
+
 test("message quotidien et récapitulatif", () => {
   const q = messageAlerte([m({}), m({ id: "2", type: "depart", chambre: "assemblee", elu_groupe: "EcoS" })], "quotidienne", "2026-10-01");
   assert.match(q.sujet, /2 mouvements/);
