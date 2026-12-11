@@ -27,6 +27,7 @@ const SECTIONS: Section[] = [
       { chemin: "/elus", libelle: "Fiches élus", acces: "elus" },
       { chemin: "/elus/edit", libelle: "Éditeur de bios", acces: "elus" },
       { chemin: "/oppositions", libelle: "Suppressions de fiches", acces: "formulaires" },
+      { chemin: "/assets", libelle: "Dépôt de fichiers", acces: ["admin", "editeur"] },
       { chemin: "/retraits", libelle: "Retraits de publication", acces: ["admin"] },
     ],
   },
