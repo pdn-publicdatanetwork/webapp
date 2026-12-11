@@ -16,6 +16,8 @@ import { statsElus, tauxTurnover, tauxMixite, equipeEligible, partFemmes } from 
 // contexte du modèle au-delà du nécessaire.
 
 export type SourceAssistant = { libelle: string; href: string };
+export type FicheAssistant = { nom: string; chambre: string; groupe: string | null; slug: string | null; lien: string };
+export type EvenementChronologie = { date: string; type: string; collaborateur: string; fonction: string | null };
 export type OutilAssistant = { type: "function"; function: { name: string; description: string; parameters: Record<string, unknown> } };
 
 const SOURCE_SITE: SourceAssistant = { libelle: "DataParl'", href: "https://www.dataparl.fr" };
@@ -133,7 +135,7 @@ export const OUTILS_ASSISTANT: OutilAssistant[] = [
 // Exécute un outil côté serveur et renvoie le contenu passé au modèle
 // ainsi que les sources à afficher dans l'interface (les mêmes que celles
 // du contrat, jamais réinterprétées par le modèle).
-export async function executerOutil(nom: string, argsJson: string): Promise<{ contenu: string; sources: SourceAssistant[] }> {
+export async function executerOutil(nom: string, argsJson: string): Promise<{ contenu: string; sources: SourceAssistant[]; fiche?: FicheAssistant; chronologie?: EvenementChronologie[] }> {
   let args: Record<string, unknown> = {};
   try { args = JSON.parse(argsJson || "{}") as Record<string, unknown>; } catch { args = {}; }
   try {
@@ -260,7 +262,12 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
         methodologie: "Mouvements datés des données DataParl' : un mouvement n'est ni un licenciement ni une démission.",
         sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
       });
-      return { contenu: tronque(contenu), sources: [{ libelle: "Fiche de " + elu.nom, href: lien }] };
+      return {
+        contenu: tronque(contenu),
+        sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
+        fiche: { nom: elu.nom, chambre: elu.chambre, groupe: elu.groupe ?? null, slug: fiche.valeur.startsWith("elu:") ? fiche.valeur.slice(4) : null, lien },
+        chronologie: mouvements.map((m) => ({ date: m.date_event, type: m.type === "arrivee" ? "arrivée" : m.type === "depart" ? "départ" : "transfert", collaborateur: (m.collab_prenom + " " + m.collab_nom).trim(), fonction: m.fonction || null })),
+      };
     }
         if (nom === "effectifs_collaborateurs") {
       const c = await compteAffectations();
@@ -362,7 +369,11 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
         methodologie: "Affectations en cours dans les données DataParl' ; les personnes retirées de la publication apparaissent anonymisées.",
         sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
       });
-      return { contenu: tronque(contenu), sources: [{ libelle: "Fiche de " + elu.nom, href: lien }] };
+      return {
+        contenu: tronque(contenu),
+        sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
+        fiche: { nom: elu.nom, chambre: elu.chambre, groupe: elu.groupe ?? null, slug: fiche.valeur.startsWith("elu:") ? fiche.valeur.slice(4) : null, lien },
+      };
     }
     return { contenu: JSON.stringify({ statut: "erreur", message: "Outil inconnu." }), sources: [] };
   } catch {
