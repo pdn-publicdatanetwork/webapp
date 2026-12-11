@@ -84,7 +84,7 @@ export async function POST(req: Request) {
     const texte = typeof contenu === "string" ? contenu : "";
     if (!texte.trim()) throw new Error();
     void journaliser({ question, reponse: texte, statut: "ok", dureeMs: Date.now() - debut, ip, agent });
-    return NextResponse.json({ reponse: texte });
+    return NextResponse.json({ reponse: texte }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent });
     return NextResponse.json({ error: "assistant_indisponible" }, { status: 502 });
