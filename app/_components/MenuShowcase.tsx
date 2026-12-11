@@ -118,6 +118,9 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [historiqueAssistant, setHistoriqueAssistant] = useState<EntreeHistorique[]>([]);
   const [historiqueRestant, setHistoriqueRestant] = useState<number | null>(null);
   const [historiqueQuota, setHistoriqueQuota] = useState<number | null>(null);
+  const [initialesCompte, setInitialesCompte] = useState<string | null>(null);
+  const [votesAssistant, setVotesAssistant] = useState<Record<number, "utile" | "inutile">>({});
+  const [copieAssistant, setCopieAssistant] = useState<number | null>(null);
   const [precedents, setPrecedents] = useState<Resultat[]>([]);
   const [tactile, setTactile] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
@@ -313,7 +316,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   // Assistant ouvert : curseur dans le champ de question.
   useEffect(() => {
     if (!ouvert || mode !== "assistant") return;
-    const t = setTimeout(() => { document.querySelector<HTMLInputElement>(".assistant-page input")?.focus({ preventScroll: true }); }, 0);
+    const t = setTimeout(() => { document.querySelector<HTMLTextAreaElement>(".assistant-page textarea")?.focus({ preventScroll: true }); }, 0);
     return () => clearTimeout(t);
   }, [ouvert, mode]);
 
@@ -330,10 +333,11 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   function chargerHistorique() {
     sessionFirebase().then((s) => fetch("/api/assistant", { headers: s?.it ? { Authorization: "Bearer " + s.it } : undefined }))
       .then((r) => (r.ok ? r.json() : { historique: [] }))
-      .then((d: { historique?: EntreeHistorique[]; restant?: number | null; quota?: number | null }) => {
+      .then((d: { historique?: EntreeHistorique[]; restant?: number | null; quota?: number | null; initiales?: string | null }) => {
         setHistoriqueAssistant(Array.isArray(d.historique) ? d.historique.slice(0, 20) : []);
         setHistoriqueRestant(typeof d.restant === "number" ? d.restant : null);
         setHistoriqueQuota(typeof d.quota === "number" ? d.quota : null);
+        setInitialesCompte(typeof d.initiales === "string" && d.initiales ? d.initiales : null);
       })
       .catch(() => { /* historique best effort */ });
   }
@@ -342,6 +346,37 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     if (mode !== "assistant" || assistantConnecte === false) return;
     chargerHistorique();
   }, [mode, assistantConnecte]);
+
+  // Appel au modèle partagé entre l'envoi d'une question et la régénération
+  // de la dernière réponse : à l'arrivée, la conversation affichée devient
+  // les messages envoyés suivis de la réponse reçue (la régénération remplace
+  // l'ancienne réponse sans dupliquer la question). En cas d'échec, la
+  // question saisie revient dans le champ (envoi uniquement).
+  function appelerAssistant(envoyes: MessageAssistant[], session: { it?: string | null }, questionRevivee?: string) {
+    setAssistantErreur(false);
+    setAssistantQuota(false);
+    setAssistantEnCours(true);
+    fetch("/api/assistant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(session.it ? { Authorization: "Bearer " + session.it } : {}) },
+      body: JSON.stringify({ messages: envoyes }),
+    })
+      .then((r) => { if (r.status === 401) { setAssistantConnecte(false); throw new Error(); } if (r.status === 429) { setAssistantQuota(true); throw new Error(); } if (!r.ok) throw new Error(); return r.json(); })
+      .then((d: { reponse?: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[]; orientation?: OrientationMessage }) => {
+        const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [], fiche: d.fiche, chronologie: Array.isArray(d.chronologie) ? d.chronologie.slice(0, 8) : undefined, orientation: d.orientation };
+        setMessagesAssistant([...envoyes, reponse]);
+        setAssistantEnCours(false);
+        chargerHistorique();
+      })
+      .catch(() => {
+        setAssistantEnCours(false);
+        setAssistantErreur(true);
+        if (questionRevivee !== undefined) {
+          setMessagesAssistant((m) => m.slice(0, -1));
+          setQuestionAssistant(questionRevivee);
+        }
+      });
+  }
 
   async function envoyerAssistant(e: FormEvent) {
     e.preventDefault();
@@ -352,28 +387,43 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     const demande: MessageAssistant = { role: "user", content: q };
     const envoyes: MessageAssistant[] = [...messagesAssistant, demande].slice(-10);
     setQuestionAssistant("");
-    setAssistantErreur(false);
-    setAssistantQuota(false);
     setMessagesAssistant(envoyes);
-    setAssistantEnCours(true);
-    fetch("/api/assistant", {
+    appelerAssistant(envoyes, session, q);
+  }
+
+  // Régénérer la dernière réponse : la question précédente est renvoyée telle
+  // quelle, l'ancienne réponse est remplacée à l'arrivée de la nouvelle.
+  async function regenererAssistant() {
+    if (assistantEnCours || messagesAssistant.length < 2) return;
+    if (messagesAssistant[messagesAssistant.length - 1].role !== "assistant") return;
+    const session = await sessionFirebase();
+    if (!session) { setAssistantConnecte(false); return; }
+    appelerAssistant(messagesAssistant.slice(0, -1).slice(-10), session);
+  }
+
+  // Retour d'usage sur une réponse (utile / inutile) : enregistré côté serveur
+  // sur la question correspondante, best effort.
+  async function voterAssistant(index: number, avis: "utile" | "inutile", question: string) {
+    setVotesAssistant((v) => ({ ...v, [index]: avis }));
+    const session = await sessionFirebase();
+    if (!session) return;
+    fetch("/api/assistant/vote", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(session.it ? { Authorization: "Bearer " + session.it } : {}) },
-      body: JSON.stringify({ messages: envoyes }),
-    })
-      .then((r) => { if (r.status === 401) { setAssistantConnecte(false); throw new Error(); } if (r.status === 429) { setAssistantQuota(true); throw new Error(); } if (!r.ok) throw new Error(); return r.json(); })
-      .then((d: { reponse?: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[]; orientation?: OrientationMessage }) => {
-        const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [], fiche: d.fiche, chronologie: Array.isArray(d.chronologie) ? d.chronologie.slice(0, 8) : undefined, orientation: d.orientation };
-        setMessagesAssistant((m) => [...m, reponse]);
-        setAssistantEnCours(false);
-        chargerHistorique();
+      body: JSON.stringify({ vote: avis, question }),
+    }).catch(() => { /* retour d'usage best effort */ });
+  }
+
+  // Copier une réponse dans le presse-papiers, avec un retour « Copié »
+  // éphémère sous la réponse.
+  function copierReponse(index: number, texte: string) {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(texte)
+      .then(() => {
+        setCopieAssistant(index);
+        setTimeout(() => { setCopieAssistant((c) => (c === index ? null : c)); }, 2000);
       })
-      .catch(() => {
-        setAssistantEnCours(false);
-        setAssistantErreur(true);
-        setMessagesAssistant((m) => m.slice(0, -1));
-        setQuestionAssistant(q);
-      });
+      .catch(() => { /* presse-papiers indisponible */ });
   }
 
   function recommencerAssistant() {
@@ -422,7 +472,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
       <p className="sr-only" role="status">{annonce}</p>
       <div className="inner">
         {mode === "assistant" && (
-          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} quota={assistantQuota} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} historique={historiqueAssistant} restant={historiqueRestant} total={historiqueQuota} />
+          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} quota={assistantQuota} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} historique={historiqueAssistant} restant={historiqueRestant} total={historiqueQuota} initiales={initialesCompte} votes={votesAssistant} copie={copieAssistant} regenerer={regenererAssistant} voter={voterAssistant} copier={copierReponse} />
         )}
         {mode !== "assistant" && (<>
         <form className="menu-recherche" role="search" onSubmit={soumettre}>
@@ -544,22 +594,16 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
 // bouton d'envoi : jamais d'appel au modèle sur simple frappe, la recherche
 // classique ne dépend jamais du modèle. La conversation vit le temps
 // d'ouverture du menu (remise à zéro à la fermeture).
-// Rendu minimal des réponses du modèle : gras **…** et liens [texte](adresse),
-// le reste en texte brut (les sauts de ligne passent par white-space).
-function renduTexteAssistant(texte: string, cle: string): ReactNode[] {
-  // Le modèle produit parfois du Markdown malgré la consigne : titres « ### »,
-  // lignes de séparation « --- », liens sans protocole. Nettoyage avant le
-  // rendu : seuls le gras et les liens sont interprétés (liste blanche).
-  const nettoyage = texte
-    .replace(/(^|\n)[ \t]{0,3}#{1,6}[ \t]+/g, "$1")
-    .replace(/(^|\n)[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*(?=\n|$)/g, "");
+// Rendu inline des fragments de réponse : gras **…** et liens [texte](adresse),
+// le reste en texte brut (liste blanche, tout autre Markdown est ignoré).
+function renduInlineAssistant(texte: string, cle: string): ReactNode[] {
   const morceaux: ReactNode[] = [];
   const motif = /\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
   let dernier = 0;
   let n = 0;
-  let m = motif.exec(nettoyage);
+  let m = motif.exec(texte);
   while (m) {
-    if (m.index > dernier) morceaux.push(nettoyage.slice(dernier, m.index));
+    if (m.index > dernier) morceaux.push(texte.slice(dernier, m.index));
     if (m[1]) morceaux.push(<strong key={cle + n}>{m[1]}</strong>);
     else if (m[2] && m[3]) {
       let href = m[3];
@@ -572,10 +616,55 @@ function renduTexteAssistant(texte: string, cle: string): ReactNode[] {
     }
     dernier = m.index + m[0].length;
     n++;
-    m = motif.exec(nettoyage);
+    m = motif.exec(texte);
   }
-  if (dernier < nettoyage.length) morceaux.push(nettoyage.slice(dernier));
+  if (dernier < texte.length) morceaux.push(texte.slice(dernier));
   return morceaux;
+}
+
+// Rendu en blocs des réponses du modèle : paragraphes espacés, listes à puces
+// et listes numérotées. Le Markdown parasite (titres « ### », séparateurs
+// « --- ») est nettoyé ; gras et liens restent la seule mise en forme inline.
+function renduBlocsAssistant(texte: string, cle: string): ReactNode[] {
+  const nettoyage = texte
+    .replace(/(^|\n)[ \t]{0,3}#{1,6}[ \t]+/g, "$1")
+    .replace(/(^|\n)[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*(?=\n|$)/g, "");
+  const blocs: ReactNode[] = [];
+  let type: "ul" | "ol" | null = null;
+  let items: ReactNode[] = [];
+  let para: ReactNode[] = [];
+  let n = 0;
+  const finListe = () => {
+    if (type === null) return;
+    blocs.push(type === "ul" ? <ul key={cle + "l" + n}>{items}</ul> : <ol key={cle + "l" + n}>{items}</ol>);
+    n++;
+    type = null;
+    items = [];
+  };
+  const finPara = () => {
+    if (para.length === 0) return;
+    blocs.push(<p key={cle + "p" + n}>{para}</p>);
+    n++;
+    para = [];
+  };
+  for (const ligne of nettoyage.split("\n")) {
+    const puce = ligne.match(/^[ \t]*(?:[-*•])[ \t]+(.+)$/);
+    const numero = ligne.match(/^[ \t]*\d+[.)][ \t]+(.+)$/);
+    if (puce || numero) {
+      finPara();
+      const nouveau = puce ? "ul" : "ol";
+      if (type !== nouveau) { finListe(); type = nouveau; }
+      items.push(<li key={items.length}>{renduInlineAssistant((puce ?? numero)![1], cle + "i" + n + "-" + items.length)}</li>);
+      continue;
+    }
+    finListe();
+    if (!ligne.trim()) { finPara(); continue; }
+    if (para.length > 0) para.push(" ");
+    para.push(...renduInlineAssistant(ligne, cle + "i" + n + "-" + para.length));
+  }
+  finListe();
+  finPara();
+  return blocs;
 }
 
 // Entrée compacte de l'Assistant en tête du panneau d'aperçu : un clic sur
@@ -603,7 +692,14 @@ type EvenementMessage = { date: string; type: string; collaborateur: string; fon
 type OrientationMessage = { libelle: string; href: string };
 type EntreeHistorique = { question: string; reponse: string; cree_le: string };
 type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[]; orientation?: OrientationMessage };
-function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, historique, restant, total }: {
+
+// Icônes monochromes 16 px de la barre d'actions sous les réponses.
+const ICONE_COPIER = <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="16"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>;
+const ICONE_UTILE = <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="16"><path d="M7 10v12" /><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" /></svg>;
+const ICONE_INUTILE = <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="16"><g transform="rotate(180 12 12)"><path d="M7 10v12" /><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" /></g></svg>;
+const ICONE_REGENERER = <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="16"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M3 21v-5h5" /></svg>;
+const ICONE_UTILISATEUR = <svg aria-hidden="true" fill="none" height="18" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="18"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>;
+function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, historique, restant, total, initiales, votes, copie, regenerer, voter, copier }: {
   messages: MessageAssistant[];
   question: string;
   setQuestion: (q: string) => void;
@@ -616,9 +712,23 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
   historique: EntreeHistorique[];
   restant: number | null;
   total: number | null;
+  initiales: string | null;
+  votes: Record<number, "utile" | "inutile">;
+  copie: number | null;
+  regenerer: () => void;
+  voter: (index: number, avis: "utile" | "inutile", question: string) => void;
+  copier: (index: number, texte: string) => void;
 }) {
   const ANNEAU = 2 * Math.PI * 9;
   const ratio = typeof restant === "number" && typeof total === "number" && total > 0 ? Math.max(0, Math.min(1, restant / total)) : null;
+  const champ = useRef<HTMLTextAreaElement>(null);
+  // Champ multiligne : la hauteur suit le texte saisi (jusqu'à 5 lignes).
+  useEffect(() => {
+    const t = champ.current;
+    if (!t) return;
+    t.style.height = "auto";
+    t.style.height = Math.min(t.scrollHeight, 140) + "px";
+  }, [question]);
   return (
     <div className="assistant-page">
       <aside className="assistant-rail">
@@ -656,42 +766,82 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
         </>
       ) : (
         <div className="assistant-fil" role="log" aria-live="polite">
-          {messages.map((m, i) => (
-            <div key={i} className={"assistant-echange " + (m.role === "user" ? "assistant-question" : "assistant-reponse")}>
-              <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl' Assistant"}</span>
-              {m.role === "assistant" && m.fiche && (
-                <a className="assistant-fiche" href={m.fiche.lien}>
-                  {m.fiche.slug ? <PhotoElu chambre={m.fiche.chambre} slug={m.fiche.slug} nom={m.fiche.nom} classe="photo-fiche" /> : <span className="photo-fiche photo-secours" aria-hidden="true">{ICONES.gens}</span>}
-                  <span className="assistant-fiche-texte">
-                    <strong>{m.fiche.nom}</strong>
-                    <small>{m.fiche.chambre === "assemblee" ? "Assemblée nationale" : m.fiche.chambre === "senat" ? "Sénat" : "Parlement européen"}{m.fiche.groupe ? ", " + m.fiche.groupe : ""}</small>
-                    <small>Voir la fiche</small>
-                  </span>
-                </a>
-              )}
-              <span className="assistant-texte">{m.role === "assistant" ? renduTexteAssistant(m.content, "a" + i) : m.content}</span>
-              {m.role === "assistant" && m.chronologie && m.chronologie.length > 0 && (
-                <ul className="assistant-chronologie">
-                  {m.chronologie.map((e, j) => (
-                    <li key={j}><span className="date">{e.date}</span><span className="type">{e.type}</span><span>{e.collaborateur}{e.fonction ? ", " + e.fonction : ""}</span></li>
-                  ))}
-                </ul>
-              )}
-              {m.role === "assistant" && m.sources && m.sources.length > 0 && (
-                <span className="assistant-sources">
-                  {m.sources.map((s) => (
-                    <a key={s.href} href={s.href}>{s.libelle}</a>
-                  ))}
-                </span>
-              )}
-              {m.role === "assistant" && m.orientation && (
-                <a className="assistant-orientation" href={m.orientation.href}>{m.orientation.libelle}</a>
-              )}
+          {messages.map((m, i) => {
+            if (m.role === "user") {
+              return (
+                <div key={i} className="assistant-echange assistant-question">
+                  <div className="assistant-bulle-utilisateur">{m.content}</div>
+                  <span className="assistant-avatar-utilisateur" aria-hidden="true">{initiales ?? ICONE_UTILISATEUR}</span>
+                </div>
+              );
+            }
+            const questionAsso = i > 0 && messages[i - 1].role === "user" ? messages[i - 1].content : "";
+            return (
+              <div key={i} className="assistant-echange assistant-reponse">
+                <span className="assistant-avatar"><img alt="" aria-hidden="true" src="/media/logos/assistant/sigma.svg" /></span>
+                <div className="assistant-corps">
+                  <strong className="assistant-nom">DataParl&apos; Assistant</strong>
+                  <div className="assistant-bulle">
+                    {m.fiche && (
+                      <a className="assistant-fiche" href={m.fiche.lien}>
+                        {m.fiche.slug ? <PhotoElu chambre={m.fiche.chambre} slug={m.fiche.slug} nom={m.fiche.nom} classe="photo-fiche" /> : <span className="photo-fiche photo-secours" aria-hidden="true">{ICONES.gens}</span>}
+                        <span className="assistant-fiche-texte">
+                          <strong>{m.fiche.nom}</strong>
+                          <small>{m.fiche.chambre === "assemblee" ? "Assemblée nationale" : m.fiche.chambre === "senat" ? "Sénat" : "Parlement européen"}{m.fiche.groupe ? ", " + m.fiche.groupe : ""}</small>
+                          <small>Voir la fiche</small>
+                        </span>
+                      </a>
+                    )}
+                    <div className="assistant-texte">{renduBlocsAssistant(m.content, "a" + i)}</div>
+                    {m.chronologie && m.chronologie.length > 0 && (
+                      <ul className="assistant-chronologie">
+                        {m.chronologie.map((e, j) => (
+                          <li key={j}><span className="date">{e.date}</span><span className="type">{e.type}</span><span>{e.collaborateur}{e.fonction ? ", " + e.fonction : ""}</span></li>
+                        ))}
+                      </ul>
+                    )}
+                    {m.sources && m.sources.length > 0 && (
+                      <span className="assistant-sources">
+                        {m.sources.map((s) => (
+                          <a key={s.href} href={s.href}>{s.libelle}</a>
+                        ))}
+                      </span>
+                    )}
+                    {m.orientation && (
+                      <a className="assistant-orientation" href={m.orientation.href}>{m.orientation.libelle}</a>
+                    )}
+                  </div>
+                  <div className="assistant-actions">
+                    <button type="button" onClick={() => copier(i, m.content)} title="Copier la réponse" aria-label="Copier la réponse">
+                      {ICONE_COPIER}{copie === i ? <span className="assistant-copie">Copié</span> : null}
+                    </button>
+                    <button type="button" onClick={() => voter(i, "utile", questionAsso)} title="Réponse utile" aria-label="Réponse utile" aria-pressed={votes[i] === "utile"} disabled={!!votes[i]}>
+                      {ICONE_UTILE}
+                    </button>
+                    <button type="button" onClick={() => voter(i, "inutile", questionAsso)} title="Réponse non utile" aria-label="Réponse non utile" aria-pressed={votes[i] === "inutile"} disabled={!!votes[i]}>
+                      {ICONE_INUTILE}
+                    </button>
+                    {i === messages.length - 1 && !enCours && (
+                      <button type="button" onClick={regenerer} title="Régénérer la réponse" aria-label="Régénérer la réponse">
+                        {ICONE_REGENERER}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {enCours && (
+            <div className="assistant-echange assistant-reponse">
+              <span className="assistant-avatar"><img alt="" aria-hidden="true" src="/media/logos/assistant/sigma.svg" /></span>
+              <div className="assistant-corps">
+                <strong className="assistant-nom">DataParl&apos; Assistant</strong>
+                <div className="assistant-bulle assistant-bulle-attente" role="status">Recherche dans les données DataParl&apos;…</div>
+              </div>
             </div>
-          ))}
+          )}
         </div>
       )}
-      {enCours && <p className="assistant-etat" role="status">Réponse en cours…</p>}
       {erreur && <p className="assistant-etat" role="status">L&apos;assistant n&apos;a pas répondu, réessayez.</p>}
       {quota && <p className="assistant-etat" role="status">Quota de questions atteint pour aujourd&apos;hui, réessayez plus tard.</p>}
       {connecte === false ? (
@@ -700,12 +850,12 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
         <>
           <span className="assistant-perimetre"><i aria-hidden="true" />Réponses sourcées</span>
           <form className="assistant-formulaire" onSubmit={envoyer}>
-            <input type="text" aria-label="Question à DataParl' Assistant" placeholder="Posez votre question sur le Parlement…" autoComplete="off" maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />
-            <button type="submit" aria-label="Envoyer la question" disabled={enCours || !question.trim()}>
+            <textarea ref={champ} rows={1} aria-label="Question à DataParl' Assistant" placeholder="Posez votre question sur le Parlement…" autoComplete="off" maxLength={2000} value={question} disabled={quota} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
+            <button type="submit" aria-label="Envoyer la question" disabled={enCours || quota || !question.trim()}>
               <svg aria-hidden="true" fill="none" height="20" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="20"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
             </button>
           </form>
-          <p className="assistant-avertissement">Les réponses peuvent comporter des erreurs. Consultez les sources associées.</p>
+          <p className="assistant-avertissement">DataParl&apos; Assistant peut commettre des erreurs. Vérifiez les informations importantes à partir des sources.</p>
         </>
       )}
       {messages.length === 0 && connecte !== false && (

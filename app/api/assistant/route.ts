@@ -122,6 +122,20 @@ async function chargerConfig(): Promise<ConfigAssistant> {
 
 type MessageMoteur = { role: string; content: string | null; tool_calls?: unknown; tool_call_id?: string; name?: string };
 
+// Initiales de l'utilisateur connecté (avatar des questions) : prénom + nom
+// des métadonnées si présents, sinon full_name/name, sinon la partie locale
+// de l'e-mail. Un seul mot donne sa première lettre, plusieurs donnent les
+// initiales du premier et du dernier mot, sans accents.
+function initialesCompte(u: { email?: string | null; user_metadata?: Record<string, unknown> | null }): string | null {
+  const meta = u.user_metadata ?? {};
+  const candidats = [meta.prenom, meta.nom, meta.full_name, meta.name].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+  const nomComplet = candidats.length > 0 ? candidats.join(" ") : (u.email ?? "").split("@")[0];
+  const mots = nomComplet.split(/[\s._-]+/).filter(Boolean);
+  if (mots.length === 0) return null;
+  const brutes = mots.length > 1 ? mots[0][0] + mots[mots.length - 1][0] : mots[0][0];
+  return brutes.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+}
+
 // GET /api/assistant : historique des questions du compte connecté (barre
 // latérale de l'Assistant), 20 dernières sur 30 jours, best effort.
 export async function GET(req: Request) {
@@ -137,7 +151,7 @@ export async function GET(req: Request) {
     ]);
     const quota = config.data ? Number(config.data.quota_compte_24h) : 0;
     const restant = quota > 0 ? Math.max(0, quota - (compte24.count ?? 0)) : null;
-    return NextResponse.json({ historique: logs.data ?? [], restant, quota: quota > 0 ? quota : null }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ historique: logs.data ?? [], restant, quota: quota > 0 ? quota : null, initiales: initialesCompte(compte) }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ historique: [], restant: null, quota: null }, { headers: { "Cache-Control": "no-store" } });
   }
