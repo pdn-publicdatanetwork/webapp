@@ -1206,3 +1206,67 @@ function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quit
           <div className="identite-entite">
             <h3>{r.libelle}</h3>
             {r.detail && <p>{r.detail}</p>}
+            {chambre && <p>{chambre}</p>}
+          </div>
+        </div>
+        {cta("Consulter la fiche")}
+      </>
+    );
+  }
+  if (r.groupe === "Départements") {
+    return (
+      <>
+        <p className="sur-titre">Département</p>
+        <VisuelLogo logo={r.logo} icone="carte" />
+        <h3>{r.libelle}</h3>
+        <p>Ses députés, sénateurs et députés européens, avec leurs équipes.</p>
+        {cta("Voir les élus du département")}
+      </>
+    );
+  }
+  if (r.groupe === "Chambres") {
+    const logo: string | undefined = LOGO_CHAMBRE[r.libelle];
+    return (
+      <>
+        <p className="sur-titre">Chambre parlementaire</p>
+        <div className="tete-entite">
+          <div className="logo-identite">
+            {logo ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={logo} alt="" loading="lazy" />
+              </>
+            ) : (
+              <span aria-hidden="true">{ICONES.edifice}</span>
+            )}
+          </div>
+          <div className="identite-entite">
+            <h3>{r.libelle}</h3>
+            <p>Élus, groupes et collaborateurs de la chambre.</p>
+          </div>
+        </div>
+        {cta("Explorer la chambre")}
+      </>
+    );
+  }
+  const marquePage: "vigi" | "mixi" | "jobs" | undefined = MARQUES_PAGES[r.libelle];
+  if (marquePage) {
+    return (
+      <>
+        <p className="sur-titre">Outils</p>
+        <div className="visuel"><Marque marque={marquePage} grande /></div>
+        {r.detail && <p>{r.detail}</p>}
+        {cta(r.href.startsWith("http") ? "Ouvrir" : "Accéder")}
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="sur-titre">Page DataParl'</p>
+      <div className="visuel" aria-hidden="true">{ICONES.journal}</div>
+      <h3>{r.libelle}</h3>
+      {r.detail && <p>{r.detail}</p>}
+      {cta("Ouvrir")}
+    </>
+  );
+}
