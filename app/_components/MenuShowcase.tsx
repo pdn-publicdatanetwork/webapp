@@ -90,8 +90,8 @@ const ICONES: Record<Icone, ReactNode> = {
 };
 
 // Miroir du type Resultat de lib/rechercheSite.ts (module serveur).
-type Resultat = { valeur: string; libelle: string; detail?: string; href: string; groupe: string; chambre?: string; libelleGroupe?: string; logo?: string };
-type Apercu = { type: "produit"; produit: Produit; colonne: string } | { type: "resultat"; resultat: Resultat };
+type Resultat = { valeur: string; libelle: string; detail?: string; href: string; groupe: string; chambre?: string; libelleGroupe?: string; logo?: string; epingle?: boolean };
+type Apercu = { type: "produit"; produit: Produit; colonne: string } | { type: "resultat"; resultat: Resultat } | { type: "tendances" };
 
 export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }: { ouvert: boolean; versRecherche: boolean; onFermer: () => void; outil?: string }) {
   const [saisie, setSaisie] = useState("");
@@ -100,6 +100,8 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [erreur, setErreur] = useState(false);
   const [relance, setRelance] = useState(0);
   const [apercu, setApercu] = useState<Apercu | null>(null);
+  const [tendances, setTendances] = useState<{ source: string; resultats: Resultat[] } | null>(null);
+  const [periodeTendances, setPeriodeTendances] = useState<"24h" | "7j">("7j");
   const [tactile, setTactile] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
   const premiereCarte = useRef<HTMLAnchorElement>(null);
@@ -108,6 +110,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const requete = useRef<AbortController | null>(null);
   const vigi = useRef<HTMLAnchorElement>(null);
   const mixi = useRef<HTMLAnchorElement>(null);
+  const retour = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const enRecherche = saisie.trim().length >= 2;
 
@@ -115,10 +118,25 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   // ou bouton explicite = navigation.
   useEffect(() => { setTactile(window.matchMedia("(hover: none)").matches); }, []);
 
+  // « Les plus consultés » : classement agrégé servi par /api/tendances
+  // (robots et pages techniques exclus côté serveur, aucun compteur
+  // renvoyé). Rechargé quand la période change.
+  useEffect(() => {
+    if (!ouvert) return;
+    let vivant = true;
+    fetch("/api/tendances?periode=" + periodeTendances)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { source?: string; resultats?: Resultat[] } | null) => {
+        if (vivant && d && Array.isArray(d.resultats)) setTendances({ source: d.source ?? "stats", resultats: d.resultats });
+      })
+      .catch(() => { });
+  }, [ouvert, periodeTendances]);
+
   // Fermeture : remise à zéro, effacer rétablit Explorer et Outils.
   useEffect(() => {
     if (ouvert) return;
     setSaisie(""); setResultats([]); setEnCours(false); setErreur(false); setApercu(null);
+    annulerRetour();
   }, [ouvert]);
 
   // Arrière-plan verrouillé : scroll bloqué, contenu derrière inerte.
@@ -200,8 +218,8 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   useEffect(() => {
     if (!ouvert) return;
     if (enRecherche) setApercu(resultats.length ? { type: "resultat", resultat: resultats[0] } : null);
-    else setApercu({ type: "produit", produit: EXPLORER[0], colonne: "Explorer" });
-  }, [resultats, enRecherche, ouvert]);
+    else setApercu(tendances ? { type: "tendances" } : { type: "produit", produit: EXPLORER[0], colonne: "Explorer" });
+  }, [resultats, enRecherche, ouvert, tendances]);
 
   // VigiParl' / MixiParl' : depuis une fiche de parlementaire, les cartes
   // pointent sur l'élu courant (même règle que l'ancien menu).
@@ -215,10 +233,23 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
 
   function viser(a: Apercu) {
     if (survol.current) clearTimeout(survol.current);
+    annulerRetour();
     survol.current = setTimeout(() => setApercu(a), 180);
   }
-  function quitter() { if (survol.current) { clearTimeout(survol.current); survol.current = null; } }
-  function viserSansDelai(a: Apercu) { quitter(); setApercu(a); }
+  // Fin de survol : retour différé au classement « Les plus consultés »,
+  // annulé par un nouveau survol ou en entrant dans le panneau.
+  function quitter() {
+    if (survol.current) { clearTimeout(survol.current); survol.current = null; }
+    if (enRecherche || !tendances) return;
+    annulerRetour();
+    retour.current = setTimeout(() => setApercu({ type: "tendances" }), 800);
+  }
+  function viserSansDelai(a: Apercu) {
+    if (survol.current) { clearTimeout(survol.current); survol.current = null; }
+    annulerRetour();
+    setApercu(a);
+  }
+  function annulerRetour() { if (retour.current) { clearTimeout(retour.current); retour.current = null; } }
 
   function dejaVise(a: Apercu) {
     if (!apercu || apercu.type !== a.type) return false;
@@ -355,8 +386,8 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
             )}
           </div>
           {apercu && (
-            <aside className="apercu" aria-label="Aperçu">
-              <PanneauApercu apercu={apercu} />
+            <aside className="apercu" aria-label="Aperçu" onMouseEnter={annulerRetour}>
+              <PanneauApercu apercu={apercu} tendances={tendances} periode={periodeTendances} choisirPeriode={setPeriodeTendances} viser={viser} quitter={quitter} viserSansDelai={viserSansDelai} />
             </aside>
           )}
         </div>
@@ -463,7 +494,61 @@ function EquipeElu({ slug }: { slug: string }) {
   );
 }
 
-function PanneauApercu({ apercu }: { apercu: Apercu }) {
+// « Les plus consultés » : cinq pages au maximum, aucun compteur affiché,
+// seul l'ordre l'est. Les épingles de la rédaction passent en tête ; sans
+// statistiques exploitables, la sélection de la rédaction remplace le
+// classement et la bascule de période disparaît.
+function PanneauTendances({ donnees, periode, choisir, viser, quitter, viserSansDelai }: {
+  donnees: { source: string; resultats: Resultat[] } | null;
+  periode: "24h" | "7j";
+  choisir: (p: "24h" | "7j") => void;
+  viser: (a: Apercu) => void;
+  quitter: () => void;
+  viserSansDelai: (a: Apercu) => void;
+}) {
+  if (!donnees) return <p className="zone-charge">Chargement en cours…</p>;
+  if (!donnees.resultats.length) return null;
+  const stats = donnees.source === "stats";
+  return (
+    <>
+      <p className="sur-titre">Les plus consultés</p>
+      {stats && (
+        <div className="tendances-bascule" role="group" aria-label="Période du classement">
+          <button type="button" aria-pressed={periode === "24h"} className={periode === "24h" ? "actif" : undefined} onClick={() => choisir("24h")}>24 heures</button>
+          <button type="button" aria-pressed={periode === "7j"} className={periode === "7j" ? "actif" : undefined} onClick={() => choisir("7j")}>7 jours</button>
+        </div>
+      )}
+      {!stats && <p className="tendances-note">Sélection de la rédaction.</p>}
+      <ul className="tendances-liste">
+        {donnees.resultats.map((r) => (
+          <li key={r.valeur}>
+            <a className="tendances-entree" href={r.href}
+              onMouseEnter={() => viser({ type: "resultat", resultat: r })}
+              onMouseLeave={quitter}
+              onFocus={() => viserSansDelai({ type: "resultat", resultat: r })}>
+              <VignetteResultat resultat={r} />
+              <span className="texte-entree">
+                <strong>{r.libelle}{r.epingle && <span className="badge-epingle">Épinglé</span>}</strong>
+                {r.detail && <small>{r.detail}</small>}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quitter, viserSansDelai }: {
+  apercu: Apercu;
+  tendances: { source: string; resultats: Resultat[] } | null;
+  periode: "24h" | "7j";
+  choisirPeriode: (p: "24h" | "7j") => void;
+  viser: (a: Apercu) => void;
+  quitter: () => void;
+  viserSansDelai: (a: Apercu) => void;
+}) {
+  if (apercu.type === "tendances") return <PanneauTendances donnees={tendances} periode={periode} choisir={choisirPeriode} viser={viser} quitter={quitter} viserSansDelai={viserSansDelai} />;
   if (apercu.type === "produit") {
     const p = apercu.produit;
     return (
