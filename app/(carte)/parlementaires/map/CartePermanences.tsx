@@ -298,8 +298,12 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
   useEffect(() => {
     let annule = false;
     (async () => {
-      const L = await import("leaflet");
+      // Le plugin enrichit l'objet Leaflet commun (CommonJS) : il doit être
+      // évalué AVANT la création du namespace de « leaflet » par le bundler,
+      // sinon la clé markerClusterGroup manque dans le namespace (bug vu en
+      // production le 11/12 : « L.markerClusterGroup is not a function »).
       await import("leaflet.markercluster");
+      const L = await import("leaflet");
       if (annule || !mapElRef.current) return;
       const carte = L.map(mapElRef.current, { zoomControl: false, minZoom: 2, maxZoom: 19, scrollWheelZoom: true });
       carte.attributionControl.setPrefix(false);
@@ -331,22 +335,31 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
     if (!pret || !c) return;
     const { L, map } = c;
     if (c.cluster) { map.removeLayer(c.cluster); c.cluster = null; }
-    const cluster = L.markerClusterGroup({
-      maxClusterRadius: dense ? 78 : 48,
-      disableClusteringAtZoom: 15,
-      showCoverageOnHover: false,
-      spiderfyOnMaxZoom: true,
-      iconCreateFunction: (g: any) => {
-        const enfants: any[] = g.getAllChildMarkers();
-        const s = enfants.some((m) => m.options.senat);
-        const a = enfants.some((m) => !m.options.senat);
-        return L.divIcon({
-          html: `<span>${enfants.length}</span>`,
-          className: "dp-cluster" + (s && a ? " mix" : s ? " s" : ""),
-          iconSize: [44, 44], iconAnchor: [22, 22],
-        });
-      },
-    });
+    // Filet de sécurité : si le plugin n'a pas enrichi Leaflet (interop
+    // CommonJS du bundler), les marqueurs s'affichent sans regroupement
+    // plutôt que de casser la page.
+    let cluster: import("leaflet").LayerGroup;
+    if (typeof L.markerClusterGroup === "function") {
+      cluster = L.markerClusterGroup({
+        maxClusterRadius: dense ? 78 : 48,
+        disableClusteringAtZoom: 15,
+        showCoverageOnHover: false,
+        spiderfyOnMaxZoom: true,
+        iconCreateFunction: (g: any) => {
+          const enfants: any[] = g.getAllChildMarkers();
+          const s = enfants.some((m) => m.options.senat);
+          const a = enfants.some((m) => !m.options.senat);
+          return L.divIcon({
+            html: `<span>${enfants.length}</span>`,
+            className: "dp-cluster" + (s && a ? " mix" : s ? " s" : ""),
+            iconSize: [44, 44], iconAnchor: [22, 22],
+          });
+        },
+      });
+    } else {
+      console.error("Leaflet.markercluster n'a pas enrichi Leaflet : affichage sans regroupement.");
+      cluster = L.layerGroup();
+    }
     c.cluster = cluster;
     map.addLayer(cluster);
     setRebuild((n) => n + 1);
