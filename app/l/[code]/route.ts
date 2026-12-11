@@ -11,10 +11,21 @@ function echap(v: string): string {
 
 // Aperçu social (crawlers uniquement) pour les liens tracés dotés d'une image OG
 // (colonne og_image de la table liens) : carte Open Graph statique, JAMAIS de 302
-// pour un crawler (règle anti-erreur LinkedIn, cf. app/lk/route.ts), pas de log de
-// clic pour un robot. Sans og_image, le comportement des liens existants est
-// strictement inchangé.
-function apercuSocial(o: { titre: string; description: string; image: string; url: string }): NextResponse {
+// pour un crawler (règle anti-erreur LinkedIn, cf. app/lk/route.ts), pas de log
+// de clic pour un robot. og:url porte l'URL du lien de campagne (pas la
+// destination) ; le lien visible mène, lui, à la destination. Vary: User-Agent
+// sépare explicitement le cache robots du cache visiteurs. Sans og_image, le
+// comportement des liens existants est strictement inchangé.
+function apercuSocial(o: {
+  titre: string;
+  description: string;
+  image: string;
+  url: string;
+  destination: string;
+  imageAlt?: string;
+  largeur?: number;
+  hauteur?: number;
+}): NextResponse {
   const html = [
     "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">",
     "<meta name=\"robots\" content=\"noindex\">",
@@ -25,9 +36,14 @@ function apercuSocial(o: { titre: string; description: string; image: string; ur
     "<meta property=\"og:type\" content=\"website\">",
     "<meta property=\"og:url\" content=\"" + echap(o.url) + "\">",
     "<meta property=\"og:image\" content=\"" + echap(o.image) + "\">",
+    ...(o.imageAlt ? ["<meta property=\"og:image:alt\" content=\"" + echap(o.imageAlt) + "\">"] : []),
+    ...(o.largeur ? ["<meta property=\"og:image:width\" content=\"" + o.largeur + "\">"] : []),
+    ...(o.hauteur ? ["<meta property=\"og:image:height\" content=\"" + o.hauteur + "\">"] : []),
     "<meta name=\"twitter:card\" content=\"summary_large_image\">",
+    "<meta name=\"twitter:image\" content=\"" + echap(o.image) + "\">",
+    ...(o.imageAlt ? ["<meta name=\"twitter:image:alt\" content=\"" + echap(o.imageAlt) + "\">"] : []),
     "</head><body>",
-    "<p><a href=\"" + echap(o.url) + "\">" + echap(o.titre) + " →</a></p>",
+    "<p><a href=\"" + echap(o.destination) + "\">" + echap(o.titre) + " →</a></p>",
     "</body></html>",
   ].join("");
   return new NextResponse(html, {
@@ -35,6 +51,7 @@ function apercuSocial(o: { titre: string; description: string; image: string; ur
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "public, max-age=3600",
+      "Vary": "User-Agent",
       "X-Robots-Tag": "noindex",
     },
   });
@@ -50,10 +67,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
   const accueil = NextResponse.redirect("https://www.dataparl.fr/", 302);
   if (!CODE.test(code)) return accueil;
   const db = authAdmin();
-  const { data } = await db.from("liens").select("destination, actif, og_titre, og_description, og_image").eq("code", code).maybeSingle();
+  const { data } = await db
+    .from("liens")
+    .select("destination, actif, og_titre, og_description, og_image, og_image_alt, og_largeur, og_hauteur")
+    .eq("code", code)
+    .maybeSingle();
   if (!data?.actif) return accueil;
   const ogImage = typeof data.og_image === "string" ? data.og_image : "";
   if (ogImage && appareilDe(req.headers.get("user-agent")) === "robot") {
+    const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? new URL(req.url).host)
+      .split(",")[0]
+      .trim();
     return apercuSocial({
       titre: typeof data.og_titre === "string" && data.og_titre ? data.og_titre : "DataParl' : le Parlement, pièce par pièce",
       description:
@@ -61,7 +85,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
           ? data.og_description
           : "Les équipes parlementaires en données ouvertes.",
       image: ogImage,
-      url: data.destination as string,
+      url: "https://" + host + "/l/" + code,
+      destination: data.destination as string,
+      imageAlt: typeof data.og_image_alt === "string" && data.og_image_alt ? data.og_image_alt : undefined,
+      largeur: typeof data.og_largeur === "number" ? data.og_largeur : undefined,
+      hauteur: typeof data.og_hauteur === "number" ? data.og_hauteur : undefined,
     });
   }
   const u = new URL(req.url);

@@ -1,0 +1,6 @@
+# Espace presse DataParl' : pages publiques indexables pour les communiqués
+# (les pages /communique/<slug> portent index, follow ; l'app shell reste noindex).
+User-agent: *
+Allow: /
+
+Sitemap: https://presse.dataparl.fr/sitemap.xml

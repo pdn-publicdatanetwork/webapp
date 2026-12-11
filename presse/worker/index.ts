@@ -194,10 +194,15 @@ async function envoyerCommunique(env: Env, cp: Record<string, unknown>, email: s
 
 /* URL référencable d'un communiqué (presse.dataparl.fr/communique/<slug>) :
    app shell + métadonnées complètes (titre, description, canonique, Open Graph,
-   Twitter Card, JSON-LD NewsArticle avec le texte intégral dans articleBody) et
-   le slug injecté pour que l'interface ouvre le bon communiqué sans fragment #.
-   Les liens en #communique/<slug> continuent de fonctionner côté client. */
-const VISUEL_OG = "https://www.dataparl.fr/media/visuels/lancement-assistant-1200x630.png";
+   Twitter Card, JSON-LD NewsArticle avec le texte intégral dans articleBody),
+   contenu visible du communiqué dans le HTML initial (bloc caché #cp-seo) et
+   slug injecté pour que l'interface ouvre le bon communiqué sans fragment #.
+   Image Open Graph propre à chaque communiqué (colonnes visuel_og_* de la
+   table presse_communiques) : aucune image codée en dur, colonnes vides =
+   aucune balise image. Slug inconnu : 404 (jamais de redirection à fragment,
+   compatible avec les exigences des crawlers). Les liens en #communique/<slug>
+   continuent de fonctionner côté client. Toute exception est capturée et
+   journalisée (observability) : repli sur l'app shell, jamais d'erreur 1101. */
 
 function echapHtml(v: string): string {
   return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -219,90 +224,167 @@ function texteIntegral(corps: string): string {
     .trim();
 }
 
-async function pageCommunique(env: Env, slug: string, origine: string): Promise<Response> {
-  const r = await sbSelect(
-    env,
-    "presse_communiques",
-    "select=slug,titre,chapo,points,corps_html,date_publication&statut=eq.publie&slug=eq." +
-      encodeURIComponent(slug) +
-      "&limit=1",
-  );
-  const liste = Array.isArray(r.data) ? (r.data as Record<string, unknown>[]) : [];
-  if (r.status !== 200 || liste.length === 0) {
-    return Response.redirect(origine + "/#communiques", 302);
+/* App shell de l'espace presse (asset index.html), ou null si indisponible. */
+async function assetPresse(env: Env, origine: string): Promise<string | null> {
+  try {
+    const asset = await env.ASSETS.fetch(new Request(origine + "/index.html"));
+    if (!asset.ok) return null;
+    return await asset.text();
+  } catch {
+    return null;
   }
-  const c = liste[0];
-  const asset = await env.ASSETS.fetch(new Request(origine + "/index.html"));
-  if (!asset.ok) return Response.redirect(origine + "/#communiques", 302);
-  const html = await asset.text();
-  const titre = typeof c.titre === "string" ? c.titre : "Communiqué de presse";
-  const chapo = typeof c.chapo === "string" ? c.chapo : "";
-  const corps = typeof c.corps_html === "string" ? c.corps_html : "";
-  const urlCp = origine + "/communique/" + slug;
-  const jsonld = JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "NewsArticle",
-    headline: titre,
-    description: chapo,
-    articleBody: texteIntegral(corps),
-    datePublished: c.date_publication,
-    image: [VISUEL_OG],
-    mainEntityOfPage: urlCp,
-    publisher: { "@type": "Organization", name: "DataParl’" },
-  });
-  const metas = [
-    '<link rel="canonical" href="' + urlCp + '">',
-    '<meta name="description" content="' + echapHtml(chapo) + '">',
-    '<meta property="og:site_name" content="DataParl’">',
-    '<meta property="og:type" content="article">',
-    '<meta property="og:title" content="' + echapHtml(titre) + '">',
-    '<meta property="og:description" content="' + echapHtml(chapo) + '">',
-    '<meta property="og:url" content="' + urlCp + '">',
-    '<meta property="og:image" content="' + VISUEL_OG + '">',
-    '<meta name="twitter:card" content="summary_large_image">',
-    '<meta name="twitter:title" content="' + echapHtml(titre) + '">',
-    '<meta name="twitter:description" content="' + echapHtml(chapo) + '">',
-    '<meta name="twitter:image" content="' + VISUEL_OG + '">',
-    '<script type="application/ld+json">' + jsonld.replace(/</g, "\\u003c") + "</script>",
-    "<script>window.__cpSlug=" + JSON.stringify(slug) + ";</script>",
-  ].join("");
+}
+
+/* Page d'état (404, 503) : app shell quand il est disponible, texte sec sinon. */
+function pageEtat(html: string | null, titre: string, statut: number): Response {
   const sortie = html
-    .replace("<title>DataParl’ : Espace presse</title>", "<title>" + echapHtml(titre) + " | DataParl’ Presse</title>")
-    .replace('<meta content="noindex" name="robots"/>', '<meta content="index, follow" name="robots"/>')
-    .replace("</head>", metas + "</head>");
+    ? html.replace("<title>DataParl’ : Espace presse</title>", "<title>" + titre + "</title>")
+    : '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>' +
+      titre +
+      "</title></head><body><p>" +
+      titre +
+      "</p></body></html>";
   return new Response(sortie, {
-    status: 200,
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+    status: statut,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-robots-tag": "noindex",
+    },
   });
 }
 
+async function pageCommunique(env: Env, slug: string, origine: string): Promise<Response> {
+  const html = await assetPresse(env, origine);
+  if (html === null) {
+    return pageEtat(null, "Espace presse momentanément indisponible", 503);
+  }
+  try {
+    const r = await sbSelect(
+      env,
+      "presse_communiques",
+      "select=slug,titre,chapo,points,corps_html,date_publication,visuel_og_url,visuel_og_alt,visuel_og_largeur,visuel_og_hauteur&statut=eq.publie&slug=eq." +
+        encodeURIComponent(slug) +
+        "&limit=1",
+    );
+    const liste = Array.isArray(r.data) ? (r.data as Record<string, unknown>[]) : [];
+    if (r.status !== 200 || liste.length === 0) {
+      return pageEtat(html, "Communiqué introuvable | DataParl’ Presse", 404);
+    }
+    const c = liste[0];
+    const titre = typeof c.titre === "string" ? c.titre : "Communiqué de presse";
+    const chapo = typeof c.chapo === "string" ? c.chapo : "";
+    const corps = typeof c.corps_html === "string" ? c.corps_html : "";
+    const visuel = typeof c.visuel_og_url === "string" && c.visuel_og_url ? c.visuel_og_url : "";
+    const visuelAlt = typeof c.visuel_og_alt === "string" ? c.visuel_og_alt : "";
+    const largeur = typeof c.visuel_og_largeur === "number" ? c.visuel_og_largeur : 0;
+    const hauteur = typeof c.visuel_og_hauteur === "number" ? c.visuel_og_hauteur : 0;
+    const urlCp = origine + "/communique/" + slug;
+    const jsonld = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "NewsArticle",
+      headline: titre,
+      description: chapo,
+      articleBody: texteIntegral(corps),
+      datePublished: c.date_publication,
+      ...(visuel ? { image: [visuel] } : {}),
+      mainEntityOfPage: urlCp,
+      publisher: { "@type": "Organization", name: "DataParl’" },
+    });
+    const metas = [
+      '<link rel="canonical" href="' + urlCp + '">',
+      '<meta name="description" content="' + echapHtml(chapo) + '">',
+      '<meta property="og:site_name" content="DataParl’">',
+      '<meta property="og:type" content="article">',
+      '<meta property="og:title" content="' + echapHtml(titre) + '">',
+      '<meta property="og:description" content="' + echapHtml(chapo) + '">',
+      '<meta property="og:url" content="' + urlCp + '">',
+      ...(visuel
+        ? [
+            '<meta property="og:image" content="' + echapHtml(visuel) + '">',
+            ...(visuelAlt ? ['<meta property="og:image:alt" content="' + echapHtml(visuelAlt) + '">'] : []),
+            ...(largeur ? ['<meta property="og:image:width" content="' + largeur + '">'] : []),
+            ...(hauteur ? ['<meta property="og:image:height" content="' + hauteur + '">'] : []),
+            '<meta name="twitter:image" content="' + echapHtml(visuel) + '">',
+            ...(visuelAlt ? ['<meta name="twitter:image:alt" content="' + echapHtml(visuelAlt) + '">'] : []),
+          ]
+        : []),
+      '<meta name="twitter:card" content="summary_large_image">',
+      '<meta name="twitter:title" content="' + echapHtml(titre) + '">',
+      '<meta name="twitter:description" content="' + echapHtml(chapo) + '">',
+      '<script type="application/ld+json">' + jsonld.replace(/</g, "\\u003c") + "</script>",
+      "<script>window.__cpSlug=" + JSON.stringify(slug) + ";</script>",
+    ].join("");
+    /* Contenu visible dans le HTML initial (bloc caché, l'app affiche la vraie
+       mise en page) : titre, date, chapo, points, corps intégral. */
+    const dateCp = typeof c.date_publication === "string" ? c.date_publication.slice(0, 10) : "";
+    const points = Array.isArray(c.points)
+      ? (c.points as unknown[]).map((t) => "<li>" + echapHtml(typeof t === "string" ? t : "") + "</li>").join("")
+      : "";
+    const contenuSeo = [
+      '<div hidden id="cp-seo">',
+      "<h1>" + echapHtml(titre) + "</h1>",
+      dateCp ? "<p>" + dateCp + "</p>" : "",
+      chapo ? "<p>" + echapHtml(chapo) + "</p>" : "",
+      points ? "<ul>" + points + "</ul>" : "",
+      corps,
+      "</div>",
+    ]
+      .filter(Boolean)
+      .join("");
+    const sortie = html
+      .replace("<title>DataParl’ : Espace presse</title>", "<title>" + echapHtml(titre) + " | DataParl’ Presse</title>")
+      .replace('<meta content="noindex" name="robots"/>', '<meta content="index, follow" name="robots"/>')
+      .replace("</head>", metas + "</head>")
+      .replace("</body>", contenuSeo + "</body>");
+    return new Response(sortie, {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+    });
+  } catch (e) {
+    console.error("presse /communique/" + slug, e);
+    /* Repli dégradé : app shell sans métadonnées plutôt qu'une exception
+       non gérée (erreur 1101 visible côté internautes). */
+    return new Response(html, {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" },
+    });
+  }
+}
+
 async function sitemapPresse(env: Env, origine: string): Promise<Response> {
-  const r = await sbSelect(
-    env,
-    "presse_communiques",
-    "select=slug,date_publication&statut=eq.publie&order=date_publication.desc&limit=200",
-  );
-  const liste = Array.isArray(r.data) ? (r.data as Record<string, unknown>[]) : [];
-  const items = liste
-    .map(
-      (c) =>
-        "<url><loc>" +
-        origine +
-        "/communique/" +
-        String(c.slug) +
-        "</loc>" +
-        (c.date_publication ? "<lastmod>" + String(c.date_publication) + "</lastmod>" : "") +
-        "</url>",
-    )
-    .join("");
-  const xml =
-    '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-    items +
-    "</urlset>";
-  return new Response(xml, {
-    status: 200,
-    headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
-  });
+  const entete =
+    '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+  try {
+    const r = await sbSelect(
+      env,
+      "presse_communiques",
+      "select=slug,date_publication&statut=eq.publie&order=date_publication.desc&limit=200",
+    );
+    const liste = Array.isArray(r.data) ? (r.data as Record<string, unknown>[]) : [];
+    const items = liste
+      .map(
+        (c) =>
+          "<url><loc>" +
+          origine +
+          "/communique/" +
+          String(c.slug) +
+          "</loc>" +
+          (c.date_publication ? "<lastmod>" + String(c.date_publication) + "</lastmod>" : "") +
+          "</url>",
+      )
+      .join("");
+    return new Response(entete + items + "</urlset>", {
+      status: 200,
+      headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
+    });
+  } catch (e) {
+    console.error("presse /sitemap.xml", e);
+    return new Response(entete + "</urlset>", {
+      status: 503,
+      headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
 }
 
 export default {
