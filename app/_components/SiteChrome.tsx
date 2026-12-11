@@ -110,6 +110,7 @@ export function PiedDePage({ api = false }: { api?: boolean }) {
                 <li><a href="/a-propos">À propos</a></li>
                 <li><a href="/contact">Contact</a></li>
                 <li><a href="/presse">Espace presse</a></li>
+                <li><a href="/informations-legales">Informations légales</a></li>
                 <li><a href="/sitemap">Plan du site</a></li>
               </ul>
             </section>
@@ -118,7 +119,6 @@ export function PiedDePage({ api = false }: { api?: boolean }) {
         <div className="pied-bas">
           <span>© 2026 DataParl&apos;</span>
           <a href="https://status.dataparl.fr/">Statut des services</a>
-          <a href="/informations-legales">Informations légales</a>
         </div>
       </div>
     </footer>
