@@ -510,7 +510,7 @@ function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean)
         <div className="assistant-fil" role="log" aria-live="polite">
           {messages.map((m, i) => (
             <p key={i} className={"assistant-echange " + (m.role === "user" ? "assistant-question" : "assistant-reponse")}>
-              <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl'"}</span>
+              <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl&apos; Assistant"}</span>
               <span className="assistant-texte">{m.role === "assistant" ? renduTexteAssistant(m.content, "a" + i) : m.content}</span>
               {m.role === "assistant" && m.sources && m.sources.length > 0 && (
                 <span className="assistant-sources">
