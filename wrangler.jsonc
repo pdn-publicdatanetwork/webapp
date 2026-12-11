@@ -8,6 +8,17 @@
   "observability": { "enabled": true },
   "triggers": { "crons": ["30 7 * * *", "0 8 * * *", "45 7 * * *", "30 10 * * *", "15 * * * *"] },
 
+  // Variables du worker, synchronisées avec le dashboard (bandeau Cloudflare
+  // du 12/12/2026). L'id de l'agent Mistral de l'assistant est public : il
+  // vit ici, versioné avec le code. La clé MISTRAL_API_KEY, elle, reste un
+  // Secret posé dans le dashboard (jamais dans le dépôt ; wrangler deploy ne
+  // supprime jamais les secrets). keep_vars conserve aussi toute variable
+  // ajoutée au dashboard qui ne figurait pas encore dans la config.
+  "keep_vars": true,
+  "vars": {
+    "MISTRAL_AGENT_ID": "ag_01a264bfe010713082aa3366d3ebbc54"
+  },
+
   // Cache partagé entre isolates (correctif de fond de la panne du 25/11) :
   // sans ces liaisons, unstable_cache ne dédupliquait que par isolate et
   // presque chaque rendu de page partait réellement vers Supabase.
