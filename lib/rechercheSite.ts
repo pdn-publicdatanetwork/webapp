@@ -6,7 +6,7 @@ import { rechercheGlobale } from "./referentiel";
 import { circonscriptionsActives, departementsExistants, partisAvecComptes, type EluCollectif } from "./collectifsData";
 import { CODES_DEPARTEMENTS } from "./departementsCodes";
 import { hrefDepartement, hrefGroupe, hrefParti } from "./collectifs";
-import { cheminLogoGroupe } from "./media";
+import { cheminLogoDepartement, cheminLogoGroupe, cheminLogoParti } from "./media";
 import { libelleParti } from "./partisNoms";
 import { slugDepartement } from "./senatorialesClassement";
 
@@ -104,6 +104,11 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
     : [];
 
   const chambres = CHAMBRES_SITE.filter((c) => prefixe(c.libelle + " " + c.mots)).slice(0, 3);
+  // Code COG d'un département par son nom (slug normalisé) : sert à joindre
+  // le contour SVG du logo territorial.
+  const codeDepuisNom = (nom: string) => Object.entries(CODES_DEPARTEMENTS)
+    .find(([, n]) => slugDepartement(n) === slugDepartement(nom))?.[0];
+
   const blocs: Resultat[][] = [
     elus.map((e) => ({
       valeur: "elu:" + e.slug, libelle: prenomNom(e.prenom, e.nom), groupe: "Élus",
@@ -117,9 +122,9 @@ export async function rechercherSite(q: string, limite = 8): Promise<Resultat[]>
       href: "/collab/" + encodeURIComponent(c.slug),
     })),
     groupes.map((g) => ({ valeur: "groupe:" + g.valeur, libelle: g.libelle, detail: g.detail, groupe: "Groupes politiques", href: g.href, logo: g.logo ?? undefined })),
-    departements.map((d) => ({ valeur: "departement:" + d.href, libelle: d.nom, detail: "Département", groupe: "Départements", href: d.href })),
+    departements.map((d) => { const code = codeDepuisNom(d.nom); return { valeur: "departement:" + d.href, libelle: d.nom, detail: "Département", groupe: "Départements", href: d.href, logo: code ? cheminLogoDepartement(code) ?? undefined : undefined }; }),
     circonscriptions,
-    partisData.map((p) => ({ valeur: "parti:" + p.sigle, libelle: libelleParti(p.sigle), detail: p.total + " élus", groupe: "Partis politiques", href: hrefParti(p.sigle) ?? "/parti" })),
+    partisData.map((p) => ({ valeur: "parti:" + p.sigle, libelle: libelleParti(p.sigle), detail: p.total + " élus", groupe: "Partis politiques", href: hrefParti(p.sigle) ?? "/parti", logo: cheminLogoParti(p.sigle) ?? undefined })),
     chambres.map((c) => ({ valeur: "chambre:" + c.href, libelle: c.libelle, detail: "Chambre parlementaire", groupe: "Chambres", href: c.href })),
     pages.map((p) => ({ valeur: "page:" + p.href, libelle: p.libelle, detail: p.detail, href: p.href, groupe: "Pages" })),
   ];
