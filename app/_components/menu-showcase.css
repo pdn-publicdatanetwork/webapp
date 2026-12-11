@@ -118,6 +118,23 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .icone-entete svg { width: 24px; height: 24px; }
 .entete-ouvert .declencheur-recherche { display: none; }
 
+/* « Les plus consultés » : classement du panneau d'aperçu. Aucun compteur
+   affiché, seul l'ordre l'est ; la sélection de la rédaction remplace le
+   classement tant que les statistiques ne suffisent pas. */
+.tendances-bascule { display: flex; gap: 6px; margin: 0 0 14px; }
+.tendances-bascule button { border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: .8rem; padding: 4px 10px; border-radius: 999px; cursor: pointer; margin: 0; }
+.tendances-bascule button:hover, .tendances-bascule button:focus-visible { border-color: var(--bleu); color: var(--ink); }
+.tendances-bascule button.actif { border-color: var(--bleu); color: var(--bleu); background: var(--bg); }
+.tendances-note { color: var(--muted); font-size: .85rem; margin: 0 0 14px; }
+.tendances-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tendances-entree { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; text-decoration: none; color: inherit; }
+.tendances-entree:hover, .tendances-entree:focus-visible { border-color: var(--line); background: var(--bg); }
+.tendances-entree .vignette { flex: none; }
+.tendances-entree .texte-entree { min-width: 0; display: grid; gap: 2px; }
+.tendances-entree strong { font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.tendances-entree small { color: var(--muted); }
+.badge-epingle { font-size: .68rem; font-weight: 600; color: var(--bleu); border: 1px solid var(--bleu); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+
 @media (max-width: 900px) {
   .menu-layout { grid-template-columns: 1fr; gap: 26px; }
   .apercu { position: static; max-height: none; }
