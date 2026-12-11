@@ -129,10 +129,17 @@ export async function GET(req: Request) {
   if (!compte) return NextResponse.json({ error: "connexion_requise" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   try {
     const depuis = new Date(Date.now() - 30 * 86_400_000).toISOString();
-    const { data } = await authAdmin().from("assistant_logs").select("question,reponse,cree_le").eq("compte", compte.email ?? "").gte("cree_le", depuis).order("cree_le", { ascending: false }).limit(20);
-    return NextResponse.json({ historique: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
+    const depuis24 = new Date(Date.now() - 86_400_000).toISOString();
+    const [logs, compte24, config] = await Promise.all([
+      authAdmin().from("assistant_logs").select("question,reponse,cree_le").eq("compte", compte.email ?? "").gte("cree_le", depuis).order("cree_le", { ascending: false }).limit(20),
+      authAdmin().from("assistant_logs").select("id", { count: "exact", head: true }).eq("compte", compte.email ?? "").gte("cree_le", depuis24),
+      authAdmin().from("assistant_config").select("quota_compte_24h").eq("id", 1).maybeSingle(),
+    ]);
+    const quota = config.data ? Number(config.data.quota_compte_24h) : 0;
+    const restant = quota > 0 ? Math.max(0, quota - (compte24.count ?? 0)) : null;
+    return NextResponse.json({ historique: logs.data ?? [], restant }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return NextResponse.json({ historique: [] }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ historique: [], restant: null }, { headers: { "Cache-Control": "no-store" } });
   }
 }
 
