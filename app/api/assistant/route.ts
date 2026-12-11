@@ -1,21 +1,23 @@
 import { NextResponse } from "next/server";
 import { authAdmin } from "@/lib/supabaseAdmin";
 import { secretOptionnel } from "@/lib/env";
+import { executerOutil, OUTILS_ASSISTANT, type SourceAssistant } from "@/lib/assistantOutils";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/assistant : relais vers l'agent Mistral « dataparl-assistant »
-// (endpoint /v1/agents/completions). Prototype du CDC DataParl' Assistant :
-// la recherche classique ne dépend jamais du modèle, aucun appel n'est
-// déclenché sur simple frappe et l'assistant reste indépendant du mode
-// maintenance. La clé d'API (secret MISTRAL_API_KEY) et l'identifiant de
-// l'agent (var MISTRAL_AGENT_ID) sont posés côté Worker : absents, la
-// route répond 503 sans détailler la cause. Aucun message du moteur ni
-// consigne de l'agent ne sort du serveur ; les échanges sont journalisés
-// dans assistant_logs (best effort, projet auth).
+// POST /api/assistant : relais vers le modèle de l'agent « dataparl-assistant »
+// avec les outils lecture seule du site (lib/assistantOutils.ts), à la
+// manière d'un aperçu IA : le modèle appelle un outil, le serveur exécute
+// avec les fonctions métier du site (jamais de SQL arbitraire), et la
+// réponse revient avec ses sources. Le prompt de l'agent reste la source
+// de vérité : la route le lit depuis la plateforme (GET /v1/agents/<id>)
+// et le garde une heure en mémoire, elle ne le duplique pas. Aucun message
+// du moteur ni consigne ne sort du serveur ; les échanges sont journalisés
+// dans assistant_logs (best effort).
 
 const MAX_MESSAGES = 20;
 const MAX_CARACTERES = 2_000;
+const MAX_TOURS_OUTILS = 3;
 
 // Limite simple en mémoire : dix questions par minute et par adresse,
 // best effort entre les isolates (le compteur vit par isolate).
@@ -28,6 +30,23 @@ function autorise(ip: string) {
   fenetres.set(ip, anciennes);
   if (fenetres.size > 1_000) fenetres.clear();
   return true;
+}
+
+// Prompt et modèle de l'agent, gardés une heure en mémoire.
+const cacheAgent: { instructions: string; modele: string; expire: number } = { instructions: "", modele: "mistral-medium-latest", expire: 0 };
+async function chargerAgent(cle: string, agentId: string) {
+  if (cacheAgent.instructions && cacheAgent.expire > Date.now()) return cacheAgent;
+  const r = await fetch("https://api.mistral.ai/v1/agents/" + agentId, {
+    headers: { "Authorization": "Bearer " + cle },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!r.ok) throw new Error("agent");
+  const d = await r.json() as { instructions?: unknown; model?: unknown };
+  if (typeof d.instructions !== "string" || !d.instructions) throw new Error("agent");
+  cacheAgent.instructions = d.instructions;
+  if (typeof d.model === "string" && d.model) cacheAgent.modele = d.model;
+  cacheAgent.expire = Date.now() + 3_600_000;
+  return cacheAgent;
 }
 
 type EntreeJournal = { question: string; reponse: string; statut: string; dureeMs: number; ip: string; agent: string };
@@ -43,6 +62,8 @@ async function journaliser(e: EntreeJournal) {
     });
   } catch { /* journal best effort : jamais bloquer la réponse */ }
 }
+
+type MessageMoteur = { role: string; content: string | null; tool_calls?: unknown; tool_call_id?: string; name?: string };
 
 export async function POST(req: Request) {
   const cle = secretOptionnel("MISTRAL_API_KEY");
@@ -72,19 +93,39 @@ export async function POST(req: Request) {
   const agent = req.headers.get("user-agent") ?? "";
   const debut = Date.now();
   try {
-    const moteur = await fetch("https://api.mistral.ai/v1/agents/completions", {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + cle, "Content-Type": "application/json" },
-      body: JSON.stringify({ agent_id: agentId, messages }),
-      signal: AbortSignal.timeout(45_000),
-    });
-    if (!moteur.ok) throw new Error();
-    const donnees = await moteur.json() as { choices?: { message?: { content?: unknown } }[] };
-    const contenu = donnees.choices?.[0]?.message?.content;
-    const texte = typeof contenu === "string" ? contenu : "";
+    const config = await chargerAgent(cle, agentId);
+    const conversation: MessageMoteur[] = [{ role: "system", content: config.instructions }, ...messages.map((m) => ({ role: m.role, content: m.content }))];
+    const sources: SourceAssistant[] = [];
+    const vues = new Set<string>();
+    let texte = "";
+    for (let tour = 0; tour < MAX_TOURS_OUTILS; tour++) {
+      const moteur = await fetch("https://api.mistral.ai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + cle, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: config.modele, messages: conversation, tools: OUTILS_ASSISTANT, tool_choice: "auto" }),
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!moteur.ok) throw new Error();
+      const d = await moteur.json() as { choices?: { message?: { content?: unknown; tool_calls?: unknown } }[] };
+      const msg = d.choices?.[0]?.message;
+      const appels = Array.isArray(msg?.tool_calls) ? msg!.tool_calls as { id?: unknown; function?: { name?: unknown; arguments?: unknown } }[] : [];
+      if (appels.length) {
+        conversation.push({ role: "assistant", content: typeof msg?.content === "string" ? msg.content : null, tool_calls: msg?.tool_calls });
+        for (const appel of appels) {
+          const nom = typeof appel.function?.name === "string" ? appel.function.name : "";
+          const argsJson = typeof appel.function?.arguments === "string" ? appel.function.arguments : "{}";
+          const resultat = await executerOutil(nom, argsJson);
+          for (const s of resultat.sources) if (!vues.has(s.href)) { vues.add(s.href); sources.push(s); }
+          conversation.push({ role: "tool", content: resultat.contenu, tool_call_id: typeof appel.id === "string" ? appel.id : "", name: nom });
+        }
+        continue;
+      }
+      texte = typeof msg?.content === "string" ? msg.content : "";
+      break;
+    }
     if (!texte.trim()) throw new Error();
     void journaliser({ question, reponse: texte, statut: "ok", dureeMs: Date.now() - debut, ip, agent });
-    return NextResponse.json({ reponse: texte }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ reponse: texte, sources: sources.slice(0, 4) }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent });
     return NextResponse.json({ error: "assistant_indisponible" }, { status: 502 });
