@@ -94,12 +94,7 @@ export async function POST(req: Request) {
   const debut = Date.now();
   try {
     const config = await chargerAgent(cle, agentId);
-    // Consigne de présentation ajoutée côté serveur : le panneau du menu
-    // affiche du texte brut, les liens des sources sont portés par la
-    // réponse JSON et rendus par l'interface. Le prompt métier reste
-    // intégralement au registre, ce rider ne porte que le rendu.
-    const presentation = "\n\n## Présentation des réponses\n\nTes réponses s'affichent telles quelles dans une interface en texte brut : n'utilise aucune syntaxe Markdown (pas de gras, pas de titres, pas de liens entre crochets). Cite les sources par leur nom : l'interface affiche elle-même les liens des sources utilisées.";
-    const conversation: MessageMoteur[] = [{ role: "system", content: config.instructions + presentation }, ...messages.map((m) => ({ role: m.role, content: m.content }))];
+    const conversation: MessageMoteur[] = [{ role: "system", content: config.instructions }, ...messages.map((m) => ({ role: m.role, content: m.content }))];
     const sources: SourceAssistant[] = [];
     const vues = new Set<string>();
     let texte = "";

@@ -430,6 +430,26 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
 // jamais d'appel au modèle sur simple frappe, la recherche classique ne
 // dépend jamais du modèle. La conversation vit le temps d'ouverture du
 // menu (le composant est démonté à la fermeture, la saisie repart à zéro).
+// Rendu minimal des réponses du modèle : gras **…** et liens [texte](adresse),
+// le reste en texte brut (les sauts de ligne passent par white-space).
+function renduTexteAssistant(texte: string, cle: string): ReactNode[] {
+  const morceaux: ReactNode[] = [];
+  const motif = /\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  let dernier = 0;
+  let n = 0;
+  let m = motif.exec(texte);
+  while (m) {
+    if (m.index > dernier) morceaux.push(texte.slice(dernier, m.index));
+    if (m[1]) morceaux.push(<strong key={cle + n}>{m[1]}</strong>);
+    else if (m[2] && m[3]) morceaux.push(<a key={cle + n} href={m[3]}>{m[2]}</a>);
+    dernier = m.index + m[0].length;
+    n++;
+    m = motif.exec(texte);
+  }
+  if (dernier < texte.length) morceaux.push(texte.slice(dernier));
+  return morceaux;
+}
+
 type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[] };
 function BlocAssistant() {
   const [question, setQuestion] = useState("");
@@ -485,7 +505,7 @@ function BlocAssistant() {
           {messages.map((m, i) => (
             <p key={i} className={"assistant-echange " + (m.role === "user" ? "assistant-question" : "assistant-reponse")}>
               <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl'"}</span>
-              <span className="assistant-texte">{m.content}</span>
+              <span className="assistant-texte">{m.role === "assistant" ? renduTexteAssistant(m.content, "a" + i) : m.content}</span>
               {m.role === "assistant" && m.sources && m.sources.length > 0 && (
                 <span className="assistant-sources">
                   {m.sources.map((s) => (
