@@ -17,11 +17,12 @@ export const dynamic = "force-dynamic";
 // comptes connectés et visiteurs anonymes (vue pages_vues_global), robots
 // et pages techniques exclus par la fonction SQL tendances_top. Les
 // compteurs ne quittent jamais le serveur : seul l'ordre est exposé. Les
-// épingles de la rédaction (table tendances_pins) passent en tête ; sans
+// épingles de la rédaction (table tendances_pins) passent en tête mais
+// restent indifférenciées : rien ne doit distinguer une page épinglée
+// d'une page consultée ; sans
 // statistiques exploitables, la sélection de la rédaction prend le relais
 // et le client masque la bascule de période.
 
-type Entree = Resultat & { epingle?: boolean };
 type Epingle = { chemin: string; libelle: string | null };
 type Contexte = {
   pages: typeof PAGES_SITE;
@@ -139,15 +140,16 @@ export async function GET(req: Request) {
   try {
     const [pins, top, contexte] = await Promise.all([epingles(), classement(duree), chargerContexte()]);
     const vus = new Set<string>();
-    const sortie: Entree[] = [];
-    // Épingles de la rédaction en tête, résolues comme les autres entrées ;
+    const sortie: Resultat[] = [];
+    // Épingles de la rédaction en tête, résolues et affichées exactement comme les
+    // autres entrées ;
     // un chemin inconnu garde le libellé fourni avec l'épingle.
     for (const p of pins as Epingle[]) {
       if (sortie.length >= 5) break;
       const r = await resoudre(p.chemin, contexte);
-      const entree: Entree | null = r && !vus.has(r.href) ? { ...r, epingle: true }
+      const entree: Resultat | null = r && !vus.has(r.href) ? { ...r }
         : !r && p.libelle && /^\/[a-z0-9/_-]{1,200}$/i.test(propre(p.chemin)) && !vus.has(propre(p.chemin))
-          ? { valeur: "page:" + propre(p.chemin), libelle: p.libelle, detail: "Page du site", href: propre(p.chemin), groupe: "Pages", epingle: true }
+          ? { valeur: "page:" + propre(p.chemin), libelle: p.libelle, detail: "Page du site", href: propre(p.chemin), groupe: "Pages" }
           : null;
       if (!entree) continue;
       vus.add(entree.href);

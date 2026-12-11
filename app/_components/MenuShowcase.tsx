@@ -90,7 +90,7 @@ const ICONES: Record<Icone, ReactNode> = {
 };
 
 // Miroir du type Resultat de lib/rechercheSite.ts (module serveur).
-type Resultat = { valeur: string; libelle: string; detail?: string; href: string; groupe: string; chambre?: string; libelleGroupe?: string; logo?: string; epingle?: boolean };
+type Resultat = { valeur: string; libelle: string; detail?: string; href: string; groupe: string; chambre?: string; libelleGroupe?: string; logo?: string; };
 type Apercu = { type: "produit"; produit: Produit; colonne: string } | { type: "resultat"; resultat: Resultat } | { type: "tendances" };
 
 export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }: { ouvert: boolean; versRecherche: boolean; onFermer: () => void; outil?: string }) {
@@ -554,7 +554,7 @@ function ParcoursCollab({ slug }: { slug: string }) {
 }
 
 // « Les plus consultés » : cinq pages au maximum, aucun compteur affiché,
-// seul l'ordre l'est. Les épingles de la rédaction passent en tête ; sans
+// seul l'ordre l'est. Les épingles de la rédaction passent en tête, indifférenciées du classement ; sans
 // statistiques exploitables, la sélection de la rédaction remplace le
 // classement et la bascule de période disparaît.
 function PanneauTendances({ donnees, periode, choisir, viser, quitter, viserSansDelai }: {
@@ -587,7 +587,7 @@ function PanneauTendances({ donnees, periode, choisir, viser, quitter, viserSans
               onFocus={() => viserSansDelai({ type: "resultat", resultat: r })}>
               <VignetteResultat resultat={r} />
               <span className="texte-entree">
-                <strong>{r.libelle}{r.epingle && <span className="badge-epingle">Épinglé</span>}</strong>
+                <strong>{r.libelle}</strong>
                 {r.detail && <small>{r.detail}</small>}
               </span>
             </a>
