@@ -1,80 +1,79 @@
-/* Page /daily, design de la maquette dataparl-daily-v9 : liste des sept
-   derniers jours publiés en grille de deux colonnes, teinte jaune discrète
-   sans filet latéral (un peu plus marquée sur la dernière édition),
-   calendrier de trois mois sans bordure. Uniquement les variables du site
-   (thème clair et sombre automatiques) ; les boutons et sélecteurs du
-   calendrier reprennent explicitement fond, padding et marge (reset du
-   corail global de globals.css). */
+/* Page /daily, design de la maquette dataparl-daily-v9, corrigée par la
+   recette du 12/12/2026 : dates 36/28 px sans interlettrage négatif, blocs
+   d'éditions plus bas (jaune 12 % vedette, 6 % autres, 18 % survol, arrondi
+   4 px, sans bordure ni ombre), calendrier à trois états, mois tronqué
+   corrigé, un seul calendrier sur mobile. Uniquement les variables du
+   site ; les boutons et sélecteurs reprennent explicitement fond, padding
+   et marge (reset du corail global de globals.css). */
 
 .daily-section { margin-top: 36px; }
 .petit { font-size: 13px; color: var(--muted); }
 
 .daily-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; row-gap: 10px; align-items: stretch; }
-.daily-item { display: flex; align-items: center; gap: 16px; min-height: 84px; padding: 14px 16px; border-radius: 3px; background: rgba(255, 210, 63, .065); text-decoration: none; color: inherit; }
-.daily-item:hover { background: rgba(255, 210, 63, .20); text-decoration: none; }
+.daily-item { display: flex; align-items: center; gap: 16px; min-height: 66px; padding: 11px 18px; border-radius: 4px; background: rgba(255, 210, 63, .06); text-decoration: none; color: inherit; }
+.daily-item:hover { background: rgba(255, 210, 63, .18); text-decoration: none; }
 .daily-item:focus-visible { outline: 2px solid #c69400; outline-offset: 3px; }
-.daily-item-vedette { grid-column: 1 / -1; padding: 16px 18px; background: rgba(255, 210, 63, .13); }
-.daily-item-vedette:hover { background: rgba(255, 210, 63, .20); }
-.daily-date { width: 46px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
-.daily-jour { font-size: 30px; font-weight: 650; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.daily-item-vedette { grid-column: 1 / -1; padding: 13px 20px; background: rgba(255, 210, 63, .12); }
+.daily-item-vedette:hover { background: rgba(255, 210, 63, .18); }
+.daily-date { width: 46px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.daily-jour { font-size: 28px; font-weight: 600; letter-spacing: normal; font-variant-numeric: tabular-nums; color: var(--ink); }
 .daily-item-vedette .daily-jour { font-size: 36px; }
-.daily-mois { font-size: 12px; color: var(--muted); margin-top: 5px; }
-.daily-info { min-width: 0; flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 4px 10px; }
-.daily-info strong { font-size: 16px; font-weight: 650; text-transform: capitalize; color: var(--ink); }
+.daily-mois { font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 4px; }
+.daily-info { min-width: 0; flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; }
+.daily-info strong { font-size: 16px; font-weight: 600; text-transform: capitalize; color: var(--ink); }
 .daily-item-vedette .daily-info strong { font-size: 17px; }
-.daily-info > span { font-size: 13px; font-weight: 450; color: var(--muted); white-space: nowrap; }
-.daily-item-vedette .daily-info > span { font-size: 15px; }
-.daily-fleche { font-size: 15px; line-height: 1; color: var(--muted); width: auto; align-self: baseline; margin-left: 2px; }
-.daily-item:hover .daily-fleche, .daily-item:focus-visible .daily-fleche { color: var(--jaune); }
-@media (prefers-reduced-motion: no-preference) { .daily-fleche { transition: color .15s; } }
-.daily-chambres { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 1px; font-size: 13px; }
-.daily-chambre { display: inline-flex; align-items: baseline; gap: 4px; font-weight: 450; line-height: 1.45; color: var(--muted); }
-.daily-chambre b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.daily-compte { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.daily-item-vedette .daily-compte { font-size: 16px; }
+.daily-chambres { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 3px 12px; align-items: center; font-size: 13px; }
+.daily-chambre { display: inline-flex; align-items: baseline; gap: 4px; font-weight: 400; line-height: 1.45; color: var(--muted); }
+.daily-chambre b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .daily-chambre.an b { color: #2455a4; }
 .daily-chambre.senat b { color: #a12743; }
 html.dark .daily-chambre.an b { color: #93baff; }
 html.dark .daily-chambre.senat b { color: #ffa0b2; }
 
-.daily-outils { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 20px 0 14px; flex-wrap: wrap; }
+.daily-outils { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0 10px; flex-wrap: wrap; }
 .daily-outils > div { display: flex; gap: 8px; align-items: center; }
 .daily-outils button, .daily-outils select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 8px 12px; margin: 0; cursor: pointer; }
+.daily-outils select { letter-spacing: normal; }
+.daily-outils select[aria-label="Dernier mois affiché"] { min-width: 118px; }
 .daily-outils button { font-size: 20px; line-height: 1.3; padding: 6px 12px; }
 .daily-outils button:disabled { opacity: .35; cursor: default; }
 .daily-calendrier { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .daily-mois { padding: 12px 8px; }
 .daily-mois h3 { text-align: center; margin: 0 0 14px; font-size: 16px; text-transform: capitalize; color: var(--ink); }
 .daily-jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; text-align: center; }
-.daily-jour, .daily-jour-semaine { display: grid; place-items: center; min-height: 34px; font-size: 13px; }
-.daily-jour-semaine { color: var(--muted); font-size: 12px; font-weight: 550; }
+.daily-jour, .daily-jour-semaine { display: grid; place-items: center; min-height: 34px; font-size: 13px; letter-spacing: normal; font-variant-numeric: tabular-nums; }
+.daily-jour-semaine { color: var(--muted); font-size: 12px; font-weight: 500; }
 .daily-jour { border-radius: 3px; color: var(--muted); }
+.daily-jour.avenir { opacity: .45; }
 a.daily-jour { text-decoration: none; }
-.daily-jour.publie { background: var(--jaune); color: #071A41; font-weight: 650; }
+.daily-jour.publie { background: var(--jaune); color: #071A41; font-weight: 600; }
 .daily-jour.publie:hover { outline: 1px solid #071A41; }
 .daily-legende { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .daily-echantillon { width: 13px; height: 13px; background: var(--jaune); border-radius: 2px; }
 
-.daily-abonnement { display: flex; align-items: center; justify-content: space-between; gap: 24px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 25px 0; margin-top: 40px; }
+.daily-abonnement { display: flex; align-items: center; justify-content: space-between; gap: 24px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 22px 0; margin-top: 36px; }
 .daily-abonnement h2 { margin-bottom: 5px; }
 .daily-abonnement p { margin: 0; color: var(--muted); }
-.daily-cta { display: inline-flex; align-items: center; gap: 18px; background: var(--jaune); color: #071A41; padding: 11px 17px; border-radius: 4px; font-weight: 650; white-space: nowrap; text-decoration: none; }
+.daily-cta { display: inline-flex; align-items: center; gap: 18px; background: var(--jaune); color: #071A41; padding: 11px 17px; border-radius: 4px; font-weight: 600; white-space: nowrap; text-decoration: none; }
 .daily-cta:hover { background: #f4c52a; text-decoration: none; }
 
-.daily-reseaux { padding-top: 24px; }
-.daily-reseaux h2 { margin-bottom: 8px; }
-.daily-reseaux-liens { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; }
-.daily-reseaux-liens a { display: inline-flex; width: 36px; height: 36px; justify-content: center; align-items: center; color: var(--ink); }
-.daily-reseaux-liens svg { width: 23px; height: 23px; fill: currentColor; }
-.daily-reseaux-liens a:hover { color: #b38300; }
-html.dark .daily-reseaux-liens a:hover { color: var(--jaune); }
+.daily-reseaux { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 18px; }
+.daily-reseaux h2 { margin-bottom: 0; }
 
 @media (max-width: 760px) {
   .daily-grille { grid-template-columns: 1fr; row-gap: 8px; }
-  .daily-item, .daily-item-vedette { padding: 12px 10px; gap: 12px; min-height: 82px; }
-  .daily-date { width: 38px; }
+  .daily-item, .daily-item-vedette { padding: 10px 14px; gap: 12px; min-height: 62px; }
+  .daily-date { width: 40px; }
   .daily-calendrier { grid-template-columns: 1fr; }
+  .daily-calendrier > .daily-mois:not(:last-child) { display: none; }
   .daily-outils { gap: 7px; }
   .daily-outils > div { gap: 5px; }
   .daily-outils select { padding: 7px 8px; }
+  .daily-outils select[aria-label="Dernier mois affiché"] { min-width: 104px; }
   .daily-outils button { padding: 6px 9px; }
   .daily-abonnement { align-items: flex-start; flex-direction: column; gap: 14px; }
 }
+
+/* Relance du typecheck le 12/12/2026. */

@@ -29,24 +29,32 @@ export type Abonnement = {
 // idsElus : identifiants et clés de nom des élus suivis (voir cleElus).
 export function correspond(m: MvtAlerte, a: Abonnement, idsElus: Set<string>): boolean {
   if (!a.chambres.includes(m.chambre) || !a.types.includes(m.type)) return false;
-  if (a.groupes.length) {
-    const sigles = new Set(a.groupes.flatMap((g) => siglesDe(g, m.chambre)));
-    if (!sigles.has(m.elu_groupe) && !sigles.has(m.elu_origine_groupe)) return false;
-  }
+  // Sélection personnalisée : logique inclusive entre les critères
+  // (arbitrage de l'éditeur du 12/12/2026). Un mouvement correspond dès
+  // qu'il touche l'un des critères suivis, quel que soit le critère (élu,
+  // groupe ou parti), dans la limite des chambres et des types choisis ;
+  // le même mouvement n'est envoyé qu'une fois. Sans sélection
+  // personnalisée : tous les élus des chambres suivies. Les commissions
+  // suivies sont stockées mais pas encore évaluées ici (résolution des
+  // appartenances à la date du mouvement à brancher).
   // Partis suivis : sigles du référentiel (univers des pages /parti),
   // évalués sur le groupe du mouvement, c'est-à-dire le rattachement à la
-  // date de l'événement et non l'affiliation actuelle. Les deux côtés d'un
-  // transfert correspondent, sans double envoi du même mouvement.
+  // date de l'événement et non l'affiliation actuelle.
   const partis = a.partis ?? [];
+  if (!a.groupes.length && !a.elus.length && !partis.length) return true;
+  if (a.groupes.length) {
+    const sigles = new Set(a.groupes.flatMap((g) => siglesDe(g, m.chambre)));
+    if (sigles.has(m.elu_groupe) || sigles.has(m.elu_origine_groupe)) return true;
+  }
   if (partis.length) {
     const cibles = [m.elu_groupe, m.elu_origine_groupe ?? ""].filter(Boolean);
-    if (!cibles.some((g) => partis.includes(g))) return false;
+    if (cibles.some((g) => partis.includes(g))) return true;
   }
   if (a.elus.length) {
     const ids = [m.elu_id, m.elu_cle, m.elu_origine_id ?? "", m.elu_origine_cle ?? ""].filter(Boolean);
-    if (!ids.some((x) => idsElus.has(x))) return false;
+    if (ids.some((x) => idsElus.has(x))) return true;
   }
-  return true;
+  return false;
 }
 
 const lien = (href: string, txt: string) => `<a href="${esc(href)}" style="color:${BLEU};text-decoration:none">${esc(txt)}</a>`;

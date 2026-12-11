@@ -1,357 +1,70 @@
-/* Page /alertes, design v6 de la maquette dataparl-alertes-v6.
-   Préfixe alertes- : disposition deux colonnes, étapes numérotées par
-   filets, cases et radios redessinées, récapitulatif sticky. */
+/* Page /alertes, maquette dataparl-alertes-v6, recette du 12/12/2026 :
+   cases à cocher uniformisées partout (cartes des récapitulatifs
+   comprises, sans bordure jaune foncé), chambres en cases à cocher,
+   confirmations en graisse normale alignées sur la première ligne,
+   récapitulatif sans majuscules, bouton sans flèche, sticky sous le
+   header fixe. Boutons avec reset explicite du corail global. */
 
-.alertes-disposition {
-  display: grid;
-  grid-template-columns: 1.65fr 1fr;
-  gap: 48px;
-  align-items: start;
-}
+.alertes-disposition { display: grid; grid-template-columns: 1.65fr 1fr; gap: 48px; align-items: start; }
+.alertes-form .alertes-etape:first-child { border-top: none; padding-top: 0; }
+.alertes-etape { border-top: 1px solid var(--line); padding: 20px 0; }
+.alertes-etape h3 { margin: 0 0 8px; font-size: 18px; }
+.alertes-etape > p { margin: 0 0 12px; color: var(--muted); font-size: 14px; font-weight: 400; }
+p.alertes-aide { margin: 8px 0 0; font-size: 12px; color: var(--muted); font-weight: 400; }
 
-.alertes-form .alertes-etape:first-child {
-  border-top: none;
-  padding-top: 0;
-}
+/* Récapitulatifs : deux cartes cliquables, fond teinté quand cochée (la
+   teinte et la case cochée suffisent, pas de bordure jaune foncé). */
+.alertes-frequences { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.alertes-choix { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
+.alertes-choix:has(input:checked) { background: color-mix(in srgb, var(--jaune) 12%, var(--card)); }
+.alertes-choix span { display: flex; flex-direction: column; gap: 4px; }
+.alertes-choix strong { font-size: 15px; font-weight: 600; }
+.alertes-choix small { font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.45; }
 
-.alertes-etape {
-  border-top: 1px solid var(--line);
-  padding: 22px 0;
-}
-
-.alertes-etape h3 {
-  margin: 0 0 8px;
-  font-size: 18px;
-}
-
-.alertes-etape > p {
-  margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-p.alertes-aide {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* Fréquences : deux cartes cliquables, fond teinté quand cochées. */
-.alertes-frequences {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-
-.alertes-choix {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
-  cursor: pointer;
-}
-
-.alertes-choix:has(input:checked) {
-  background: color-mix(in srgb, var(--jaune) 14%, var(--card));
-  border-color: #d6b43b;
-}
-
-.alertes-choix input {
-  margin-top: 3px;
-  accent-color: var(--jaune);
-}
-
-.alertes-choix span {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.alertes-choix strong {
-  font-size: 15px;
-}
-
-.alertes-choix small {
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.4;
-}
-
-/* Cases à cocher et boutons radio redessinés (hors cartes ci-dessus). */
-.alertes-cases {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-}
-
-.alertes-cases label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.alertes-cases.alertes-colonne {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.alertes-cases label span {
-  line-height: 1.45;
-}
-
+/* Cases à cocher et boutons radio : un seul rendu visuel partout. */
+.alertes-cases { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.alertes-cases label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.alertes-cases.alertes-colonne { flex-direction: column; align-items: flex-start; gap: 10px; }
+.alertes-cases label span { line-height: 1.45; font-weight: 400; }
 .alertes-cases input[type="checkbox"],
-.alertes-cases input[type="radio"] {
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  border: 2px solid var(--line);
-  border-radius: 4px;
-  background: var(--card);
-  position: relative;
-  flex: none;
-  cursor: pointer;
-}
-
-.alertes-cases input[type="radio"] {
-  border-radius: 50%;
-}
-
+.alertes-cases input[type="radio"],
+.alertes-choix input[type="checkbox"] { appearance: none; width: 18px; height: 18px; margin: 2px 0 0; border: 2px solid var(--line); border-radius: 4px; background: var(--card); position: relative; flex: none; cursor: pointer; }
+.alertes-cases input[type="radio"] { border-radius: 50%; }
 .alertes-cases input[type="checkbox"]:checked,
-.alertes-cases input[type="radio"]:checked {
-  border-color: var(--jaune);
-  background: var(--jaune);
-}
+.alertes-cases input[type="radio"]:checked,
+.alertes-choix input[type="checkbox"]:checked { border-color: var(--jaune); background: var(--jaune); }
+.alertes-cases input[type="checkbox"]:checked::after,
+.alertes-choix input[type="checkbox"]:checked::after { content: ""; position: absolute; inset: 0; background: #071A41; clip-path: polygon(15% 48%, 38% 70%, 85% 18%, 100% 32%, 38% 95%, 0% 60%); }
+.alertes-cases input[type="radio"]:checked::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #071A41; }
 
-.alertes-cases input[type="checkbox"]:checked::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: #071A41;
-  clip-path: polygon(15% 48%, 38% 70%, 85% 18%, 100% 32%, 38% 95%, 0% 60%);
-}
+/* Saisie assistée : libellés et tags des entités suivies. */
+.alertes-libelle { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.alertes-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.alertes-tag { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: 13px; }
+.alertes-tag button { background: none; border: none; padding: 0; margin: 0; color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; font-family: inherit; }
+.alertes-tag button:hover { color: #C8102E; }
 
-.alertes-cases input[type="radio"]:checked::after {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  background: #071A41;
-}
+/* Récapitulatif sticky, sous le header fixe du site. */
+.alertes-resume { position: sticky; top: calc(var(--header-height, 76px) + 24px); border-top: 3px solid var(--jaune); background: var(--card); padding: 20px 22px 22px; border-radius: 0 0 12px 12px; align-self: start; }
+.alertes-resume h2 { margin: 0 0 14px; font-size: 18px; }
+.alertes-resume dl { margin: 0; display: grid; gap: 8px; }
+.alertes-resume dt { font-size: 13px; font-weight: 600; color: var(--muted); }
+.alertes-resume dd { margin: 0; font-size: 14px; line-height: 1.5; }
+.alertes-bouton { display: block; width: 100%; background: var(--jaune); color: #071A41; border: none; border-radius: 10px; padding: 11px 16px; margin: 18px 0 0; font-weight: 600; font-size: 15px; font-family: inherit; cursor: pointer; text-align: center; }
+.alertes-bouton:disabled { opacity: .45; cursor: default; }
+.alertes-bouton-secondaire { background: var(--bg); color: var(--ink); border: 1px solid var(--line); font-weight: 500; margin-top: 10px; }
+.alertes-bouton-secondaire:hover { background: var(--card); }
+.alertes-statut { margin: 12px 0 0; font-size: 13px; }
+.alertes-statut.ok { color: #1F8A4C; }
+.alertes-statut.erreur { color: #C8102E; }
+.alertes-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
 
-/* Saisie d'une chambre : select + bouton Ajouter. */
-.alertes-libelle {
-  display: block;
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
+/* Réseaux en bas de page (composant commun, logos seuls). */
+.alertes-bas { margin-top: 44px; border-top: 1px solid var(--line); padding-top: 18px; }
+.alertes-bas h2 { margin-bottom: 0; }
 
-.alertes-saisie {
-  display: flex;
-  gap: 10px;
-  max-width: 420px;
-}
-
-.alertes-champ {
-  flex: 1;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: 14px;
-  font-family: inherit;
-}
-
-.alertes-ajout {
-  background: var(--jaune);
-  color: #071A41;
-  border: none;
-  border-radius: 8px;
-  padding: 9px 16px;
-  margin: 0;
-  font-weight: 600;
-  font-size: 14px;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.alertes-ajout:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-/* Tags des entités suivies, avec croix de retrait. */
-.alertes-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.alertes-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  font-size: 13px;
-}
-
-.alertes-tag button {
-  background: none;
-  border: none;
-  padding: 0;
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.alertes-tag button:hover {
-  color: #C8102E;
-}
-
-/* Récapitulatif sticky, bouton principal jaune sur encre. */
-.alertes-resume {
-  position: sticky;
-  top: 24px;
-  border-top: 3px solid var(--jaune);
-  background: var(--card);
-  padding: 20px 22px 24px;
-  border-radius: 0 0 12px 12px;
-}
-
-.alertes-resume h2 {
-  margin: 0 0 14px;
-  font-size: 18px;
-}
-
-.alertes-resume dl {
-  margin: 0;
-  display: grid;
-  gap: 10px;
-}
-
-.alertes-resume dt {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.alertes-resume dd {
-  margin: 2px 0 0;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.alertes-bouton {
-  display: block;
-  width: 100%;
-  background: var(--jaune);
-  color: #071A41;
-  border: none;
-  border-radius: 10px;
-  padding: 13px 20px;
-  margin: 20px 0 0;
-  font-weight: 700;
-  font-size: 15px;
-  font-family: inherit;
-  cursor: pointer;
-  text-align: center;
-}
-
-.alertes-bouton:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.alertes-bouton-secondaire {
-  background: var(--bg);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  font-weight: 600;
-  margin-top: 10px;
-}
-
-.alertes-bouton-secondaire:hover {
-  background: var(--card);
-}
-
-.alertes-statut {
-  margin: 12px 0 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.alertes-statut.ok {
-  color: #1F8A4C;
-}
-
-.alertes-statut.erreur {
-  color: #C8102E;
-}
-
-/* Réseaux en bas de page. */
-.alertes-bas {
-  margin-top: 56px;
-  border-top: 1px solid var(--line);
-  padding-top: 32px;
-}
-
-.alertes-reseaux {
-  display: flex;
-  gap: 14px;
-}
-
-.alertes-reseaux a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: var(--ink);
-  background: var(--card);
-}
-
-.alertes-reseaux a:hover {
-  border-color: var(--jaune);
-}
-
-.alertes-reseaux svg {
-  width: 18px;
-  height: 18px;
-}
-
-/* Écran étroit : une seule colonne, résumé dans le flux. */
 @media (max-width: 780px) {
-  .alertes-disposition {
-    grid-template-columns: 1fr;
-    gap: 32px;
-  }
-
-  .alertes-resume {
-    position: static;
-  }
-
-  .alertes-frequences {
-    grid-template-columns: 1fr;
-  }
+  .alertes-disposition { grid-template-columns: 1fr; gap: 32px; }
+  .alertes-resume { position: static; }
+  .alertes-frequences { grid-template-columns: 1fr; }
 }
