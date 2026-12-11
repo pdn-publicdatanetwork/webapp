@@ -49,6 +49,25 @@ const EDITORIAL: Resultat[] = ["/mouvements/parlement", "/parlementaires", "/col
 
 const propre = (s: string) => s.split("?")[0].replace(/\/+$/, "");
 
+// Épingles de la rédaction (table tendances_pins, gérée directement dans
+// Supabase) : elles passent en tête du classement.
+async function epingles(): Promise<Epingle[]> {
+  try {
+    const { data } = await authAdmin().from("tendances_pins").select("chemin,libelle,position").eq("actif", true).order("position");
+    return (data ?? []) as Epingle[];
+  } catch { return []; }
+}
+
+// Classement agrégé (fonction SQL tendances_top : robots et pages
+// techniques exclus, comptes connectés et visiteurs anonymes réunis).
+async function classement(duree: string): Promise<{ chemin: string }[]> {
+  try {
+    const { data, error } = await authAdmin().rpc("tendances_top", { p_periode: duree });
+    if (error || !Array.isArray(data)) return [];
+    return data as { chemin: string }[];
+  } catch { return []; }
+}
+
 async function chargerContexte(): Promise<Contexte> {
   const [groupes, partis, departements] = await Promise.all([
     groupesAvecComptes().catch(() => []),
@@ -117,15 +136,8 @@ async function resoudre(chemin: string, contexte: Contexte): Promise<Resultat | 
 export async function GET(req: Request) {
   const periode = new URL(req.url).searchParams.get("periode") === "24h" ? "24h" : "7j";
   const duree = periode === "24h" ? "24 hours" : "7 days";
-  const db = authAdmin();
   try {
-    const [pins, contexte, top] = await Promise.all([
-      db.from("tendances_pins").select("chemin,libelle,position").eq("actif", true).order("position")
-        .then((r) => r.data ?? []).catch(() => [] as Epingle[]),
-      chargerContexte(),
-      db.rpc("tendances_top", { p_periode: duree })
-        .then((r) => (r.error ? [] : r.data ?? [])).catch(() => [] as { chemin: string }[]),
-    ]);
+    const [pins, top, contexte] = await Promise.all([epingles(), classement(duree), chargerContexte()]);
     const vus = new Set<string>();
     const sortie: Entree[] = [];
     // Épingles de la rédaction en tête, résolues comme les autres entrées ;
