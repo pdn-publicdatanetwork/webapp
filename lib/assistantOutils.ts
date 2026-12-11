@@ -171,7 +171,7 @@ export const OUTILS_ASSISTANT: OutilAssistant[] = [
 // Exécute un outil côté serveur et renvoie le contenu passé au modèle
 // ainsi que les sources à afficher dans l'interface (les mêmes que celles
 // du contrat, jamais réinterprétées par le modèle).
-export async function executerOutil(nom: string, argsJson: string): Promise<{ contenu: string; sources: SourceAssistant[]; fiche?: FicheAssistant; chronologie?: EvenementChronologie[] }> {
+export async function executerOutil(nom: string, argsJson: string): Promise<{ contenu: string; sources: SourceAssistant[]; fiche?: FicheAssistant; chronologie?: EvenementChronologie[]; detail?: string }> {
   let args: Record<string, unknown> = {};
   try { args = JSON.parse(argsJson || "{}") as Record<string, unknown>; } catch { args = {}; }
   try {
@@ -421,8 +421,10 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
       };
     }
     return { contenu: JSON.stringify({ statut: "erreur", message: "Outil inconnu." }), sources: [] };
-  } catch {
-    return { contenu: JSON.stringify({ statut: "erreur", message: "Outil indisponible pour le moment." }), sources: [] };
+  } catch (e) {
+    // La cause de l'échec remonte à la route pour le journal (detail_erreur,
+    // suivi admin) : elle ne part JAMAIS au modèle ni au client.
+    return { contenu: JSON.stringify({ statut: "erreur", message: "Outil indisponible pour le moment." }), sources: [], detail: (e instanceof Error ? e.message : String(e)).slice(0, 150) };
   }
 }
 

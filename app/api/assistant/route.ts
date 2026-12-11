@@ -211,7 +211,9 @@ export async function POST(req: Request) {
   // modèle, journalisée comme les autres questions.
   const refuse = reponsePredefinie(question);
   if (refuse) {
-    void journaliser({ question, reponse: refuse, statut: "refus", dureeMs: 0, ip, agent, compte: compte.email ?? "" });
+    // journal attendu : sur Workers, une promesse flottante est annulee des
+    // que la réponse part (le void du 12/11 perdait des lignes entieres).
+    await journaliser({ question, reponse: refuse, statut: "refus", dureeMs: 0, ip, agent, compte: compte.email ?? "" });
     return NextResponse.json({ reponse: refuse, sources: [] }, { headers: { "Cache-Control": "no-store" } });
   }
 
@@ -226,6 +228,9 @@ export async function POST(req: Request) {
     let tokensSortie = 0;
     let fiche: FicheAssistant | undefined;
     let chronologie: EvenementChronologie[] | undefined;
+    // Outils qui ont echoue pendant la boucle : la cause part dans le
+    // journal (detail_erreur, suivi admin), jamais au modele ni au client.
+    const outilsEnEchec: string[] = [];
     for (let tour = 0; tour < MAX_TOURS_OUTILS; tour++) {
       // Au dernier tour, les outils sont retirés de la requête : le modèle
       // doit répondre en texte, jamais terminer la boucle les mains vides
@@ -254,6 +259,7 @@ export async function POST(req: Request) {
           const nom = typeof appel.function?.name === "string" ? appel.function.name : "";
           const argsJson = typeof appel.function?.arguments === "string" ? appel.function.arguments : "{}";
           const resultat = await executerOutil(nom, argsJson);
+          if (resultat.detail) outilsEnEchec.push(nom + " : " + resultat.detail);
           for (const s of resultat.sources) if (!vues.has(s.href)) { vues.add(s.href); sources.push(s); }
           if (resultat.fiche) fiche = resultat.fiche;
           if (resultat.chronologie) chronologie = resultat.chronologie;
@@ -267,7 +273,7 @@ export async function POST(req: Request) {
     if (!texte.trim()) throw new Error("reponse_modele_vide");
     const { texte: reponse, orientation } = extraireOrientation(texte);
     if (!reponse.trim()) throw new Error("reponse_modele_vide");
-    void journaliser({ question, reponse, statut: "ok", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "", tokensEntree, tokensSortie });
+    await journaliser({ question, reponse, statut: "ok", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "", tokensEntree, tokensSortie, ...(outilsEnEchec.length ? { detailErreur: ("outils_en_echec " + outilsEnEchec.join(" | ")).slice(0, 400) } : {}) });
     return NextResponse.json({ reponse, sources: sources.slice(0, 4), ...(fiche ? { fiche } : {}), ...(chronologie ? { chronologie } : {}), ...(orientation ? { orientation } : {}) }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     // Diagnostic du 12/12 : le catch était muet, la cause des échecs (clé
@@ -275,7 +281,7 @@ export async function POST(req: Request) {
     // être lue. Le détail part dans assistant_logs.detail_erreur, réservé
     // au suivi admin ; rien ne sort vers le client.
     const detail = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").trim().slice(0, 400);
-    void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "", ...(detail ? { detailErreur: detail } : {}) });
+    await journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "", ...(detail ? { detailErreur: detail } : {}) });
     return NextResponse.json({ error: "assistant_indisponible" }, { status: 502 });
   }
 }
