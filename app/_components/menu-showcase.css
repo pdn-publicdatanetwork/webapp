@@ -198,7 +198,10 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .assistant-rail-nouveau:hover, .assistant-rail-nouveau:focus-visible { border-color: var(--bleu); }
 .assistant-historique { display: flex; flex-direction: column; gap: 7px; overflow: hidden; }
 .assistant-historique p { font-size: .78rem; color: var(--muted); margin: 4px 0 0; }
-.assistant-quota { font-size: .74rem; color: var(--muted); margin: 0; }
+.assistant-quota { display: flex; align-items: center; gap: 8px; font-size: .74rem; color: var(--muted); margin: 0; }
+.assistant-quota strong { color: var(--ink); font-weight: 600; }
+.assistant-anneau { flex: none; transform: rotate(-90deg); }
+.assistant-anneau circle { transition: stroke-dashoffset .3s ease; }
 .assistant-historique button { font: inherit; font-size: .8rem; color: var(--ink); background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .assistant-historique button:hover, .assistant-historique button:focus-visible { text-decoration: underline; }
 .assistant-historique-vide { font-size: .78rem; color: var(--muted); }

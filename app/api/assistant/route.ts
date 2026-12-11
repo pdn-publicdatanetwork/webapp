@@ -137,9 +137,9 @@ export async function GET(req: Request) {
     ]);
     const quota = config.data ? Number(config.data.quota_compte_24h) : 0;
     const restant = quota > 0 ? Math.max(0, quota - (compte24.count ?? 0)) : null;
-    return NextResponse.json({ historique: logs.data ?? [], restant }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ historique: logs.data ?? [], restant, quota: quota > 0 ? quota : null }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return NextResponse.json({ historique: [], restant: null }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ historique: [], restant: null, quota: null }, { headers: { "Cache-Control": "no-store" } });
   }
 }
 
