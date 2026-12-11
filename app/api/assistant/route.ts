@@ -79,16 +79,18 @@ async function chargerAgent(cle: string, agentId: string) {
     headers: { "Authorization": "Bearer " + cle },
     signal: AbortSignal.timeout(10_000),
   });
-  if (!r.ok) throw new Error("agent");
+  // Le statut et le corps de la réponse partent dans le journal (detail_erreur)
+  // : la panne du 12/12 n'était pas diagnosable avec un catch muet.
+  if (!r.ok) throw new Error("agent " + r.status + " " + (await r.text()).slice(0, 200));
   const d = await r.json() as { instructions?: unknown; model?: unknown };
-  if (typeof d.instructions !== "string" || !d.instructions) throw new Error("agent");
+  if (typeof d.instructions !== "string" || !d.instructions) throw new Error("agent sans instructions");
   cacheAgent.instructions = d.instructions;
   if (typeof d.model === "string" && d.model) cacheAgent.modele = d.model;
   cacheAgent.expire = Date.now() + 3_600_000;
   return cacheAgent;
 }
 
-type EntreeJournal = { question: string; reponse: string; statut: string; dureeMs: number; ip: string; agent: string; compte: string; tokensEntree?: number; tokensSortie?: number };
+type EntreeJournal = { question: string; reponse: string; statut: string; dureeMs: number; ip: string; agent: string; compte: string; tokensEntree?: number; tokensSortie?: number; detailErreur?: string };
 async function journaliser(e: EntreeJournal) {
   try {
     await authAdmin().from("assistant_logs").insert({
@@ -101,6 +103,7 @@ async function journaliser(e: EntreeJournal) {
       compte: e.compte.slice(0, 200),
       ...(e.tokensEntree !== undefined ? { tokens_entree: e.tokensEntree } : {}),
       ...(e.tokensSortie !== undefined ? { tokens_sortie: e.tokensSortie } : {}),
+      ...(e.detailErreur !== undefined ? { detail_erreur: e.detailErreur } : {}),
     });
   } catch { /* journal best effort : jamais bloquer la réponse */ }
 }
@@ -224,13 +227,22 @@ export async function POST(req: Request) {
     let fiche: FicheAssistant | undefined;
     let chronologie: EvenementChronologie[] | undefined;
     for (let tour = 0; tour < MAX_TOURS_OUTILS; tour++) {
+      // Au dernier tour, les outils sont retirés de la requête : le modèle
+      // doit répondre en texte, jamais terminer la boucle les mains vides
+      // (correctif du 12/12 : trois tours d'appels d'outils sans réponse
+      // finale donnaient une erreur muette « reponse_modele_vide »).
+      const corpsModele: Record<string, unknown> = { model: config.modele, messages: conversation };
+      if (tour < MAX_TOURS_OUTILS - 1) {
+        corpsModele.tools = OUTILS_ASSISTANT;
+        corpsModele.tool_choice = "auto";
+      }
       const moteur = await fetch("https://api.mistral.ai/v1/chat/completions", {
         method: "POST",
         headers: { "Authorization": "Bearer " + cle, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: config.modele, messages: conversation, tools: OUTILS_ASSISTANT, tool_choice: "auto" }),
+        body: JSON.stringify(corpsModele),
         signal: AbortSignal.timeout(45_000),
       });
-      if (!moteur.ok) throw new Error();
+      if (!moteur.ok) throw new Error("moteur " + moteur.status + " " + (await moteur.text()).slice(0, 200));
       const d = await moteur.json() as { choices?: { message?: { content?: unknown; tool_calls?: unknown } }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } };
       if (typeof d.usage?.prompt_tokens === "number") tokensEntree += d.usage.prompt_tokens;
       if (typeof d.usage?.completion_tokens === "number") tokensSortie += d.usage.completion_tokens;
@@ -252,13 +264,18 @@ export async function POST(req: Request) {
       texte = typeof msg?.content === "string" ? msg.content : "";
       break;
     }
-    if (!texte.trim()) throw new Error();
+    if (!texte.trim()) throw new Error("reponse_modele_vide");
     const { texte: reponse, orientation } = extraireOrientation(texte);
-    if (!reponse.trim()) throw new Error();
+    if (!reponse.trim()) throw new Error("reponse_modele_vide");
     void journaliser({ question, reponse, statut: "ok", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "", tokensEntree, tokensSortie });
     return NextResponse.json({ reponse, sources: sources.slice(0, 4), ...(fiche ? { fiche } : {}), ...(chronologie ? { chronologie } : {}), ...(orientation ? { orientation } : {}) }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "" });
+  } catch (e) {
+    // Diagnostic du 12/12 : le catch était muet, la cause des échecs (clé
+    // refusée, modèle indisponible, expiration, réponse vide) ne pouvait pas
+    // être lue. Le détail part dans assistant_logs.detail_erreur, réservé
+    // au suivi admin ; rien ne sort vers le client.
+    const detail = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").trim().slice(0, 400);
+    void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "", ...(detail ? { detailErreur: detail } : {}) });
     return NextResponse.json({ error: "assistant_indisponible" }, { status: 502 });
   }
 }
