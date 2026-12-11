@@ -1,5 +1,6 @@
 import "server-only";
 import { dataQuery, dataQueryTout } from "./data";
+import { sansNominales } from "./publicationCollab";
 
 // Référentiel des parlementaires (tables parlementaires, mandats,
 // appartenances) et parcours des collaborateurs (collaborateurs, periodes),
@@ -21,6 +22,7 @@ export type Collaborateur = {
   chambres: string; n_elus: number; premiere_date: string; derniere_date: string; actif: boolean;
   personne_id?: string; parlementaire_slug?: string;
   photo_url?: string | null;
+  publication_status?: string | null; anonymous_slug?: string | null; anonyme?: boolean;
 };
 export type Periode = {
   collab_id: string; chambre: Chambre; elu_cle: string; elu_id: string; elu_nom: string; debut: string; debut_connu: boolean;
@@ -85,10 +87,16 @@ export async function tousLesParlementaires(): Promise<EluCompact[]> {
 }
 
 export async function collaborateurDepuisSlug(slug: string): Promise<Collaborateur | null> {
+  // Fiche anonymisée : slug attribué au moment du retrait (anonyme_00001…),
+  // unique et sans rapport avec le nom ni l'identifiant nominatif d'origine.
+  if (/^anonyme_[0-9]{3,6}$/.test(slug)) {
+    const { rows } = await dataQuery<Collaborateur>("collaborateurs", new URLSearchParams({ select: "*", anonymous_slug: `eq.${slug}`, limit: "1" }), 3600);
+    return rows[0] ? sansNominales(rows[0]) : null;
+  }
   const m = slug.match(/([0-9a-f]{8})$/);
   if (!m) return null;
   const { rows } = await dataQuery<Collaborateur>("collaborateurs", new URLSearchParams({ select: "*", collab_id: `eq.${m[1]}`, limit: "1" }), 3600);
-  return rows[0] ?? null;
+  return rows[0] ? sansNominales(rows[0]) : null;
 }
 
 export async function periodesCollab(collabId: string): Promise<Periode[]> {
@@ -112,7 +120,7 @@ export async function collaborateursParId(ids: string[]): Promise<Collaborateur[
     const lot = ids.slice(i, i + 150);
     out.push(...(await dataQuery<Collaborateur>("collaborateurs", new URLSearchParams({ select: "*", collab_id: `in.(${lot.join(",")})` }), 3600)).rows);
   }
-  return out;
+  return out.map(sansNominales);
 }
 
 export async function parlementairesParElu(cles: { chambre: string; elu_id: string }[]): Promise<Parlementaire[]> {
@@ -142,7 +150,7 @@ export async function rechercheGlobale(q: string) {
   const et = (col: string) => `(${mots.map((m) => `${col}.ilike.*${m}*`).join(",")})`;
   const [elus, collabs] = await Promise.all([
     dataQuery<Parlementaire>("parlementaires", new URLSearchParams({ select: COLS_PARL, and: et("cle"), order: "actif.desc,fin_mandat.desc", limit: "40" }), 600),
-    dataQuery<Collaborateur>("collaborateurs", new URLSearchParams({ select: "*", and: et("collab_cle"), order: "actif.desc,derniere_date.desc", limit: "40" }), 600),
+    dataQuery<Collaborateur>("collaborateurs", new URLSearchParams({ select: "*", and: et("collab_cle"), publication_status: "neq.withdrawn", order: "actif.desc,derniere_date.desc", limit: "40" }), 600),
   ]);
   // Mots entiers d'abord (« martin » avant « martine »), puis les personnes en fonction.
   const score = (cle: string, actif: boolean) => mots.filter((m) => cle.split(" ").includes(m)).length * 2 + (actif ? 1 : 0);
@@ -162,7 +170,7 @@ export async function cleElus(valeur: string): Promise<string[]> {
 // Fiche de collaborateur d'une personne qui a aussi été parlementaire.
 export async function collaborateurDeLaPersonne(personneId: string): Promise<Collaborateur | null> {
   const { rows } = await dataQuery<Collaborateur>("collaborateurs", new URLSearchParams({ select: "*", personne_id: `eq.${personneId}`, limit: "1" }), 3600);
-  return rows[0] ?? null;
+  return rows[0] ? sansNominales(rows[0]) : null;
 }
 
 // Suppléance parlementaire (table suppleances : saisie rédaction puis
