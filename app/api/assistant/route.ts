@@ -18,7 +18,7 @@ const MAX_MESSAGES = 20;
 const MAX_CARACTERES = 2_000;
 
 // Limite simple en mémoire : dix questions par minute et par adresse,
-// best effort entre les isolates du Worker.
+// best effort entre les isolates (le compteur vit par isolate).
 const fenetres = new Map<string, number[]>();
 function autorise(ip: string) {
   const maintenant = Date.now();
