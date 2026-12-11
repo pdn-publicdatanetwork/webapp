@@ -1,7 +1,9 @@
 import "server-only";
-import { compteAffectations } from "./data";
-import { eluDepuisId, mouvementsElu, statsElu as statsUneEquipe } from "./elus";
+import { compteAffectations, derniersMouvements } from "./data";
+import { eluDepuisId, equipe, mouvementsElu, statsElu as statsUneEquipe } from "./elus";
 import { rechercherSite } from "./rechercheSite";
+import { groupesAvecComptes } from "./collectifsData";
+import { hrefGroupe } from "./collectifs";
 import { statsElus, tauxTurnover, tauxMixite, equipeEligible, partFemmes } from "./stats";
 
 // Outils du DataParl' Assistant (CDC, étape 03, première tranche) :
@@ -66,6 +68,49 @@ export const OUTILS_ASSISTANT: OutilAssistant[] = [
     function: {
       name: "mouvements_elu",
       description: "Derniers mouvements (arrivées, départs, transferts) des collaborateurs d'un parlementaire précis, avec l'effectif actuel de son équipe et son taux de renouvellement. À utiliser pour toute question sur les collaborateurs d'un élu nommé.",
+      parameters: {
+        type: "object",
+        properties: {
+          nom: { type: "string", description: "Nom du parlementaire (nom de famille, éventuellement précédé du prénom)." },
+        },
+        required: ["nom"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "derniers_mouvements",
+      description: "Derniers mouvements de collaborateurs parlementaires publiés sur DataParl' (arrivées, départs, transferts), toutes chambres ou filtrés. À utiliser pour « les derniers mouvements », « les mouvements de la semaine », « qui a rejoint ou quitté une équipe récemment ».",
+      parameters: {
+        type: "object",
+        properties: {
+          chambre: { type: "string", enum: ["assemblee", "senat", "europarl"], description: "Chambre à filtrer : assemblee (Assemblée nationale), senat (Sénat), europarl (Parlement européen). Absent = les trois." },
+          type: { type: "string", enum: ["arrivee", "depart", "transfert"], description: "Type de mouvement à filtrer. Absent = tous types." },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "composition_groupes",
+      description: "Composition des groupes parlementaires : nombre d'élus par groupe et par chambre, avec le lien vers la fiche de chaque groupe. Répond aux questions sur la composition, les effectifs ou le poids des groupes.",
+      parameters: {
+        type: "object",
+        properties: {
+          chambre: { type: "string", enum: ["assemblee", "senat", "europarl"], description: "Chambre à filtrer. Absent = toutes chambres." },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "equipe_elu",
+      description: "Membres actuels de l'équipe de collaborateurs d'un parlementaire précis, avec leurs fonctions, l'effectif actuel et le taux de renouvellement. À utiliser pour « les collaborateurs de X », « qui travaille pour X », l'équipe d'un élu nommé.",
       parameters: {
         type: "object",
         properties: {
@@ -231,6 +276,93 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
         sources: [SOURCE_SITE],
       });
       return { contenu: tronque(contenu), sources: [SOURCE_SITE] };
+    }
+    if (nom === "derniers_mouvements") {
+      const chambre = args.chambre === "assemblee" || args.chambre === "senat" || args.chambre === "europarl" ? args.chambre : null;
+      const type = args.type === "arrivee" || args.type === "depart" || args.type === "transfert" ? args.type : null;
+      const base = await derniersMouvements(type ? 60 : 12, chambre ?? undefined);
+      const lignes = (type ? base.filter((m) => m.type === type) : base).slice(0, 12);
+      const nomChambre = (c: string) => (c === "assemblee" ? "Assemblée nationale" : c === "senat" ? "Sénat" : "Parlement européen");
+      const contenu = JSON.stringify({
+        statut: "ok",
+        nombre_resultats: lignes.length,
+        donnees: lignes.map((m) => ({
+          date: m.date_event,
+          type: m.type === "arrivee" ? "arrivée" : m.type === "depart" ? "départ" : "transfert",
+          collaborateur: (m.collab_prenom + " " + m.collab_nom).trim(),
+          parlementaire: m.elu_nom,
+          groupe: m.elu_groupe,
+          chambre: nomChambre(m.chambre),
+          fonction: m.fonction,
+        })),
+        perimetre: (chambre ? "12 derniers mouvements publiés au " + nomChambre(chambre) : "12 derniers mouvements publiés, toutes chambres.") + (type ? " Type " + type + "." : ""),
+        methodologie: "Mouvements datés issus des sources publiques et du suivi DataParl', les plus récents d'abord. Un mouvement n'est ni un licenciement ni une démission.",
+        sources: [{ libelle: "Mouvements", href: "https://www.dataparl.fr/mouvements" }],
+      });
+      return { contenu: tronque(contenu), sources: [{ libelle: "Mouvements", href: "https://www.dataparl.fr/mouvements" }] };
+    }
+    if (nom === "composition_groupes") {
+      const chambre = args.chambre === "assemblee" || args.chambre === "senat" || args.chambre === "europarl" ? args.chambre : null;
+      const groupes = (await groupesAvecComptes()).filter((g) => !chambre || g.chambre === chambre);
+      const nomChambre = (c: string) => (c === "assemblee" ? "Assemblée nationale" : c === "senat" ? "Sénat" : "Parlement européen");
+      const contenu = JSON.stringify({
+        statut: "ok",
+        nombre_resultats: groupes.length,
+        donnees: groupes.map((g) => ({
+          chambre: nomChambre(g.chambre),
+          sigle: g.groupe,
+          libelle: g.groupe_libelle,
+          elus: g.elus,
+          lien: "https://www.dataparl.fr" + hrefGroupe(g.chambre, g.groupe),
+        })),
+        perimetre: chambre
+          ? "Groupes parlementaires de " + nomChambre(chambre) + ", fiches actives uniquement."
+          : "Groupes parlementaires de toutes les chambres, fiches actives uniquement.",
+        methodologie: "Comptage des parlementaires actifs par groupe et par chambre, depuis les fiches publiées.",
+        sources: [SOURCE_SITE],
+      });
+      return { contenu: tronque(contenu), sources: [SOURCE_SITE] };
+    }
+    if (nom === "equipe_elu") {
+      const nomRecherche = typeof args.nom === "string" ? args.nom.trim().slice(0, 60) : "";
+      if (!nomRecherche) return { contenu: JSON.stringify({ statut: "erreur", message: "Nom du parlementaire manquant." }), sources: [] };
+      const resultats = await rechercherSite(nomRecherche, 5);
+      const fiche = resultats.find((r) => r.groupe === "Élus" && r.href.startsWith("/parlementaires/"));
+      if (!fiche) {
+        return {
+          contenu: JSON.stringify({
+            statut: "aucun_resultat",
+            message: "Aucun parlementaire trouvé pour ce nom.",
+            perimetre: "Parlementaires de l'Assemblée nationale, du Sénat et du Parlement européen.",
+            methodologie: "Résolution du nom par le moteur de recherche interne de dataparl.fr.",
+          }),
+          sources: [],
+        };
+      }
+      const elu = await eluDepuisId(decodeURIComponent(fiche.href.split("/").pop() ?? ""));
+      if (!elu) return { contenu: JSON.stringify({ statut: "erreur", message: "Parlementaire introuvable." }), sources: [] };
+      const membres = await equipe(elu).catch(() => []);
+      const stats = await statsUneEquipe(elu);
+      const taux = stats ? tauxTurnover(stats) : null;
+      const lien = "https://www.dataparl.fr/parlementaires/" + encodeURIComponent(elu.id);
+      const contenu = JSON.stringify({
+        statut: "ok",
+        nombre_resultats: membres.length,
+        donnees: membres.map((m) => ({
+          collaborateur: (m.collab_prenom + " " + m.collab_nom).trim(),
+          fonction: m.fonction || "Collaborateur",
+        })),
+        parlementaire: elu.nom,
+        chambre: elu.chambre === "assemblee" ? "Assemblée nationale" : elu.chambre === "senat" ? "Sénat" : "Parlement européen",
+        groupe: elu.groupe,
+        effectif_actuel: membres.length,
+        departs_12_mois: stats?.departs_12m ?? null,
+        taux_renouvellement_pct: taux === null ? null : Math.round(taux * 10_000) / 100,
+        perimetre: "Collaborateurs actuels de l'équipe de ce parlementaire (fiches publiées).",
+        methodologie: "Affectations en cours dans les données DataParl' ; les personnes retirées de la publication apparaissent anonymisées.",
+        sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
+      });
+      return { contenu: tronque(contenu), sources: [{ libelle: "Fiche de " + elu.nom, href: lien }] };
     }
     return { contenu: JSON.stringify({ statut: "erreur", message: "Outil inconnu." }), sources: [] };
   } catch {
