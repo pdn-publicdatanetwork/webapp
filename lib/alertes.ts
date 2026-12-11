@@ -20,6 +20,10 @@ export type MvtAlerte = {
 
 export type Abonnement = {
   frequence: "quotidienne" | "hebdomadaire"; chambres: string[]; types: string[]; groupes: string[]; elus: string[];
+  // Partis et commissions de la sélection personnalisée (optionnels : les
+  // anciens abonnements ne les posent pas). Commissions au format
+  // « chambre|sigle » du référentiel.
+  partis?: string[]; commissions?: string[];
 };
 
 // idsElus : identifiants et clés de nom des élus suivis (voir cleElus).
@@ -28,6 +32,15 @@ export function correspond(m: MvtAlerte, a: Abonnement, idsElus: Set<string>): b
   if (a.groupes.length) {
     const sigles = new Set(a.groupes.flatMap((g) => siglesDe(g, m.chambre)));
     if (!sigles.has(m.elu_groupe) && !sigles.has(m.elu_origine_groupe)) return false;
+  }
+  // Partis suivis : sigles du référentiel (univers des pages /parti),
+  // évalués sur le groupe du mouvement, c'est-à-dire le rattachement à la
+  // date de l'événement et non l'affiliation actuelle. Les deux côtés d'un
+  // transfert correspondent, sans double envoi du même mouvement.
+  const partis = a.partis ?? [];
+  if (partis.length) {
+    const cibles = [m.elu_groupe, m.elu_origine_groupe ?? ""].filter(Boolean);
+    if (!cibles.some((g) => partis.includes(g))) return false;
   }
   if (a.elus.length) {
     const ids = [m.elu_id, m.elu_cle, m.elu_origine_id ?? "", m.elu_origine_cle ?? ""].filter(Boolean);

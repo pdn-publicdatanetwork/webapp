@@ -89,7 +89,7 @@ export async function GET(req: Request) {
 
 
   const [{ data: subs, error }, { data: refus }] = await Promise.all([
-    db.from("alert_subscriptions").select("email, user_id, frequence, frequences, chambres, types, groupes, elus").eq("active", true),
+    db.from("alert_subscriptions").select("email, user_id, frequence, frequences, chambres, types, groupes, elus, partis").eq("active", true),
     db.from("communication_preferences").select("email").eq("alertes_enabled", false),
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -124,7 +124,7 @@ export async function GET(req: Request) {
   const erreurs: string[] = [];
   for (const s of abonnes) {
     const ids = await idsDe(s.elus ?? []);
-    const a: Abonnement = { ...s, chambres: s.chambres ?? [], types: s.types ?? [], groupes: s.groupes ?? [], elus: s.elus ?? [] };
+    const a: Abonnement = { ...s, chambres: s.chambres ?? [], types: s.types ?? [], groupes: s.groupes ?? [], elus: s.elus ?? [], partis: s.partis ?? [] };
     // Fréquences cumulables : Daily ET Weekly. Anciens réglages repris
     // automatiquement (colonne frequences vide = l'ancienne frequence).
     const freqs = s.frequences?.length ? s.frequences : [s.frequence];

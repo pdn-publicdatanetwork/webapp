@@ -21,6 +21,13 @@ test("filtres : chambre, type, famille, élu", () => {
   assert.equal(correspond(m({ type: "transfert", elu_id: "X", elu_cle: "x", elu_origine_id: "21093M" }), { ...tout, elus: ["s"] }, new Set(["21093M"])), true);
 });
 
+test("filtres : partis suivis", () => {
+  assert.equal(correspond(m({}), { ...tout, partis: ["GEST"] }, new Set()), true);
+  assert.equal(correspond(m({}), { ...tout, partis: ["EcoS"] }, new Set()), false);
+  // Transfert : le groupe quitté compte aussi (ancien rattachement).
+  assert.equal(correspond(m({ type: "transfert", elu_groupe: "EcoS", elu_origine_groupe: "GEST" }), { ...tout, partis: ["GEST"] }, new Set()), true);
+});
+
 test("message quotidien et récapitulatif", () => {
   const q = messageAlerte([m({}), m({ id: "2", type: "depart", chambre: "assemblee", elu_groupe: "EcoS" })], "quotidienne", "2026-10-01");
   assert.match(q.sujet, /2 mouvements/);

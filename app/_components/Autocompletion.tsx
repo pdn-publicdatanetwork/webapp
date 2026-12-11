@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { suggererGroupes } from "@/lib/familles";
 import { prenomNom } from "@/lib/format";
+import { NOMS_COMPLETS } from "@/lib/partisNoms";
 
 // Champ de saisie avec autocomplétion (combobox ARIA) : élus, groupes
 // politiques (familles inter-chambres), recherche globale élus + collabs,
@@ -17,6 +18,36 @@ let cacheElus: Promise<EluCompact[]> | null = null;
 export function chargerElus(): Promise<EluCompact[]> {
   cacheElus ??= fetch("/api/elus").then((r) => (r.ok ? r.json() : [])).catch(() => []);
   return cacheElus;
+}
+
+// Commissions parlementaires du référentiel (/api/referentiel : chambre,
+// sigle, libellé), pour la sélection personnalisée des alertes.
+type CommissionRef = { chambre: string; sigle: string; libelle: string };
+let cacheCommissions: Promise<CommissionRef[]> | null = null;
+export function chargerCommissions(): Promise<CommissionRef[]> {
+  cacheCommissions ??= fetch("/api/referentiel").then((r) => (r.ok ? r.json() : { commissions: [] })).then((d) => d.commissions ?? []).catch(() => []);
+  return cacheCommissions;
+}
+
+// Partis du référentiel (sigles des pages /parti), filtrés par nom ou sigle.
+const PARTIS_OPTIONS: Option[] = Object.entries(NOMS_COMPLETS).map(([sigle, nom]) => ({ valeur: sigle, libelle: nom, detail: sigle }));
+
+function filtrerPartis(saisie: string, max = 12): Option[] {
+  const mots = norm(saisie).split(" ").filter(Boolean);
+  if (!mots.length) return [];
+  return PARTIS_OPTIONS.filter((o) => {
+    const toks = norm(o.libelle + " " + o.valeur).split(" ");
+    return mots.every((m) => toks.some((t) => t.startsWith(m)));
+  }).slice(0, max);
+}
+
+function filtrerCommissions(commissions: CommissionRef[], saisie: string, max = 12): Option[] {
+  const mots = norm(saisie).split(" ").filter(Boolean);
+  if (!mots.length) return [];
+  return commissions.filter((c) => {
+    const toks = norm(c.libelle + " " + c.sigle).split(" ");
+    return mots.every((m) => toks.some((t) => t.startsWith(m)));
+  }).slice(0, max).map((c) => ({ valeur: c.chambre + "|" + c.sigle, libelle: c.libelle, detail: CHAMBRE_COURT[c.chambre] ?? c.chambre }));
 }
 
 export function filtrerElus(elus: EluCompact[], saisie: string, chambre?: string, max = 10): Option[] {
@@ -40,7 +71,7 @@ export function filtrerElus(elus: EluCompact[], saisie: string, chambre?: string
 
 type Props = {
   id?: string;
-  source: "elus" | "groupes" | "global" | "collabs";
+  source: "elus" | "groupes" | "partis" | "commissions" | "global" | "collabs";
   chambre?: string;
   placeholder?: string;
   valeurInitiale?: string;
@@ -58,16 +89,19 @@ export default function Autocompletion({ id, source, chambre, placeholder, valeu
   const [ouvert, setOuvert] = useState(false);
   const [actif, setActif] = useState(-1);
   const [elus, setElus] = useState<EluCompact[]>([]);
+  const [commissions, setCommissions] = useState<CommissionRef[]>([]);
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => { if (source === "elus") chargerElus().then(setElus); }, [source]);
+  useEffect(() => { if (source === "elus") chargerElus().then(setElus); if (source === "commissions") chargerCommissions().then(setCommissions); }, [source]);
   useEffect(() => { setSaisie(valeurInitiale); }, [valeurInitiale]);
 
   const locales = useMemo(() => {
     if (source === "elus") return filtrerElus(elus, saisie, chambre);
     if (source === "groupes") return suggererGroupes(saisie, 12).map((s) => ({ valeur: s.valeur, libelle: s.libelle, detail: s.detail }));
+    if (source === "partis") return filtrerPartis(saisie);
+    if (source === "commissions") return filtrerCommissions(commissions, saisie);
     return null;
-  }, [source, elus, saisie, chambre]);
+  }, [source, elus, commissions, saisie, chambre]);
 
   useEffect(() => {
     if (locales) { setOptions(locales); return; }
