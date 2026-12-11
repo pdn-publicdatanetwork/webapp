@@ -132,6 +132,7 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .assistant-nouveau:hover { color: var(--ink); }
 .assistant-titre { display: flex; align-items: center; gap: 6px; }
 .assistant-titre svg { color: var(--jaune); flex: none; }
+.assistant-titre img { height: 15px; width: auto; flex: none; display: block; }
 .tendances-titre { display: flex; align-items: center; gap: 6px; }
 .tendances-titre svg { color: var(--jaune); flex: none; }
 .assistant-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

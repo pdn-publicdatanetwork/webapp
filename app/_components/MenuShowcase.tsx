@@ -103,6 +103,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [apercu, setApercu] = useState<Apercu | null>(null);
   const [tendances, setTendances] = useState<{ source: string; resultats: Resultat[] } | null>(null);
   const [periodeTendances, setPeriodeTendances] = useState<"24h" | "7j">("7j");
+  const [conversationAssistant, setConversationAssistant] = useState(false);
   const [precedents, setPrecedents] = useState<Resultat[]>([]);
   const [tactile, setTactile] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
@@ -411,11 +412,11 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
           </div>
           {apercu && (
             <aside className="apercu" aria-label="Aperçu" onMouseEnter={annulerRetour}>
-              <BlocAssistant />
+              <BlocAssistant surConversation={setConversationAssistant} />
               {apercu.type === "resultat" && precedents.length > 0 && (
                 <button type="button" className="retour-apercu" onClick={retourFiche}>← Retour à la fiche précédente</button>
               )}
-              <PanneauApercu apercu={apercu} tendances={tendances} periode={periodeTendances} choisirPeriode={setPeriodeTendances} viser={viser} quitter={quitter} viserSansDelai={viserSansDelai} />
+              <PanneauApercu apercu={apercu} tendances={tendances} periode={periodeTendances} choisirPeriode={setPeriodeTendances} viser={viser} quitter={quitter} viserSansDelai={viserSansDelai} sansTendances={conversationAssistant} />
             </aside>
           )}
         </div>
@@ -451,11 +452,16 @@ function renduTexteAssistant(texte: string, cle: string): ReactNode[] {
 }
 
 type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[] };
-function BlocAssistant() {
+function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean) => void }) {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<MessageAssistant[]>([]);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState(false);
+  // Conversation ouverte : le panneau masque « Les plus consultés » pour
+  // laisser la place à la discussion avec l'Assistant.
+  const conversationRef = useRef(surConversation);
+  conversationRef.current = surConversation;
+  useEffect(() => { conversationRef.current?.(messages.length > 0); }, [messages.length]);
 
   function envoyer(e: FormEvent) {
     e.preventDefault();
@@ -495,7 +501,7 @@ function BlocAssistant() {
   return (
     <div className="assistant">
       <p className="sur-titre assistant-titre">
-        <svg aria-hidden="true" fill="none" height="13" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24" width="13"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4Z" /></svg>
+        <img alt="" src="/media/logos/assistant/sigma.svg" />
         DataParl&apos; Assistant
       </p>
       {messages.length === 0 ? (
@@ -504,7 +510,7 @@ function BlocAssistant() {
         <div className="assistant-fil" role="log" aria-live="polite">
           {messages.map((m, i) => (
             <p key={i} className={"assistant-echange " + (m.role === "user" ? "assistant-question" : "assistant-reponse")}>
-              <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl'"}</span>
+              <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl&apos; Assistant"}</span>
               <span className="assistant-texte">{m.role === "assistant" ? renduTexteAssistant(m.content, "a" + i) : m.content}</span>
               {m.role === "assistant" && m.sources && m.sources.length > 0 && (
                 <span className="assistant-sources">
@@ -757,7 +763,7 @@ function PanneauTendances({ donnees, periode, choisir, viser, quitter, viserSans
   );
 }
 
-function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quitter, viserSansDelai }: {
+function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quitter, viserSansDelai, sansTendances }: {
   apercu: Apercu;
   tendances: { source: string; resultats: Resultat[] } | null;
   periode: "24h" | "7j";
@@ -765,8 +771,9 @@ function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quit
   viser: (a: Apercu) => void;
   quitter: () => void;
   viserSansDelai: (a: Apercu) => void;
+  sansTendances: boolean;
 }) {
-  if (apercu.type === "tendances") return <PanneauTendances donnees={tendances} periode={periode} choisir={choisirPeriode} viser={viser} quitter={quitter} viserSansDelai={viserSansDelai} />;
+  if (apercu.type === "tendances") return sansTendances ? null : <PanneauTendances donnees={tendances} periode={periode} choisir={choisirPeriode} viser={viser} quitter={quitter} viserSansDelai={viserSansDelai} />;
   if (apercu.type === "produit") {
     const p = apercu.produit;
     return (
