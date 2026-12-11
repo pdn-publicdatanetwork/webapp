@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authAdmin } from "@/lib/supabaseAdmin";
+import { utilisateur } from "@/lib/userAuth";
 import { secretOptionnel } from "@/lib/env";
 import { executerOutil, OUTILS_ASSISTANT, type SourceAssistant } from "@/lib/assistantOutils";
 
@@ -49,7 +50,7 @@ async function chargerAgent(cle: string, agentId: string) {
   return cacheAgent;
 }
 
-type EntreeJournal = { question: string; reponse: string; statut: string; dureeMs: number; ip: string; agent: string };
+type EntreeJournal = { question: string; reponse: string; statut: string; dureeMs: number; ip: string; agent: string; compte: string };
 async function journaliser(e: EntreeJournal) {
   try {
     await authAdmin().from("assistant_logs").insert({
@@ -59,6 +60,7 @@ async function journaliser(e: EntreeJournal) {
       duree_ms: e.dureeMs,
       ip: e.ip.slice(0, 100),
       user_agent: e.agent.slice(0, 300),
+      compte: e.compte.slice(0, 200),
     });
   } catch { /* journal best effort : jamais bloquer la réponse */ }
 }
@@ -72,6 +74,11 @@ export async function POST(req: Request) {
 
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
   if (ip && !autorise(ip)) return NextResponse.json({ error: "trop_de_questions" }, { status: 429 });
+
+  // Réservé aux comptes connectés (CDC) : la session vient de l'en-tête
+  // Authorization posée par le menu (cookie dp-firebase côté client).
+  const compte = await utilisateur(req);
+  if (!compte) return NextResponse.json({ error: "connexion_requise" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 
   let messages: { role: string; content: string }[] = [];
   try {
@@ -124,10 +131,10 @@ export async function POST(req: Request) {
       break;
     }
     if (!texte.trim()) throw new Error();
-    void journaliser({ question, reponse: texte, statut: "ok", dureeMs: Date.now() - debut, ip, agent });
+    void journaliser({ question, reponse: texte, statut: "ok", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "" });
     return NextResponse.json({ reponse: texte, sources: sources.slice(0, 4) }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent });
+    void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "" });
     return NextResponse.json({ error: "assistant_indisponible" }, { status: 502 });
   }
 }
