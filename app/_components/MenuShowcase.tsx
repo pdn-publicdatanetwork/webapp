@@ -456,13 +456,32 @@ function VignetteResultat({ resultat }: { resultat: Resultat }) {
       </span>
     );
   if (resultat.logo)
-    return (
-      <span className="vignette logo">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={resultat.logo} alt="" loading="lazy" />
-      </span>
-    );
+    return <VignetteLogo logo={resultat.logo} icone={ICONE_CATEGORIE[resultat.groupe] ?? "journal"} />;
   return <span className="vignette" aria-hidden="true">{ICONES[ICONE_CATEGORIE[resultat.groupe] ?? "journal"]}</span>;
+}
+
+// Vignette logo avec repli : un fichier manquant (logo de parti pas encore
+// déposé, contour absent) retombe sur le pictogramme de la catégorie.
+function VignetteLogo({ logo, icone }: { logo: string; icone: Icone }) {
+  const [echec, setEchec] = useState(false);
+  if (echec) return <span className="vignette" aria-hidden="true">{ICONES[icone]}</span>;
+  return (
+    <span className="vignette logo">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={logo} alt="" loading="lazy" onError={() => setEchec(true)} />
+    </span>
+  );
+}
+
+function VisuelLogo({ logo, icone }: { logo?: string; icone: Icone }) {
+  const [echac, setEchec] = useState(false);
+  if (!logo || echec) return <div className="visuel" aria-hidden="true">{ICONES[icone]}</div>;
+  return (
+    <div className="visuel visuel-blanc">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={logo} alt="" loading="lazy" onError={() => setEchec(true)} />
+    </div>
+  );
 }
 
 // Aperçu enrichi d’un parlementaire : équipe en exercice et derniers
@@ -713,7 +732,7 @@ function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quit
     return (
       <>
         <p className="sur-titre">Parti politique</p>
-        <div className="visuel" aria-hidden="true">{ICONES.drapeau}</div>
+        <VisuelLogo logo={r.logo} icone="drapeau" />
         <h3>{r.libelle}</h3>
         {r.detail && <p>{r.detail}</p>}
         <p>Ses élus et leurs équipes, dans toutes les chambres.</p>
@@ -741,7 +760,7 @@ function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quit
     return (
       <>
         <p className="sur-titre">Département</p>
-        <div className="visuel" aria-hidden="true">{ICONES.carte}</div>
+        <VisuelLogo logo={r.logo} icone="carte" />
         <h3>{r.libelle}</h3>
         <p>Ses députés, sénateurs et députés européens, avec leurs équipes.</p>
         {cta("Voir les élus du département")}
