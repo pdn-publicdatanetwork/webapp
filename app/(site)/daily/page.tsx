@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./daily.css";
 import OutilsCalendrier from "./OutilsCalendrier";
+import ReseauxSociaux from "@/app/_components/ReseauxSociaux";
 import { dateTitre, derniersJours, joursPublies, type Jour } from "@/lib/daily";
 
 export const metadata: Metadata = {
@@ -50,8 +51,7 @@ function Edition({ j, vedette }: { j: Jour; vedette?: boolean }) {
       </span>
       <span className="daily-info">
         <strong>{jourSemaine}</strong>
-        <span>{j.n} mouvement{j.n > 1 ? "s" : ""}</span>
-        <span className="daily-fleche" aria-hidden="true">→</span>
+        <span className="daily-compte">{j.n} mouvement{j.n > 1 ? "s" : ""}</span>
         <span className="daily-chambres">
           {chambres.map((c) => (
             <span key={c.cle} className={"daily-chambre " + c.classe}>
@@ -64,9 +64,10 @@ function Edition({ j, vedette }: { j: Jour; vedette?: boolean }) {
   );
 }
 
-// Un mois du calendrier : seules les dates publiées sont cliquables,
-// surlignées en jaune ; les autres restent neutres.
-function Mois({ mois, jours }: { mois: string; jours: Map<string, Jour> }) {
+// Un mois du calendrier (recette du 12/12/2026) : trois états (édition
+// publiée surlignée, date sans édition neutre, date future atténuée) et
+// nombre de mouvements au survol d'une édition.
+function Mois({ mois, jours, aujourdhui }: { mois: string; jours: Map<string, Jour>; aujourdhui: string }) {
   const [a, m] = mois.split("-").map(Number);
   const premier = new Date(Date.UTC(a, m - 1, 1));
   const nb = new Date(Date.UTC(a, m, 0)).getUTCDate();
@@ -83,12 +84,17 @@ function Mois({ mois, jours }: { mois: string; jours: Map<string, Jour> }) {
           if (j === null) return <span key={"vide" + k} />;
           const d = mois + "-" + String(j).padStart(2, "0");
           const jour = jours.get(d);
-          if (!jour) return <span key={d} className="daily-jour">{j}</span>;
+          if (!jour) return <span key={d} className={"daily-jour" + (d > aujourdhui ? " avenir" : "")}>{j}</span>;
+          const detail = CHAMBRES_EDITION
+            .filter((c) => jour.parChambre[c.cle] && jour.parChambre[c.cle].n > 0)
+            .map((c) => c.libelle + " : " + jour.parChambre[c.cle].n)
+            .join(", ");
           return (
             <a
               key={d}
               className="daily-jour publie"
               href={"/daily/" + d}
+              title={detail || jour.n + (jour.n > 1 ? " mouvements" : " mouvement")}
               aria-label={"Édition du " + dateTitre(d) + " : " + jour.n + (jour.n > 1 ? " mouvements" : " mouvement")}
             >
               {j}
@@ -106,6 +112,7 @@ export default async function DailyIndex({ searchParams }: Props) {
   let indisponible = false;
   try { recents = await derniersJours(7); } catch { indisponible = true; }
   const courant = new Date().toISOString().slice(0, 7);
+  const aujourdhui = new Date().toISOString().slice(0, 10);
   const reference = demande && MOIS.test(demande) && demande >= PREMIER_MOIS && demande <= courant
     ? demande
     : (recents[0]?.date ?? courant).slice(0, 7);
@@ -144,10 +151,10 @@ export default async function DailyIndex({ searchParams }: Props) {
 
       <section className="daily-section" aria-labelledby="daily-calendrier-titre">
         <h2 id="daily-calendrier-titre">Calendrier</h2>
-        <p className="meta">Sélectionnez une date surlignée pour consulter les mouvements publiés ce jour-là. Archives depuis 2015.</p>
+        <p className="meta">Sélectionnez une date surlignée pour consulter les mouvements publiés ce jour-là.</p>
         <OutilsCalendrier reference={reference} courant={courant} premier={PREMIER_MOIS} />
         <div className="daily-calendrier">
-          {[...affiches].reverse().map((m) => <Mois key={m} mois={m} jours={jours} />)}
+          {[...affiches].reverse().map((m) => <Mois key={m} mois={m} jours={jours} aujourdhui={aujourdhui} />)}
         </div>
         <div className="daily-legende">
           <span className="daily-echantillon" aria-hidden="true"></span>
@@ -157,25 +164,15 @@ export default async function DailyIndex({ searchParams }: Props) {
 
       <section className="daily-abonnement" aria-labelledby="daily-abonnement-titre">
         <div>
-          <h2 id="daily-abonnement-titre">Recevoir le Daily</h2>
-          <p>Le récapitulatif de chaque matin, directement chez vous. S&apos;il n&apos;y a aucun mouvement, aucun message.</p>
+          <h2 id="daily-abonnement-titre">Recevoir le Daily et le Weekly</h2>
+          <p>Recevez les mouvements qui vous intéressent, chaque jour ou chaque semaine.</p>
         </div>
         <a className="daily-cta" href="/alertes">Configurer mes alertes <span aria-hidden="true">→</span></a>
       </section>
 
       <section className="daily-reseaux" aria-labelledby="daily-reseaux-titre">
         <h2 id="daily-reseaux-titre">Lire le Daily sur les réseaux sociaux</h2>
-        <nav className="daily-reseaux-liens" aria-label="Le Daily sur les réseaux sociaux">
-          <a href="https://x.com/DataParl_fr" aria-label="Lire le Daily sur X" title="X" target="_blank" rel="noopener noreferrer">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.4l-5-7.5L5.2 22H2l8.2-9.4L.8 2h6.6l4.6 6.9L18.9 2Zm-1.1 18h1.7L6.5 4H4.7z" /></svg>
-          </a>
-          <a href="https://bsky.app/profile/dataparl.bsky.social" aria-label="Lire le Daily sur Bluesky" title="Bluesky" target="_blank" rel="noopener noreferrer">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10.8C10.9 8.6 7.9 4.5 5.1 2.5 2.4.6 1.4 1 1 1.3.5 1.6.4 2.5.4 3c0 .6.3 5.5.5 6.2.7 2.6 3.2 3.5 5.6 3.2-3.5.5-6.6 1.8-2.5 6.4 4.5 4.7 6.2-1 8-4.4 1.8 3.4 3.5 9.1 8 4.4 4.1-4.6 1-5.9-2.5-6.4 2.4.3 4.9-.6 5.6-3.2.2-.7.5-5.6.5-6.2 0-.5-.1-1.4-.6-1.7-.4-.3-1.4-.7-4.1 1.2-2.8 2-5.8 6.1-6.9 8.3Z" /></svg>
-          </a>
-          <a href="https://t.me/s/dataparl_daily" aria-label="Lire le Daily sur Telegram" title="Telegram" target="_blank" rel="noopener noreferrer">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.8 3.2 2.4 10.7c-1.3.5-1.3 1.2-.2 1.5l5 1.6 11.6-7.3c.5-.3 1-.1.6.2l-9.4 8.5-.4 5c.6 0 .8-.3 1.1-.6l2.4-2.3 5 3.7c.9.5 1.5.2 1.7-.9l3.3-15.5c.3-1.3-.5-1.8-1.3-1.4Z" /></svg>
-          </a>
-        </nav>
+        <ReseauxSociaux />
       </section>
     </>
   );

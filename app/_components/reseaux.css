@@ -1,0 +1,10 @@
+/* Réseaux sociaux du Daily : composant commun /daily et /alertes, logos
+   seuls, sans pastille ni bordure ni fond (recette du 12/12/2026). */
+
+.reseaux-sociaux { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; }
+.reseaux-sociaux a { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; color: var(--ink); }
+.reseaux-sociaux svg { width: 23px; height: 23px; fill: currentColor; }
+.reseaux-sociaux a:hover { color: #b38300; }
+html.dark .reseaux-sociaux a:hover { color: var(--jaune); }
+
+/* Recette du 12/12/2026 : logos seuls, sans pastille ni fond. */
