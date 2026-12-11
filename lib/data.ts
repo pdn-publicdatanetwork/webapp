@@ -142,6 +142,11 @@ export type Elu = { chambre: Mouvement["chambre"]; cle: string; id: string; nom:
 // tuple des colonnes de la cle, dans l'ordre du tri. Les valeurs sont
 // entre guillemets : une clef peut contenir virgules ou parenthèses,
 // que PostgREST lirait littéralement sinon.
+// Correctif du 11/12 : la valeur sert de paramètre « or » de PostgREST,
+// qui attend une liste de conditions entre parenthèses, jamais un arbre
+// « or(...) ». L'enveloppe or( rendait chaque page au-delà de la première
+// invalide (HTTP 400 « unexpected or ») : referentiel() échouait toujours,
+// et avec lui les outils de l'Assistant qui résolvent un élu par son id.
 function apresCurseur(colonnes: string[], valeurs: string[]): string {
   const v = (s: string) => `"${s.replace(/"/g, "")}"`;
   const branches: string[] = [];
@@ -149,7 +154,7 @@ function apresCurseur(colonnes: string[], valeurs: string[]): string {
     const memes = colonnes.slice(0, i).map((c, j) => `${c}.eq.${v(valeurs[j])}`);
     branches.push([...memes, `${colonnes[i]}.gt.${v(valeurs[i])}`].join(","));
   }
-  return branches.length === 1 ? branches[0] : `or(${branches.map((b) => `and(${b})`).join(",")})`;
+  return branches.length === 1 ? branches[0] : `(${branches.map((b) => `and(${b})`).join(",")})`;
 }
 
 // PostgREST plafonne chaque réponse (1 000 lignes par défaut) : on pagine.
