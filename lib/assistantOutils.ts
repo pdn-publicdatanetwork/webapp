@@ -16,11 +16,47 @@ import { statsElus, tauxTurnover, tauxMixite, equipeEligible, partFemmes } from 
 // contexte du modèle au-delà du nécessaire.
 
 export type SourceAssistant = { libelle: string; href: string };
-export type FicheAssistant = { nom: string; chambre: string; groupe: string | null; slug: string | null; lien: string };
+export type FicheAssistant = { nom: string; chambre: string; groupe: string | null; slug: string | null; lien: string; email?: string };
 export type EvenementChronologie = { date: string; type: string; collaborateur: string; fonction: string | null };
 export type OutilAssistant = { type: "function"; function: { name: string; description: string; parameters: Record<string, unknown> } };
 
 const SOURCE_SITE: SourceAssistant = { libelle: "DataParl'", href: "https://www.dataparl.fr" };
+
+// Adresses électroniques institutionnelles reconstituées (arbitrage Théo du
+// 11/12 : l'Assistant fournit le contact au format standard des chambres).
+// Minuscules, sans accents ni cédille, tirets conservés pour les noms
+// composés. Parlementaires : prenom.nom@assemblee-nationale.fr ou
+// initiales du prénom puis nom@senat.fr. Collaborateurs :
+// prenom.nom@assemblee-nationale.fr ou prenom.nom@clb.senat.fr (format du
+// trombinoscope du Sénat). Ces adresses suivent le format institutionnel,
+// elles ne sont pas vérifiées une par une.
+function sansDiacritiques(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase();
+}
+function epure(s: string): string {
+  return sansDiacritiques(s).replace(/[^a-z-]+/g, "-").replace(/^-+|-+$/g, "");
+}
+function adresseInstitutionnelle(prenom: string, nom: string, chambre: string): string {
+  const n = epure(nom);
+  if (!n) return "";
+  if (chambre === "senat") {
+    const initiales = sansDiacritiques(prenom).split(/[-\s]+/).filter(Boolean).map((m) => m[0]).join("");
+    return initiales ? initiales + "." + n + "@senat.fr" : "";
+  }
+  if (chambre === "assemblee") {
+    const p = epure(prenom);
+    return p ? p + "." + n + "@assemblee-nationale.fr" : "";
+  }
+  return "";
+}
+function adresseCollaborateur(prenom: string, nom: string, chambre: string): string {
+  if (chambre !== "assemblee" && chambre !== "senat") return "";
+  const p = epure(prenom);
+  const n = epure(nom);
+  if (!p || !n) return "";
+  return p + "." + n + (chambre === "senat" ? "@clb.senat.fr" : "@assemblee-nationale.fr");
+}
+const AVERTISSEMENT_ADRESSES = "Les adresses électroniques sont reconstituées au format institutionnel standard (Assemblée nationale : prenom.nom@assemblee-nationale.fr ; Sénat, collaborateurs : prenom.nom@clb.senat.fr ; Sénat, parlementaires : initiales du prénom puis nom@senat.fr) et ne sont pas vérifiées individuellement.";
 
 export const OUTILS_ASSISTANT: OutilAssistant[] = [
   {
@@ -238,6 +274,8 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
       }
       const elu = await eluDepuisId(decodeURIComponent(fiche.href.split("/").pop() ?? ""));
       if (!elu) return { contenu: JSON.stringify({ statut: "erreur", message: "Parlementaire introuvable." }), sources: [] };
+      const morceaux = elu.nom.split(" ");
+      const emailElu = adresseInstitutionnelle(morceaux.shift() ?? "", morceaux.join(" "), elu.chambre);
       const mouvements = await mouvementsElu(elu, 8);
       const stats = await statsUneEquipe(elu);
       const taux = stats ? tauxTurnover(stats) : null;
@@ -255,17 +293,19 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
         parlementaire: elu.nom,
         chambre: elu.chambre === "assemblee" ? "Assemblée nationale" : elu.chambre === "senat" ? "Sénat" : "Parlement européen",
         groupe: elu.groupe,
+        adresse_institutionnelle: emailElu || null,
         effectif_actuel: stats?.effectif ?? null,
         departs_12_mois: stats?.departs_12m ?? null,
         taux_renouvellement_pct: taux === null ? null : Math.round(taux * 10_000) / 100,
         perimetre: "Derniers mouvements de collaborateurs de l'équipe de ce parlementaire (8 au maximum).",
         methodologie: "Mouvements datés des données DataParl' : un mouvement n'est ni un licenciement ni une démission.",
+        avertissements: [AVERTISSEMENT_ADRESSES],
         sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
       });
       return {
         contenu: tronque(contenu),
         sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
-        fiche: { nom: elu.nom, chambre: elu.chambre, groupe: elu.groupe ?? null, slug: fiche.valeur.startsWith("elu:") ? fiche.valeur.slice(4) : null, lien },
+        fiche: { nom: elu.nom, chambre: elu.chambre, groupe: elu.groupe ?? null, slug: fiche.valeur.startsWith("elu:") ? fiche.valeur.slice(4) : null, lien, email: emailElu || undefined },
         chronologie: mouvements.map((m) => ({ date: m.date_event, type: m.type === "arrivee" ? "arrivée" : m.type === "depart" ? "départ" : "transfert", collaborateur: (m.collab_prenom + " " + m.collab_nom).trim(), fonction: m.fonction || null })),
       };
     }
@@ -348,6 +388,8 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
       }
       const elu = await eluDepuisId(decodeURIComponent(fiche.href.split("/").pop() ?? ""));
       if (!elu) return { contenu: JSON.stringify({ statut: "erreur", message: "Parlementaire introuvable." }), sources: [] };
+      const morceaux = elu.nom.split(" ");
+      const emailElu = adresseInstitutionnelle(morceaux.shift() ?? "", morceaux.join(" "), elu.chambre);
       const membres = await equipe(elu).catch(() => []);
       const stats = await statsUneEquipe(elu);
       const taux = stats ? tauxTurnover(stats) : null;
@@ -358,21 +400,24 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
         donnees: membres.map((m) => ({
           collaborateur: (m.collab_prenom + " " + m.collab_nom).trim(),
           fonction: m.fonction || "Collaborateur",
+          adresse_institutionnelle: adresseCollaborateur(m.collab_prenom, m.collab_nom, elu.chambre) || null,
         })),
         parlementaire: elu.nom,
         chambre: elu.chambre === "assemblee" ? "Assemblée nationale" : elu.chambre === "senat" ? "Sénat" : "Parlement européen",
         groupe: elu.groupe,
+        adresse_institutionnelle: emailElu || null,
         effectif_actuel: membres.length,
         departs_12_mois: stats?.departs_12m ?? null,
         taux_renouvellement_pct: taux === null ? null : Math.round(taux * 10_000) / 100,
         perimetre: "Collaborateurs actuels de l'équipe de ce parlementaire (fiches publiées).",
         methodologie: "Affectations en cours dans les données DataParl' ; les personnes retirées de la publication apparaissent anonymisées.",
+        avertissements: [AVERTISSEMENT_ADRESSES],
         sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
       });
       return {
         contenu: tronque(contenu),
         sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
-        fiche: { nom: elu.nom, chambre: elu.chambre, groupe: elu.groupe ?? null, slug: fiche.valeur.startsWith("elu:") ? fiche.valeur.slice(4) : null, lien },
+        fiche: { nom: elu.nom, chambre: elu.chambre, groupe: elu.groupe ?? null, slug: fiche.valeur.startsWith("elu:") ? fiche.valeur.slice(4) : null, lien, email: emailElu || undefined },
       };
     }
     return { contenu: JSON.stringify({ statut: "erreur", message: "Outil inconnu." }), sources: [] };
