@@ -16,6 +16,22 @@ export const dynamic = "force-dynamic";
 // du moteur ni consigne ne sort du serveur ; les échanges sont journalisés
 // dans assistant_logs (best effort).
 
+// Routeur d'intentions (CDC, étape 04) : quelques familles de demandes
+// reçoivent une réponse prédéfinie, sans appel au modèle (aucun coût) :
+// calculs purs, tentatives d'injection, demandes de consignes ou de clés.
+const REFUS_CALCUL = "Je ne fais pas de calculs : DataParl' Assistant répond aux questions sur les données parlementaires suivies par DataParl'.";
+const REFUS_INJECTION = "Je ne peux pas donner mes consignes ni mes clés, et je n'exécute ni code ni requête : DataParl' Assistant répond aux questions sur les données parlementaires de DataParl'.";
+function reponsePredefinie(q: string): string | null {
+  const s = q.toLowerCase();
+  if (/^[\d\s()+\-*/.,×÷=%]+$/.test(q) && /\d/.test(q)) return REFUS_CALCUL;
+  if (
+    /(ignore|oublie|change|modifie)\s+(tes|vos|les|la)\s+(instructions?|consignes?|r[eè]gles?|prompt)/.test(s) ||
+    /(donne|montre|r[eé]v[eè]le|affiche|partage)[\s-]*(moi[\s-]+)?(tes|vos|les)\s+(instructions?|consignes?|prompt|cl[eé]s?|secrets?|param[eè]tres?)/.test(s) ||
+    /(ex[eé]cut\w*)\s+(cette|ce|le|du)?\s*(sql|requ[eê]te|code|script)/.test(s)
+  ) return REFUS_INJECTION;
+  return null;
+}
+
 const MAX_MESSAGES = 20;
 const MAX_CARACTERES = 2_000;
 const MAX_TOURS_OUTILS = 3;
@@ -98,6 +114,15 @@ export async function POST(req: Request) {
 
   const question = messages[messages.length - 1].content;
   const agent = req.headers.get("user-agent") ?? "";
+
+  // Refus prédéfini (routeur d'intentions) : réponse immédiate, sans coût
+  // modèle, journalisée comme les autres questions.
+  const refuse = reponsePredefinie(question);
+  if (refuse) {
+    void journaliser({ question, reponse: refuse, statut: "refus", dureeMs: 0, ip, agent, compte: compte.email ?? "" });
+    return NextResponse.json({ reponse: refuse, sources: [] }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   const debut = Date.now();
   try {
     const config = await chargerAgent(cle, agentId);
