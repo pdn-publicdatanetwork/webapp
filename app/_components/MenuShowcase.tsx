@@ -494,6 +494,65 @@ function EquipeElu({ slug }: { slug: string }) {
   );
 }
 
+// Aperçu enrichi d'un collaborateur : employeur en exercice (portrait,
+// fonction, date d'arrivée) et rattachements précédents, chargés à la
+// demande (route /api/apercu?collab=) et mis en cache pour la durée de la
+// visite, comme l'équipe d'un parlementaire.
+type ApercuCollab = { actif: boolean; employeur: { nom: string; chambre: string; fonction: string; debut: string; slug: string | null } | null; rattachements: { nom: string; chambre: string; fonction: string; debut: string; fin: string }[] };
+const cacheApercuCollab = new Map<string, Promise<ApercuCollab | null>>();
+function apercuCollab(slug: string) {
+  if (!cacheApercuCollab.has(slug)) {
+    cacheApercuCollab.set(slug, fetch("/api/apercu?collab=" + encodeURIComponent(slug)).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  }
+  return cacheApercuCollab.get(slug)!;
+}
+
+function ParcoursCollab({ slug }: { slug: string }) {
+  const [donnees, setDonnees] = useState<ApercuCollab | null | undefined>();
+  useEffect(() => {
+    let vivant = true;
+    setDonnees(undefined);
+    apercuCollab(slug).then((d) => { if (vivant) setDonnees(d); });
+    return () => { vivant = false; };
+  }, [slug]);
+  if (donnees === undefined) return <p className="zone-charge">Chargement en cours…</p>;
+  if (!donnees) return null;
+  const date = (s: string) => new Date(s).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  const employeur = donnees.employeur;
+  return (
+    <>
+      {employeur && (
+        <>
+          <h4>Employeur en exercice</h4>
+          <div className="tete-entite employeur-apercu">
+            {employeur.slug && employeur.chambre
+              ? <PhotoElu chambre={employeur.chambre} slug={employeur.slug} nom={employeur.nom} classe="photo-identite" />
+              : <span className="vignette" aria-hidden="true">{ICONES.gens}</span>}
+            <div className="identite-entite">
+              <strong>{employeur.nom}</strong>
+              <small>{employeur.fonction}</small>
+              {employeur.debut && <small>Depuis {date(employeur.debut)}</small>}
+            </div>
+          </div>
+        </>
+      )}
+      {donnees.rattachements.length > 0 && (
+        <>
+          <h4>Rattachements précédents</h4>
+          <ul className="mouvements-apercu parcours-apercu">
+            {donnees.rattachements.map((p, i) => (
+              <li key={i}>
+                <span><em>{p.fonction}</em> {p.nom}</span>
+                <small>{date(p.debut)} → {p.fin ? date(p.fin) : "en cours"}</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
 // « Les plus consultés » : cinq pages au maximum, aucun compteur affiché,
 // seul l'ordre l'est. Les épingles de la rédaction passent en tête ; sans
 // statistiques exploitables, la sélection de la rédaction remplace le
@@ -593,6 +652,7 @@ function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quit
         <div className="visuel" aria-hidden="true">{ICONES.gens}</div>
         <h3>{r.libelle}</h3>
         {r.detail && <p>{r.detail}</p>}
+        {r.valeur.startsWith("collab:") && <ParcoursCollab slug={r.valeur.slice(7)} />}
         {cta("Consulter la fiche")}
       </>
     );
