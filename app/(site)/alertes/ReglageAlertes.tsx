@@ -7,13 +7,16 @@ import { CHAMBRE_LONG, nomAffiche, prenomNom } from "@/lib/format";
 import { libelleParti } from "@/lib/partisNoms";
 import { sessionActuelle } from "@/lib/supabaseBrowser";
 
-// Configuration des alertes, design v6 de la maquette dataparl-alertes-v6 :
-// formulaire à gauche, récapitulatif « Votre alerte » à droite mis à jour en
-// temps réel. Sélection personnalisée par autocomplétion dans les
-// référentiels (parlementaires, groupes, partis, commissions), jamais de
-// saisie libre enregistrée. Aucune donnée de démonstration : les préférences
-// existantes sont restaurées après connexion et l'enregistrement ne
-// confirme qu'après succès serveur.
+// Configuration des alertes, maquette dataparl-alertes-v6, recette du
+// 12/12/2026 : formulaire à gauche, récapitulatif « Votre alerte » à
+// droite mis à jour en temps réel (intitulés sans majuscules, bouton sans
+// flèche, adresse de réception affichée). Les chambres sont trois
+// options fixes : cases à cocher, plus de sélection assistée. La
+// sélection personnalisée reste par autocomplétion dans les référentiels
+// (parlementaires, groupes, partis, commissions), jamais de saisie
+// libre, avec logique inclusive entre les critères côté envoi. Un
+// abonné actif retrouve ses CGU et son consentement déjà donnés : une
+// simple modification n'en demande pas de nouvelles.
 
 type Elu = { chambre: string; cle: string; nom: string; groupe: string };
 type EluCompact = { s: string; p: string; n: string; c: string };
@@ -43,7 +46,6 @@ export default function ReglageAlertes() {
   const [elus, setElus] = useState<Elu[]>([]);
   const [compacts, setCompacts] = useState<EluCompact[]>([]);
   const [raz, setRaz] = useState(0);
-  const [chambreChoisie, setChambreChoisie] = useState("");
   const [cgu, setCgu] = useState(false);
   const [consent, setConsent] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; t: string } | null>(null);
@@ -74,6 +76,9 @@ export default function ReglageAlertes() {
           partis: a.partis ?? [],
           commissions: a.commissions ?? [],
         });
+        // Abonné actif : CGU et consentement déjà acceptés, une simple
+        // modification ne redemande pas de confirmation.
+        if (a.actives) { setCgu(true); setConsent(true); }
       });
   }, [session]);
 
@@ -113,14 +118,16 @@ export default function ReglageAlertes() {
     setR({ ...r, frequences: r.frequences.includes(f) ? r.frequences.filter((x) => x !== f) : [...r.frequences, f] });
   const basculerType = (v: string) =>
     setR({ ...r, types: r.types.includes(v) ? r.types.filter((x) => x !== v) : [...r.types, v] });
+  const basculerChambre = (c: string) =>
+    setR({ ...r, chambres: r.chambres.includes(c) ? r.chambres.filter((x) => x !== c) : [...r.chambres, c] });
   const ajouter = (k: "groupes" | "elus" | "partis" | "commissions", v: string) => {
     if (v && !r[k].includes(v)) setR({ ...r, [k]: [...r[k], v] });
     setRaz((n) => n + 1);
   };
   const retirer = (k: "groupes" | "elus" | "partis" | "commissions", v: string) =>
     setR({ ...r, [k]: r[k].filter((x) => x !== v) });
-  // « Tous les élus » vide la sélection personnalisée : côté stockage,
-  // l'absence d'entité suivie signifie bien « tous ».
+  // « Tous les parlementaires » vide la sélection personnalisée : côté
+  // stockage, l'absence d'entité suivie signifie bien « tous ».
   const choisirPortee = (perso: boolean) => {
     if (!perso) setR({ ...r, groupes: [], elus: [], partis: [], commissions: [] });
   };
@@ -151,7 +158,7 @@ export default function ReglageAlertes() {
   if (r.groupes.length) morceaux.push("Groupes : " + r.groupes.map(libelleGroupe).join(", "));
   if (r.partis.length) morceaux.push("Partis : " + r.partis.map((p) => libelleParti(p)).join(", "));
   if (r.commissions.length) morceaux.push("Commissions : " + r.commissions.map(libelleCommission).join(", "));
-  const textePortee = !scopePerso ? "Tous les élus" : (morceaux.join(" / ") || "Sélection à préciser");
+  const textePortee = !scopePerso ? "Tous les parlementaires" : (morceaux.join(" / ") || "Sélection à préciser");
 
   return (
     <div className="alertes-disposition">
@@ -173,38 +180,22 @@ export default function ReglageAlertes() {
 
         <div className="alertes-etape">
           <h3>Quelles chambres suivre ?</h3>
-          <label className="alertes-libelle" htmlFor="alerte-chambre">Chambres parlementaires</label>
-          <div className="alertes-saisie">
-            <select id="alerte-chambre" className="alertes-champ" value={chambreChoisie}
-              onChange={(e) => setChambreChoisie(e.target.value)}>
-              <option value="">Choisir une chambre</option>
-              {CHAMBRES.filter((c) => !r.chambres.includes(c)).map((c) => (
-                <option key={c} value={c}>{CHAMBRE_LONG[c] ?? c}</option>
-              ))}
-            </select>
-            <button type="button" className="alertes-ajout"
-              disabled={!chambreChoisie || r.chambres.length >= 3}
-              onClick={() => { setR({ ...r, chambres: [...r.chambres, chambreChoisie] }); setChambreChoisie(""); }}>
-              Ajouter
-            </button>
-          </div>
-          <div className="alertes-tags" aria-live="polite">
-            {r.chambres.map((c) => (
-              <span key={c} className="alertes-tag">{CHAMBRE_LONG[c] ?? c}
-                <button type="button" aria-label={"Retirer " + (CHAMBRE_LONG[c] ?? c)}
-                  onClick={() => setR({ ...r, chambres: r.chambres.filter((x) => x !== c) })}>×</button>
-              </span>
+          <div className="alertes-cases">
+            {CHAMBRES.map((c) => (
+              <label key={c}>
+                <input type="checkbox" checked={r.chambres.includes(c)} onChange={() => basculerChambre(c)} />
+                <span>{CHAMBRE_LONG[c] ?? c}</span>
+              </label>
             ))}
           </div>
-          <p className="alertes-aide">Ajoutez les chambres souhaitées, une par une (3 maximum).</p>
         </div>
 
         <div className="alertes-etape">
           <h3>Qui souhaitez-vous suivre ?</h3>
           <p>Suivez tous les élus des chambres sélectionnées ou affinez votre sélection.</p>
           <div className="alertes-cases">
-            <label><input type="radio" name="alerte-portee" checked={!scopePerso} onChange={() => choisirPortee(false)} /> Tous les élus</label>
-            <label><input type="radio" name="alerte-portee" checked={scopePerso} onChange={() => choisirPortee(true)} /> Sélection personnalisée</label>
+            <label><input type="radio" name="alerte-portee" checked={!scopePerso} onChange={() => choisirPortee(false)} /> <span>Tous les parlementaires</span></label>
+            <label><input type="radio" name="alerte-portee" checked={scopePerso} onChange={() => choisirPortee(true)} /> <span>Personnaliser ma sélection</span></label>
           </div>
           {scopePerso && (
             <div>
@@ -263,7 +254,7 @@ export default function ReglageAlertes() {
           <h3>Quels mouvements ?</h3>
           <div className="alertes-cases">
             {TYPES.map((t) => (
-              <label key={t.v}><input type="checkbox" checked={r.types.includes(t.v)} onChange={() => basculerType(t.v)} /> {t.l}</label>
+              <label key={t.v}><input type="checkbox" checked={r.types.includes(t.v)} onChange={() => basculerType(t.v)} /> <span>{t.l}</span></label>
             ))}
           </div>
         </div>
@@ -277,7 +268,7 @@ export default function ReglageAlertes() {
             </label>
             <label>
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-              <span>J&apos;accepte de recevoir ces alertes par email. Je pourrai me désinscrire à tout moment, en un clic, depuis chaque message.</span>
+              <span>J&apos;accepte de recevoir ces alertes par e-mail. Je pourrai me désinscrire à tout moment, en un clic, depuis chaque message.</span>
             </label>
           </div>
         </div>
@@ -294,18 +285,20 @@ export default function ReglageAlertes() {
           <dd>{textePortee}</dd>
           <dt>Mouvements</dt>
           <dd>{texteTypes}</dd>
+          <dt>Adresse de réception</dt>
+          <dd>{session.user.email ?? ""}</dd>
         </dl>
         <button type="button" className="alertes-bouton" disabled={!pret || enCours} onClick={() => enregistrer(true)}>
-          {r.actives ? "Mettre à jour mes préférences" : "Enregistrer mes préférences"} <span aria-hidden="true">→</span>
+          {r.actives ? "Mettre à jour mes préférences" : "Enregistrer mes préférences"}
         </button>
         {r.actives && (
           <button type="button" className="alertes-bouton alertes-bouton-secondaire" disabled={enCours} onClick={() => enregistrer(false)}>
             Désactiver mes alertes
           </button>
         )}
-        <p className={"alertes-statut" + (message ? (message.ok ? " ok" : " erreur") : "")} role="status">
-          {message ? message.t : "Alertes envoyées à " + (session.user.email ?? "") + (r.actives ? ", actives." : ", inactives.")}
-        </p>
+        {message
+          ? <p className={"alertes-statut" + (message.ok ? " ok" : " erreur")} role="status">{message.t}</p>
+          : <p className="alertes-note">Vous pourrez modifier vos préférences à tout moment depuis Mon espace.</p>}
       </aside>
     </div>
   );
