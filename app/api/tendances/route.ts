@@ -65,8 +65,10 @@ async function chargerContexte(): Promise<Contexte> {
 async function resoudre(chemin: string, contexte: Contexte): Promise<Resultat | null> {
   const c = propre(chemin);
   if (!/^\/[a-z0-9/_-]{1,200}$/i.test(c)) return null;
-  const page = contexte.pages.find((p) => propre(p.href) === c) ?? COURTS.find((p) => propre(p.href) === c);
-  if (page) return { ...page };
+  const page = contexte.pages.find((p) => propre(p.href) === c);
+  if (page) return { valeur: "page:" + page.href, libelle: page.libelle, detail: page.detail, href: page.href, groupe: "Pages" };
+  const court = COURTS.find((p) => propre(p.href) === c);
+  if (court) return { ...court };
   const chambre = CHAMBRES.find((x) => propre(x.href) === c);
   if (chambre) return { valeur: "chambre:" + chambre.href, libelle: chambre.libelle, detail: "Chambre parlementaire", groupe: "Chambres", href: chambre.href };
   const mElu = c.match(/^\/parlementaires\/([A-Za-z0-9._-]{1,120})$/);
