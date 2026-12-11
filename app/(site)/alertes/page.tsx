@@ -1,83 +1,40 @@
 import type { Metadata } from "next";
-import { decaler, messageAlerte, type MvtAlerte } from "@/lib/alertes";
-import { COLONNES_PUBLIQUES, dataQuery } from "@/lib/data";
-import { gabarit } from "@/lib/gabarit";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import "./alertes.css";
 import ReglageAlertes from "./ReglageAlertes";
 
 export const metadata: Metadata = {
   title: "Alertes par email",
-  description: "Recevez un email dès qu'un collaborateur arrive ou quitte l'équipe d'un élu que vous suivez. Gratuit, une alerte par jour au plus, désinscription en un clic.",
+  description: "Configurez vos alertes par e-mail : choisissez vos récapitulatifs (Daily ou Weekly), vos chambres et votre sélection personnalisée de parlementaires, groupes, partis et commissions. Désinscription en un clic.",
   alternates: { canonical: "/alertes" },
 };
-export const revalidate = 3600;
 
-// Aperçus construits avec de vrais mouvements récents, rendus par le même
-// code que les alertes envoyées (lib/alertes.ts).
-async function apercus(): Promise<{ quotidien: string; hebdo: string; jour: string } | null> {
-  const p = new URLSearchParams({ select: `${COLONNES_PUBLIQUES},elu_origine_cle,elu_origine_id`, order: "date_event.desc,id.asc", limit: "300" });
-  const { rows } = await dataQuery<MvtAlerte>("mouvements", p, 3600);
-  if (!rows.length) return null;
-  const arrivee = rows.find((m) => m.type === "arrivee");
-  const depart = rows.find((m) => m.type === "depart");
-  const deux = [arrivee, depart].filter((m): m is MvtAlerte => !!m);
-  const jour = deux[0]?.date_event ?? rows[0].date_event;
-  // Récapitulatif : les trois groupes les plus actifs de la dernière semaine publiée, deux lignes chacun.
-  const semaine = rows.filter((m) => m.date_event >= decaler(rows[0].date_event, -6));
-  const parGroupe = new Map<string, MvtAlerte[]>();
-  for (const m of semaine) if (m.elu_groupe) parGroupe.set(`${m.chambre}|${m.elu_groupe}`, [...(parGroupe.get(`${m.chambre}|${m.elu_groupe}`) ?? []), m]);
-  const hebdoMvts = [...parGroupe.values()].sort((a, b) => b.length - a.length).slice(0, 3).flatMap((ms) => ms.slice(0, 2));
-  const rendu = (ms: MvtAlerte[], f: "quotidienne" | "hebdomadaire") => {
-    const m = messageAlerte(ms, f, jour);
-    return gabarit({ titre: m.titre, corpsHtml: m.html, edition: m.edition, adressage: { date: jour, pour: "Émilie DURAND" }, lireUrl: "#", pied: "<a href=\"https://www.dataparl.fr/mon-compte\" style=\"color:#4A5670\">Mon compte</a>, <a href=\"#\" style=\"color:#4A5670\">Me désinscrire des alertes</a>, <a href=\"#\" style=\"color:#4A5670\">Mes préférences</a>" });
-  };
-  return { quotidien: rendu(deux, "quotidienne"), hebdo: rendu(hebdoMvts, "hebdomadaire"), jour };
-}
-
-async function abonnes(): Promise<number> {
-  try {
-    const { count } = await authAdmin().from("alert_subscriptions").select("id", { count: "exact", head: true }).eq("active", true);
-    return count ?? 0;
-  } catch { return 0; }
-}
-
-const SEUIL_COMPTEUR = 25; // en dessous, le compteur dessert plus qu'il ne rassure
-
-export default async function Alertes() {
-  const [ap, n] = await Promise.all([apercus().catch(() => null), abonnes()]);
+// Page /alertes, design v6 de la maquette dataparl-alertes-v6 : titre, accès
+// direct à la configuration (formulaire à gauche, récapitulatif à droite),
+// puis les réseaux sociaux en bas. Sans les paragraphes introductifs,
+// l'aperçu d'email et le compteur d'abonnés des versions précédentes.
+export default function Alertes() {
   return (
     <>
-      <h1><span className="surligne">Alertes</span> par email</h1>
-      <p className="lead">
-        Choisissez les élus, groupes, chambres et types de mouvements à suivre : DataParl&apos; vous écrit dès
-        qu&apos;un changement apparaît dans les publications officielles.
-      </p>
-
-      <ul className="atouts">
-        <li><strong>Vérifié chaque matin</strong><span>sur les listes officielles de l&apos;Assemblée nationale, du Sénat et du Parlement européen.</span></li>
-        <li><strong>Daily ou Weekly</strong><span>DataParl&apos; Daily les jours où quelque chose bouge pour vous, ou DataParl&apos; Weekly, le récapitulatif du lundi.</span></li>
-        <li><strong>Gratuit, sans pub dans les mails</strong><span>désinscription en un clic depuis chaque message. <a href="/notice/ads">La publicité du site</a>, en toute transparence.</span></li>
-        {n >= SEUIL_COMPTEUR && <li><strong>{n.toLocaleString("fr-FR")} lecteurs</strong><span>reçoivent déjà leurs alertes.</span></li>}
-      </ul>
-
-      <ReglageAlertes />
-
-      {ap && (
-        <>
-          <h2>À quoi ressemble une alerte</h2>
-          <p className="meta">Aperçus construits avec de vrais mouvements récents, tels qu&apos;ils arriveraient dans votre boîte.</p>
-          <div className="apercus-mail">
-            <figure>
-              <figcaption><strong>DataParl&apos; Daily</strong><span>Chaque matin où ça bouge</span></figcaption>
-              <iframe title="Exemple d'alerte quotidienne" srcDoc={ap.quotidien} sandbox="" loading="lazy" />
-            </figure>
-            <figure>
-              <figcaption><strong>DataParl&apos; Weekly</strong><span>La semaine, rangée par groupe suivi</span></figcaption>
-              <iframe title="Exemple de récapitulatif hebdomadaire" srcDoc={ap.hebdo} sandbox="" loading="lazy" />
-            </figure>
-          </div>
-        </>
-      )}
+      <h1><span className="surligne">Alertes</span> par e-mail</h1>
+      <section aria-labelledby="alertes-config-titre">
+        <h2 id="alertes-config-titre">Configurer mes alertes</h2>
+        <ReglageAlertes />
+      </section>
+      <section className="alertes-bas" aria-labelledby="alertes-reseaux-titre">
+        <h2 id="alertes-reseaux-titre">Lire le Daily sur les réseaux sociaux</h2>
+        <p className="meta">Retrouvez également les publications de DataParl&apos; sur vos réseaux.</p>
+        <nav className="alertes-reseaux" aria-label="Le Daily sur les réseaux sociaux">
+          <a href="https://x.com/DataParl_fr" target="_blank" rel="noopener noreferrer" aria-label="X (Twitter)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.41l-5.8-7.58-6.64 7.58H.47l8.6-9.83L0 1.15h7.59l5.24 6.93 6.07-6.93zm-1.29 19.5h2.04L6.49 3.24H4.3l13.31 17.41z"/></svg>
+          </a>
+          <a href="https://bsky.app/profile/dataparl.bsky.social" target="_blank" rel="noopener noreferrer" aria-label="Bluesky">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 10.85c-1.63-3.13-6.15-8.73-10.3-5.9C-1.9 7.4.63 12.6 3.4 14.7c.3 1.7 1.6 3.25 3.7 4.35-1.1.4-2.2.6-3.2.6-2.1 0-4.9-1-4.9-1s2.7 3.8 6.6 3.8c3.4 0 6.2-2.4 6.4-2.6.2.2 3 2.6 6.4 2.6 3.9 0 6.6-3.8 6.6-3.8s-2.8 1-4.9 1c-1 0-2.1-.2-3.2-.6 2.1-1.1 3.4-2.65 3.7-4.35 3.2-2.1 5.3-7.3 1.7-9.75-4.15-2.83-8.67 2.77-10.3 5.9z"/></svg>
+          </a>
+          <a href="https://t.me/s/dataparl_daily" target="_blank" rel="noopener noreferrer" aria-label="Telegram">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23.9 3.6c-.3-2.2-2.6-2.5-3.9-2.1C16.7 2.7 5.6 6.9 2 8.3c-1.2.5-2.1 1.5-2 2.9.1 1.2 1 2 2.1 2.3l4.4 1.4c.4 1.2 1.6 5 1.9 5.9.1.4.4 1 .9 1.1.5.2 1.1 0 1.5-.4l2.6-2.5 4.5 3.3c1.3.9 3.2.2 3.5-1.4l2.5-17.3z"/></svg>
+          </a>
+        </nav>
+      </section>
     </>
   );
 }

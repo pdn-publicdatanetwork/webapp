@@ -5,7 +5,9 @@ import { authAdmin } from "@/lib/supabaseAdmin";
 import { normalizeEmail } from "@/lib/tokens";
 import { utilisateur } from "@/lib/userAuth";
 
-const Texte = z.string().trim().min(1).max(80).regex(/^[\p{L}\p{N} .'’()/&_-]+$/u);
+// Jusqu'à 100 caractères et « | » : une commission se stocke
+// « chambre|sigle », le sigle du référentiel pouvant atteindre 75 signes.
+const Texte = z.string().trim().min(1).max(100).regex(/^[\p{L}\p{N} .'’()/&_|-]+$/u);
 
 const Corps = z.object({
   actives: z.boolean(),
