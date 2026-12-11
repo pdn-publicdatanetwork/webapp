@@ -75,3 +75,5 @@ a.daily-jour { text-decoration: none; }
   .daily-outils button { padding: 6px 9px; }
   .daily-abonnement { align-items: flex-start; flex-direction: column; gap: 14px; }
 }
+
+/* Relance du typecheck le 12/12/2026. */
