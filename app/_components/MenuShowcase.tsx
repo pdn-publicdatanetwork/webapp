@@ -105,6 +105,9 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [tendances, setTendances] = useState<{ source: string; resultats: Resultat[] } | null>(null);
   const [periodeTendances, setPeriodeTendances] = useState<"24h" | "7j">("7j");
   const [conversationAssistant, setConversationAssistant] = useState(false);
+  // L'Assistant en pleine page : les colonnes du menu laissent la place à
+  // la conversation quand on pose une question.
+  const [assistantPlein, setAssistantPlein] = useState(false);
   const [precedents, setPrecedents] = useState<Resultat[]>([]);
   const [tactile, setTactile] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
@@ -319,7 +322,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const annonce = enCours ? "Recherche en cours" : enRecherche ? (erreur ? "La recherche n'a pas abouti" : nombre ? nombre + " résultat" + (nombre > 1 ? "s" : "") : "Aucun résultat") : "";
 
   return (
-    <div id="menu-showcase" className="menu-showcase" role="dialog" aria-modal="true" aria-label="Menu et recherche DataParl'">
+    <div id="menu-showcase" className={"menu-showcase" + (assistantPlein ? " assistant-plein" : "")} role="dialog" aria-modal="true" aria-label="Menu et recherche DataParl'">
       <p className="sr-only" role="status">{annonce}</p>
       <div className="inner">
         <form className="menu-recherche" role="search" onSubmit={soumettre}>
@@ -330,7 +333,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
           <span className="touche-entree" aria-hidden="true">↵</span>
         </form>
         <div className="menu-layout">
-          <div>
+          <div className="menu-colonnes">
             {enRecherche ? (
               <div className={"resultats-menu" + (enCours ? " en-charge" : "")} ref={zoneResultats} aria-busy={enCours}>
                 {sections.map((s) => (
@@ -413,7 +416,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
           </div>
           {apercu && (
             <aside className="apercu" aria-label="Aperçu" onMouseEnter={annulerRetour}>
-              <BlocAssistant surConversation={setConversationAssistant} />
+              <BlocAssistant surConversation={setConversationAssistant} plein={assistantPlein} surPlein={setAssistantPlein} />
               {apercu.type === "resultat" && precedents.length > 0 && (
                 <button type="button" className="retour-apercu" onClick={retourFiche}>← Retour à la fiche précédente</button>
               )}
@@ -467,7 +470,7 @@ function renduTexteAssistant(texte: string, cle: string): ReactNode[] {
 }
 
 type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[] };
-function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean) => void }) {
+function BlocAssistant({ surConversation, plein, surPlein }: { surConversation?: (actif: boolean) => void; plein?: boolean; surPlein?: (actif: boolean) => void }) {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<MessageAssistant[]>([]);
   const [enCours, setEnCours] = useState(false);
@@ -493,6 +496,7 @@ function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean)
     e.preventDefault();
     const q = question.trim();
     if (!q || enCours) return;
+    surPlein?.(true);
     const session = await sessionFirebase();
     if (!session) { setConnecte(false); return; }
     const demande: MessageAssistant = { role: "user", content: q };
@@ -528,6 +532,9 @@ function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean)
 
   return (
     <div className="assistant">
+      {plein && (
+        <button type="button" className="assistant-retour" onClick={() => surPlein?.(false)}>← Retour au menu</button>
+      )}
       <p className="sur-titre assistant-titre">
         <img alt="" src="/media/logos/assistant/sigma.svg" />
         DataParl&apos; Assistant
@@ -557,7 +564,7 @@ function BlocAssistant({ surConversation }: { surConversation?: (actif: boolean)
         <a className="assistant-connexion" href="/mon-compte">Me connecter pour interroger l&apos;Assistant</a>
       ) : (
       <form className="assistant-formulaire" onSubmit={envoyer}>
-        <input type="text" aria-label="Question à DataParl' Assistant" placeholder="Poser une question…" autoComplete="off" maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <input type="text" aria-label="Question à DataParl' Assistant" placeholder="Poser une question…" autoComplete="off" maxLength={2000} value={question} onFocus={() => surPlein?.(true)} onChange={(e) => setQuestion(e.target.value)} />
         <button type="submit" disabled={enCours || !question.trim()}>Envoyer</button>
       </form>
       )}
