@@ -118,7 +118,10 @@ export function PiedDePage({ api = false }: { api?: boolean }) {
         </details>
         <div className="pied-bas">
           <span>© 2026 DataParl&apos;</span>
-          <a href="https://status.dataparl.fr/">Statut des services</a>
+          <span className="pied-bas-liens">
+            <a href="https://status.dataparl.fr/">Statut des services</a>
+            {!ouvert && <a href="/informations-legales">Informations légales</a>}
+          </span>
         </div>
       </div>
     </footer>
