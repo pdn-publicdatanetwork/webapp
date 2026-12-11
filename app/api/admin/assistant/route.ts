@@ -3,7 +3,7 @@ import { authAdmin } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
 
-type QuestionAssistant = { question: string; reponse: string; statut: string; duree_ms: number | null; compte: string | null; ip: string | null; cree_le: string };
+type QuestionAssistant = { question: string; reponse: string; statut: string; duree_ms: number | null; compte: string | null; ip: string | null; cree_le: string; vote: string | null };
 type Recherche = { terme: string; nombre_resultats: number | null; compte: string | null; ip: string | null; cree_le: string };
 export type ConfigAssistant = { quota_compte_24h: number; quota_global_24h: number; tarif_entree_million: number; tarif_sortie_million: number; actif: boolean; maj_le: string };
 
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     const depuis = new Date(Date.now() - 86_400_000).toISOString();
 
     const [questions, recherches, questions24, recherches24, jetons, config] = await Promise.all([
-      db.from("assistant_logs").select("question,reponse,statut,duree_ms,compte,ip,cree_le").order("cree_le", { ascending: false }).limit(50),
+      db.from("assistant_logs").select("question,reponse,statut,vote,duree_ms,compte,ip,cree_le").order("cree_le", { ascending: false }).limit(50),
       db.from("recherches_logs").select("terme,nombre_resultats,compte,ip,cree_le").order("cree_le", { ascending: false }).limit(100),
       db.from("assistant_logs").select("id", { count: "exact", head: true }).gte("cree_le", depuis),
       db.from("recherches_logs").select("id", { count: "exact", head: true }).gte("cree_le", depuis),
