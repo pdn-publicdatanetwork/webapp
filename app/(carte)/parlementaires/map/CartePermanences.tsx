@@ -298,12 +298,16 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
   useEffect(() => {
     let annule = false;
     (async () => {
-      // Le plugin enrichit l'objet Leaflet commun (CommonJS) : il doit être
-      // évalué AVANT la création du namespace de « leaflet » par le bundler,
-      // sinon la clé markerClusterGroup manque dans le namespace (bug vu en
-      // production le 11/12 : « L.markerClusterGroup is not a function »).
+      const mod = await import("leaflet");
       await import("leaflet.markercluster");
-      const L = await import("leaflet");
+      // Turbopack : le namespace renvoyé par import() est une capture des
+      // clés de l'objet Leaflet (CommonJS), prise AVANT l'évaluation du
+      // plugin, alors que le plugin enrichit l'objet réel. Celui-ci reste
+      // exposé sous « default » : on l'utilise en priorité, avec repli sur
+      // le namespace. Ne pas charger le plugin AVANT leaflet : son UMD est
+      // alors mal relié par Turbopack et son évaluation échoue
+      // (« L is not defined », constaté en production le 11/12).
+      const L = (mod as unknown as { default?: typeof import("leaflet") }).default ?? mod;
       if (annule || !mapElRef.current) return;
       const carte = L.map(mapElRef.current, { zoomControl: false, minZoom: 2, maxZoom: 19, scrollWheelZoom: true });
       carte.attributionControl.setPrefix(false);
@@ -324,7 +328,11 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
       });
       carteRef.current = { L, map: carte, cluster: null, marqueurs: new Map(), tuiles };
       setPret(true);
-    })();
+    })().catch((err) => {
+      // Sans cela, un échec d'initialisation serait silencieux : la carte
+      // resterait grise sans aucune erreur (promesse rejettée non suivie).
+      console.error("Initialisation de la carte impossible :", err);
+    });
     return () => { annule = true; carteRef.current?.map?.remove(); carteRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
