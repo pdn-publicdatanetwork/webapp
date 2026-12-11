@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { authAdmin } from "@/lib/supabaseAdmin";
 import { utilisateur } from "@/lib/userAuth";
 import { secretOptionnel } from "@/lib/env";
-import { executerOutil, OUTILS_ASSISTANT, type SourceAssistant } from "@/lib/assistantOutils";
+import { executerOutil, OUTILS_ASSISTANT, type SourceAssistant, type FicheAssistant, type EvenementChronologie } from "@/lib/assistantOutils";
 
 export const dynamic = "force-dynamic";
 
@@ -130,6 +130,8 @@ export async function POST(req: Request) {
     const sources: SourceAssistant[] = [];
     const vues = new Set<string>();
     let texte = "";
+    let fiche: FicheAssistant | undefined;
+    let chronologie: EvenementChronologie[] | undefined;
     for (let tour = 0; tour < MAX_TOURS_OUTILS; tour++) {
       const moteur = await fetch("https://api.mistral.ai/v1/chat/completions", {
         method: "POST",
@@ -148,6 +150,8 @@ export async function POST(req: Request) {
           const argsJson = typeof appel.function?.arguments === "string" ? appel.function.arguments : "{}";
           const resultat = await executerOutil(nom, argsJson);
           for (const s of resultat.sources) if (!vues.has(s.href)) { vues.add(s.href); sources.push(s); }
+          if (resultat.fiche) fiche = resultat.fiche;
+          if (resultat.chronologie) chronologie = resultat.chronologie;
           conversation.push({ role: "tool", content: resultat.contenu, tool_call_id: typeof appel.id === "string" ? appel.id : "", name: nom });
         }
         continue;
@@ -157,7 +161,7 @@ export async function POST(req: Request) {
     }
     if (!texte.trim()) throw new Error();
     void journaliser({ question, reponse: texte, statut: "ok", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "" });
-    return NextResponse.json({ reponse: texte, sources: sources.slice(0, 4) }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ reponse: texte, sources: sources.slice(0, 4), ...(fiche ? { fiche } : {}), ...(chronologie ? { chronologie } : {}) }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "" });
     return NextResponse.json({ error: "assistant_indisponible" }, { status: 502 });

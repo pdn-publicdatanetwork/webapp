@@ -338,8 +338,8 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
       body: JSON.stringify({ messages: envoyes }),
     })
       .then((r) => { if (r.status === 401) { setAssistantConnecte(false); throw new Error(); } if (!r.ok) throw new Error(); return r.json(); })
-      .then((d: { reponse?: string; sources?: { libelle: string; href: string }[] }) => {
-        const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [] };
+      .then((d: { reponse?: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[] }) => {
+        const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [], fiche: d.fiche, chronologie: Array.isArray(d.chronologie) ? d.chronologie.slice(0, 8) : undefined };
         setMessagesAssistant((m) => [...m, reponse]);
         setAssistantEnCours(false);
       })
@@ -569,7 +569,9 @@ function EntreeAssistant({ connecte, surOuvrir }: { connecte: boolean | null; su
   );
 }
 
-type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[] };
+type FicheMessage = { nom: string; chambre: string; groupe?: string | null; slug?: string | null; lien: string };
+type EvenementMessage = { date: string; type: string; collaborateur: string; fonction?: string | null };
+type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[] };
 function VueAssistant({ messages, question, setQuestion, enCours, erreur, connecte, envoyer, recommencer, retour }: {
   messages: MessageAssistant[];
   question: string;
@@ -592,9 +594,26 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, connec
       ) : (
         <div className="assistant-fil" role="log" aria-live="polite">
           {messages.map((m, i) => (
-            <p key={i} className={"assistant-echange " + (m.role === "user" ? "assistant-question" : "assistant-reponse")}>
+            <div key={i} className={"assistant-echange " + (m.role === "user" ? "assistant-question" : "assistant-reponse")}>
               <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl&apos; Assistant"}</span>
+              {m.role === "assistant" && m.fiche && (
+                <a className="assistant-fiche" href={m.fiche.lien}>
+                  {m.fiche.slug ? <PhotoElu chambre={m.fiche.chambre} slug={m.fiche.slug} nom={m.fiche.nom} classe="photo-fiche" /> : <span className="photo-fiche photo-secours" aria-hidden="true">{ICONES.gens}</span>}
+                  <span className="assistant-fiche-texte">
+                    <strong>{m.fiche.nom}</strong>
+                    <small>{m.fiche.chambre === "assemblee" ? "Assemblée nationale" : m.fiche.chambre === "senat" ? "Sénat" : "Parlement européen"}{m.fiche.groupe ? ", " + m.fiche.groupe : ""}</small>
+                    <small>Voir la fiche</small>
+                  </span>
+                </a>
+              )}
               <span className="assistant-texte">{m.role === "assistant" ? renduTexteAssistant(m.content, "a" + i) : m.content}</span>
+              {m.role === "assistant" && m.chronologie && m.chronologie.length > 0 && (
+                <ul className="assistant-chronologie">
+                  {m.chronologie.map((e, j) => (
+                    <li key={j}><span className="date">{e.date}</span><span className="type">{e.type}</span><span>{e.collaborateur}{e.fonction ? ", " + e.fonction : ""}</span></li>
+                  ))}
+                </ul>
+              )}
               {m.role === "assistant" && m.sources && m.sources.length > 0 && (
                 <span className="assistant-sources">
                   {m.sources.map((s) => (
@@ -602,7 +621,7 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, connec
                   ))}
                 </span>
               )}
-            </p>
+            </div>
           ))}
         </div>
       )}

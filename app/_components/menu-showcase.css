@@ -223,3 +223,14 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .assistant-retour:hover, .assistant-retour:focus-visible { color: var(--ink); }
 .assistant-proposition { font: inherit; font-size: .9rem; font-weight: 600; color: #071A41; background: var(--jaune); border: 0; border-radius: 6px; padding: 9px 14px; margin: 4px 0 0; cursor: pointer; }
 .assistant-proposition:hover, .assistant-proposition:focus-visible { text-decoration: underline; }
+
+/* Formats enrichis : mini-fiche et chronologie dans les réponses. */
+.assistant-fiche { display: flex; gap: 12px; align-items: center; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0 0 8px; background: var(--card); }
+.assistant-fiche:hover, .assistant-fiche:focus-visible { border-color: var(--bleu); }
+.photo-fiche { flex: none; width: 56px; height: 70px; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); object-fit: cover; display: grid; place-items: center; overflow: hidden; color: var(--muted); }
+.assistant-fiche-texte { display: grid; gap: 2px; min-width: 0; }
+.assistant-fiche-texte small { color: var(--muted); }
+.assistant-chronologie { list-style: none; margin: 8px 0 0; padding: 0; display: grid; }
+.assistant-chronologie li { display: flex; gap: 10px; font-size: .82rem; padding: 6px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.assistant-chronologie .date { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.assistant-chronologie .type { flex: none; font-weight: 650; }
