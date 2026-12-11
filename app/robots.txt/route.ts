@@ -46,15 +46,31 @@ export async function GET() {
     "DuckAssistBot",
   ].map((b) => ["User-agent: " + b, "Allow: /", ...exclus, ""]).flat();
 
+  // Crawlers de prévisualisation sociale (cartes Open Graph) : les liens tracés
+  // /l/ sont disallow pour tous (tracking), mais ces crawlers doivent pouvoir
+  // lire l'aperçu social statique servi aux robots (jamais de 302 pour eux).
+  // Mêmes exclusions que les autres, sauf /l/ qui reste autorisé pour eux.
+  const exclusSociaux = exclus.filter((r) => r !== "Disallow: /l/");
+  const crawleursSociaux = [
+    "Twitterbot",
+    "LinkedInBot",
+    "facebookexternalhit",
+    "Discordbot",
+    "Slackbot",
+    "WhatsApp",
+  ].map((b) => ["User-agent: " + b, "Allow: /", ...exclusSociaux, ""]).flat();
+
   const corps = public_
     ? [
         ...botsIA,
+        ...crawleursSociaux,
         "User-agent: *",
         "Allow: /",
         ...exclus,
         "",
         `Sitemap: https://${host}/sitemap.xml`,
         `Sitemap: https://${host}/sitemap-news.xml`,
+        "Sitemap: https://presse.dataparl.fr/sitemap.xml",
       ].join("\n")
     : "User-agent: *\nDisallow: /";
   return new Response(corps + "\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });

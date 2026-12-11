@@ -6,6 +6,16 @@ name: Sentinelle échecs CI
 
 on:
   workflow_run:
+    # Obligatoire : sans liste de workflows, le fichier est invalide
+    # (« on.workflow_run does not reference any workflows », échec de chaque
+    # run depuis le déploiement de cette règle par GitHub).
+    workflows:
+      - "Deploy Cloudflare Workers"
+      - "Typecheck"
+      - "Collecte Jobs"
+      - "Permanences"
+      - "Promo Daily Jobs"
+      - "Liens du site"
     types: [completed]
     branches: [main]
 
