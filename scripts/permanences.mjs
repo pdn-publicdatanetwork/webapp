@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Collecte les adresses des permanences parlementaires pour la carte
-// /parlementaires/map, puis les géocode via la Base Adresse Nationale (BAN).
+// /parlementaires/map, puis les géocode via la Géoplateforme de l'IGN
+// (service de géocodage data.geopf.fr, données Base Adresse Nationale ;
+// l'ancienne API api-adresse.data.gouv.fr est dépréciée).
 //
 // Sources :
 //   - Assemblée nationale : fiche de chaque député (assemblee-nationale.fr/dyn/deputes/PA…),
@@ -30,7 +32,8 @@ const MAX = Number((ARGS.find((a) => a.startsWith("--max=")) || "").slice(6)) ||
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_DATA_SUPABASE_URL ?? "https://yuhqajaznizwmenmyzms.supabase.co";
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_DATA_SUPABASE_KEY ?? "sb_publishable_fxIEX7DcA41ygzG27omGkQ_efe3s7pR";
-const BAN = "https://api-adresse.data.gouv.fr/search/";
+// Géocodage : Géoplateforme de l'IGN (données Base Adresse Nationale).
+const GEOCODAGE = "https://data.geopf.fr/geocodage/search";
 const UA = "DataParl' (https://www.dataparl.fr ; collecte des permanences parlementaires)";
 const CACHE_FICHIER = "data/permanences-geocache.json";
 
@@ -118,7 +121,7 @@ function permanencesSenat(lignes) {
   return out;
 }
 
-// --- Géocodage (BAN) avec cache commité ---------------------------------------
+// --- Géocodage (Géoplateforme IGN, données BAN) avec cache commité ------------
 let cache = {};
 if (existsSync(CACHE_FICHIER)) {
   try { cache = JSON.parse(readFileSync(CACHE_FICHIER, "utf8")); } catch { cache = {}; }
@@ -126,16 +129,22 @@ if (existsSync(CACHE_FICHIER)) {
 async function geocoder(adresse) {
   const cle = adresse.replace(/\s+/g, " ").toLowerCase();
   if (cache[cle]) return cache[cle];
-  await politesse(120); // ~8 req/s max, en douceur pour la BAN
-  const m = adresse.match(/^(.*?)\s*(?:,\s*)?(\d{5})\s+(.+)$/);
-  const params = new URLSearchParams({ q: m ? m[1] : adresse, limit: "1" });
-  if (m) { params.set("postcode", m[2]); params.set("city", m[3]); }
-  const r = await obtenir(BAN + "?" + params);
-  if (!r.ok) { note(`BAN HTTP ${r.status} pour « ${adresse} »`); return null; }
+  await politesse(120); // ~8 req/s max, en douceur pour le service public
+  // La Géoplateforme géocode l'adresse complète (voie, code postal, commune) ;
+  // pas de paramètres postcode/city comme sur l'ancienne API BAN.
+  const params = new URLSearchParams({ q: adresse, limit: "1" });
+  const r = await obtenir(`${GEOCODAGE}?${params}`);
+  if (!r.ok) { note(`Géoplateforme HTTP ${r.status} pour « ${adresse} »`); return null; }
   const j = await r.json();
   const hit = j.features?.[0];
-  if (!hit || hit.properties.score < 0.4) { note(`Géocodage incertain (score ${hit?.properties.score ?? ":"}) : ${adresse}`); return null; }
-  const res = { lat: hit.geometry.coordinates[1], lon: hit.geometry.coordinates[0], score: +hit.properties.score.toFixed(2), ville: hit.properties.city ?? "" };
+  if (!hit) { note(`Géocodage sans résultat : ${adresse}`); return null; }
+  // Parsing défensif : le service renvoie un score et une commune, mais on ne
+  // doit pas planter si la réponse change de forme.
+  const props = hit.properties ?? {};
+  const score = typeof props.score === "number" ? props.score : null;
+  if (score !== null && score < 0.4) { note(`Géocodage incertain (score ${score.toFixed(2)}) : ${adresse}`); return null; }
+  const ville = props.city ?? props.municipality ?? props.label ?? "";
+  const res = { lat: hit.geometry.coordinates[1], lon: hit.geometry.coordinates[0], score: score === null ? null : +score.toFixed(2), ville };
   cache[cle] = res;
   return res;
 }
@@ -177,9 +186,14 @@ async function collecter(chambre) {
     for (const a of adresses) {
       const g = await geocoder(a);
       if (!g) { sansGeocodage++; continue; }
+      // Code postal et commune : extraits de l'adresse source quand elle se
+      // termine par « <cp> <commune> » (le marqueur reste absent pour les
+      // adresses sans code postal, cp vaut alors null).
+      const m = a.match(/\b(\d{5})\s+(.+?)\s*$/);
       points.push({
         c: chambre, s: e.slug, n: `${e.prenom} ${e.nom}`, g: e.groupe ?? "",
-        a: a.replace(/\s+\d{5}\s+.*$/, "").trim() || a, v: (a.match(/\d{5}\s+(.+)$/)?.[1] ?? g.ville).trim(),
+        a: a.replace(/\s+\d{5}\s+.*$/, "").trim() || a, v: (m?.[2] ?? g.ville).trim(),
+        cp: m?.[1] ?? null,
         lat: g.lat, lon: g.lon,
       });
     }
@@ -205,10 +219,11 @@ if (attention.length) console.log("À examiner :\n - " + attention.slice(0, 40).
 
 const maj = new Date().toISOString().slice(0, 10);
 const fichier = `// GÉNÉRÉ par scripts/permanences.mjs : ne pas modifier à la main.
-// Permanences parlementaires géocodées (Base Adresse Nationale). Mise à jour : ${maj}.
+// Permanences parlementaires géocodées (Géoplateforme de l'IGN, données Base Adresse Nationale). Mise à jour : ${maj}.
+// Codes postaux extraits de l'adresse source (null si absente de la fiche).
 // Sources : fiches des députés (Assemblée nationale) et des sénateurs (Sénat).
 export type ChambrePermanence = "assemblee" | "senat" | "europarl";
-export type Permanence = { c: ChambrePermanence; s: string; n: string; g: string; a: string; v: string; lat: number; lon: number };
+export type Permanence = { c: ChambrePermanence; s: string; n: string; g: string; a: string; v: string; cp: string | null; lat: number; lon: number };
 export const PERMANENCES: { maj: string | null; points: Permanence[] } = ${JSON.stringify({ maj, points })};
 `;
 if (!DRY) {
