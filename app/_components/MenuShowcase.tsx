@@ -474,7 +474,7 @@ function VignetteLogo({ logo, icone }: { logo: string; icone: Icone }) {
 }
 
 function VisuelLogo({ logo, icone }: { logo?: string; icone: Icone }) {
-  const [echac, setEchec] = useState(false);
+  const [echec, setEchec] = useState(false);
   if (!logo || echec) return <div className="visuel" aria-hidden="true">{ICONES[icone]}</div>;
   return (
     <div className="visuel visuel-blanc">
