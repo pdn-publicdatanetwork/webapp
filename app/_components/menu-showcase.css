@@ -190,3 +190,15 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
   .menu-recherche input { font-size: .95rem; }
   .raccourci-declencheur { display: none; }
 }
+
+/* Pleine page : l'Assistant occupe tout le menu dès qu'on pose une question. */
+.menu-showcase.assistant-plein .menu-recherche,
+.menu-showcase.assistant-plein .menu-colonnes { display: none; }
+.menu-showcase.assistant-plein .menu-layout { grid-template-columns: 1fr; }
+.menu-showcase.assistant-plein .apercu { position: static; max-height: none; overflow: visible; background: none; border: 0; padding: 0; }
+.menu-showcase.assistant-plein .apercu > *:not(.assistant) { display: none; }
+.menu-showcase.assistant-plein .assistant { max-width: 780px; margin: 12px auto 40px; padding: 18px 20px 20px; }
+.assistant-retour { font: inherit; font-size: .8rem; color: var(--muted); background: none; border: 0; padding: 0; margin: 0 0 12px; cursor: pointer; text-decoration: underline; display: block; }
+.assistant-retour:hover, .assistant-retour:focus-visible { color: var(--ink); }
+.menu-showcase.assistant-plein .assistant-fil { gap: 10px; max-height: calc(100dvh - 300px); overflow-y: auto; padding-right: 4px; }
+.menu-showcase.assistant-plein .assistant-echange { font-size: .92rem; }
