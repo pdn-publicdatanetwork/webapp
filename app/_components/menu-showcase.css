@@ -139,7 +139,6 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .tendances-entree .texte-entree { min-width: 0; display: grid; gap: 2px; }
 .tendances-entree strong { font-weight: 650; display: flex; align-items: center; gap: 8px; }
 .tendances-entree small { color: var(--muted); }
-.badge-epingle { font-size: .68rem; font-weight: 600; color: var(--bleu); border: 1px solid var(--bleu); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 
 @media (max-width: 900px) {
   .menu-layout { grid-template-columns: 1fr; gap: 26px; }
