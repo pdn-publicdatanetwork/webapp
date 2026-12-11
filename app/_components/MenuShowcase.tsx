@@ -104,9 +104,11 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [apercu, setApercu] = useState<Apercu | null>(null);
   const [tendances, setTendances] = useState<{ source: string; resultats: Resultat[] } | null>(null);
   const [periodeTendances, setPeriodeTendances] = useState<"24h" | "7j">("7j");
-  // Trois modes du menu : catalogue, recherche classique et Assistant. La
-  // conversation de l'Assistant survit aux changements de mode.
-  const [mode, setMode] = useState<"menu" | "recherche" | "assistant">(versRecherche ? "recherche" : "menu");
+  // L'Assistant en pleine page : pas d'onglets, la barre de recherche pilote
+  // tout (aucun résultat → proposition de demander à l'Assistant, entrée
+  // compacte dans le panneau d'aperçu). La conversation survit aux
+  // allers-retours.
+  const [mode, setMode] = useState<"menu" | "assistant">("menu");
   const [messagesAssistant, setMessagesAssistant] = useState<MessageAssistant[]>([]);
   const [questionAssistant, setQuestionAssistant] = useState("");
   const [assistantEnCours, setAssistantEnCours] = useState(false);
@@ -150,7 +152,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     if (ouvert) return;
     setSaisie(""); setResultats([]); setEnCours(false); setErreur(false); setApercu(null);
     setPrecedents([]);
-    setMode(versRecherche ? "recherche" : "menu");
+    setMode("menu");
     setMessagesAssistant([]); setQuestionAssistant(""); setAssistantEnCours(false); setAssistantErreur(false);
     dernier.current = null;
     annulerRetour();
@@ -304,17 +306,11 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     return () => { vivant = false; };
   }, [ouvert]);
 
-  // Changement de mode : curseur dans le champ actif (question ou recherche).
+  // Assistant ouvert : curseur dans le champ de question.
   useEffect(() => {
-    if (!ouvert) return;
-    if (mode === "assistant") {
-      const t = setTimeout(() => { document.querySelector<HTMLInputElement>(".assistant-page input")?.focus({ preventScroll: true }); }, 0);
-      return () => clearTimeout(t);
-    }
-    if (mode === "recherche") {
-      const t = setTimeout(() => { champ.current?.focus({ preventScroll: true }); }, 0);
-      return () => clearTimeout(t);
-    }
+    if (!ouvert || mode !== "assistant") return;
+    const t = setTimeout(() => { document.querySelector<HTMLInputElement>(".assistant-page input")?.focus({ preventScroll: true }); }, 0);
+    return () => clearTimeout(t);
   }, [ouvert, mode]);
 
   function basculerAssistant() {
@@ -399,27 +395,20 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     <div id="menu-showcase" className="menu-showcase" role="dialog" aria-modal="true" aria-label="Menu et recherche DataParl'">
       <p className="sr-only" role="status">{annonce}</p>
       <div className="inner">
-        <nav className="modes" aria-label="Modes du menu">
-          <button type="button" aria-pressed={mode === "menu"} className={mode === "menu" ? "actif" : undefined} onClick={() => setMode("menu")}>Menu</button>
-          <button type="button" aria-pressed={mode === "recherche"} className={mode === "recherche" ? "actif" : undefined} onClick={() => setMode("recherche")}>Recherche classique</button>
-          <button type="button" aria-pressed={mode === "assistant"} className={mode === "assistant" ? "actif" : undefined} onClick={basculerAssistant}>
-            <img alt="" src="/media/logos/assistant/sigma.svg" /> DataParl&apos; Assistant
-          </button>
-        </nav>
         {mode === "assistant" && (
-          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} />
+          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} retour={() => setMode("menu")} />
         )}
         {mode !== "assistant" && (<>
         <form className="menu-recherche" role="search" onSubmit={soumettre}>
           <svg aria-hidden="true" fill="none" height="19" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24" width="19"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6" /></svg>
           <input ref={champ} type="search" aria-label="Rechercher sur DataParl'" placeholder="Rechercher sur DataParl'…" autoComplete="off" value={saisie}
-            onChange={(e) => { setSaisie(e.target.value); if (mode !== "recherche" && e.target.value.trim().length >= 2) setMode("recherche"); }} onKeyDown={clavierChamp} />
+            onChange={(e) => setSaisie(e.target.value)} onKeyDown={clavierChamp} />
           {saisie && <button type="button" className="effacer" aria-label="Effacer la recherche" onClick={effacer}>×</button>}
           <span className="touche-entree" aria-hidden="true">↵</span>
         </form>
         <div className="menu-layout">
           <div className="menu-colonnes">
-            {mode === "recherche" && enRecherche ? (
+            {enRecherche ? (
               <div className={"resultats-menu" + (enCours ? " en-charge" : "")} ref={zoneResultats} aria-busy={enCours}>
                 {sections.map((s) => (
                   <section key={s.cle} aria-label={s.libelle}>
@@ -454,7 +443,12 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
                     )}
                   </section>
                 ))}
-                {!enCours && !erreur && nombre === 0 && <p className="menu-vide">Aucun résultat pour cette recherche.</p>}
+                {!enCours && !erreur && nombre === 0 && (
+                  <>
+                    <p className="menu-vide">Aucun résultat pour cette recherche.</p>
+                    <button type="button" className="assistant-proposition" onClick={basculerAssistant}>Demander à DataParl&apos; Assistant</button>
+                  </>
+                )}
                 {erreur && <p className="menu-erreur">La recherche n&apos;a pas abouti. <button type="button" onClick={() => setRelance((n) => n + 1)}>Réessayer</button></p>}
               </div>
             ) : (
@@ -501,6 +495,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
           </div>
           {apercu && (
             <aside className="apercu" aria-label="Aperçu" onMouseEnter={annulerRetour}>
+              <EntreeAssistant connecte={assistantConnecte} surOuvrir={basculerAssistant} />
               {apercu.type === "resultat" && precedents.length > 0 && (
                 <button type="button" className="retour-apercu" onClick={retourFiche}>← Retour à la fiche précédente</button>
               )}
@@ -554,8 +549,28 @@ function renduTexteAssistant(texte: string, cle: string): ReactNode[] {
   return morceaux;
 }
 
+// Entrée compacte de l'Assistant en tête du panneau d'aperçu : un clic sur
+// « Poser une question… » ouvre l'interface pleine page (la conversation vit
+// dans MenuShowcase, rien n'est perdu).
+function EntreeAssistant({ connecte, surOuvrir }: { connecte: boolean | null; surOuvrir: () => void }) {
+  return (
+    <div className="assistant-entree-bloc">
+      <p className="sur-titre assistant-titre">
+        <img alt="" src="/media/logos/assistant/sigma.svg" />
+        DataParl&apos; Assistant
+      </p>
+      <p className="assistant-intro">Posez votre question, même difficile : l&apos;Assistant interroge les données de DataParl&apos;.</p>
+      {connecte === false ? (
+        <a className="assistant-connexion" href="/mon-compte">Me connecter pour interroger l&apos;Assistant</a>
+      ) : (
+        <button type="button" className="assistant-entree" onClick={surOuvrir}>Poser une question…</button>
+      )}
+    </div>
+  );
+}
+
 type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[] };
-function VueAssistant({ messages, question, setQuestion, enCours, erreur, connecte, envoyer, recommencer }: {
+function VueAssistant({ messages, question, setQuestion, enCours, erreur, connecte, envoyer, recommencer, retour }: {
   messages: MessageAssistant[];
   question: string;
   setQuestion: (q: string) => void;
@@ -564,9 +579,11 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, connec
   connecte: boolean | null;
   envoyer: (e: FormEvent) => void;
   recommencer: () => void;
+  retour: () => void;
 }) {
   return (
     <div className="assistant-page">
+      <button type="button" className="assistant-retour" onClick={retour}>← Retour au menu</button>
       {messages.length === 0 ? (
         <>
           <h2 className="assistant-grand-titre">Que souhaitez-vous savoir sur le Parlement ?</h2>
