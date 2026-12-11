@@ -117,6 +117,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [assistantConnecte, setAssistantConnecte] = useState<boolean | null>(null);
   const [historiqueAssistant, setHistoriqueAssistant] = useState<EntreeHistorique[]>([]);
   const [historiqueRestant, setHistoriqueRestant] = useState<number | null>(null);
+  const [historiqueQuota, setHistoriqueQuota] = useState<number | null>(null);
   const [precedents, setPrecedents] = useState<Resultat[]>([]);
   const [tactile, setTactile] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
@@ -329,9 +330,10 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   function chargerHistorique() {
     sessionFirebase().then((s) => fetch("/api/assistant", { headers: s?.it ? { Authorization: "Bearer " + s.it } : undefined }))
       .then((r) => (r.ok ? r.json() : { historique: [] }))
-      .then((d: { historique?: EntreeHistorique[]; restant?: number | null }) => {
+      .then((d: { historique?: EntreeHistorique[]; restant?: number | null; quota?: number | null }) => {
         setHistoriqueAssistant(Array.isArray(d.historique) ? d.historique.slice(0, 20) : []);
         setHistoriqueRestant(typeof d.restant === "number" ? d.restant : null);
+        setHistoriqueQuota(typeof d.quota === "number" ? d.quota : null);
       })
       .catch(() => { /* historique best effort */ });
   }
@@ -420,7 +422,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
       <p className="sr-only" role="status">{annonce}</p>
       <div className="inner">
         {mode === "assistant" && (
-          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} quota={assistantQuota} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} historique={historiqueAssistant} restant={historiqueRestant} />
+          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} quota={assistantQuota} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} historique={historiqueAssistant} restant={historiqueRestant} total={historiqueQuota} />
         )}
         {mode !== "assistant" && (<>
         <form className="menu-recherche" role="search" onSubmit={soumettre}>
@@ -601,7 +603,7 @@ type EvenementMessage = { date: string; type: string; collaborateur: string; fon
 type OrientationMessage = { libelle: string; href: string };
 type EntreeHistorique = { question: string; reponse: string; cree_le: string };
 type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[]; orientation?: OrientationMessage };
-function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, historique, restant }: {
+function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, historique, restant, total }: {
   messages: MessageAssistant[];
   question: string;
   setQuestion: (q: string) => void;
@@ -613,7 +615,10 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
   recommencer: () => void;
   historique: EntreeHistorique[];
   restant: number | null;
+  total: number | null;
 }) {
+  const ANNEAU = 2 * Math.PI * 9;
+  const ratio = typeof restant === "number" && typeof total === "number" && total > 0 ? Math.max(0, Math.min(1, restant / total)) : null;
   return (
     <div className="assistant-page">
       <aside className="assistant-rail">
@@ -622,8 +627,14 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
           <strong>DataParl&apos; Assistant</strong>
         </div>
         <button type="button" className="assistant-rail-nouveau" onClick={recommencer}>Nouvelle discussion</button>
-        {typeof restant === "number" && (
-          <p className="assistant-quota">{restant} question{restant > 1 ? "s" : ""} restante{restant > 1 ? "s" : ""} aujourd&apos;hui</p>
+        {ratio !== null && typeof restant === "number" && typeof total === "number" && (
+          <p className="assistant-quota" title={restant + " question" + (restant > 1 ? "s" : "") + " restante" + (restant > 1 ? "s" : "") + " aujourd'hui sur " + total}>
+            <svg className="assistant-anneau" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
+              <circle cx="12" cy="12" r="9" fill="none" stroke="var(--line)" strokeWidth="2.5" />
+              <circle cx="12" cy="12" r="9" fill="none" stroke={restant === 0 ? "#b3b8bf" : restant <= 5 ? "#f0a52e" : "var(--jaune)"} strokeWidth="2.5" strokeLinecap="round" strokeDasharray={ANNEAU.toFixed(2)} strokeDashoffset={(ANNEAU * (1 - ratio)).toFixed(2)} />
+            </svg>
+            <span><strong>{restant}</strong>/{total} questions</span>
+          </p>
         )}
         <nav className="assistant-historique" aria-label="Historique de vos questions">
           <p>Vos dernières questions</p>
