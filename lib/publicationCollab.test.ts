@@ -9,12 +9,13 @@ import {
   prochainSlugAnonyme,
   sansNominales,
 } from "./publicationCollab.ts";
+import type { CollaborateurPublie } from "./publicationCollab.ts";
 
 // Jeu d'essai synthétique : aucune donnée réelle, aucun nom de personne.
 // Les identifiants suivent la convention du référentiel (md5 de la clé).
 const CLE = "exemple jean";
 const CLE2 = "exemple marie";
-const PUBLIE = {
+const PUBLIE: CollaborateurPublie = {
   collab_id: idDepuisCle(CLE),
   collab_cle: CLE,
   slug: "exemple_jean" + idDepuisCle(CLE),
@@ -29,7 +30,7 @@ const PUBLIE = {
   anonymous_slug: null,
 };
 
-const RETIRE = {
+const RETIRE: CollaborateurPublie = {
   ...PUBLIE,
   collab_id: idDepuisCle(CLE2),
   collab_cle: CLE2,

@@ -62,7 +62,7 @@ L'ancienne URL /collab/${r.slug} redirigera vers la fiche anonymisée.`;
         method: "POST",
         body: { collab_id: r.collab_id, motif: motif.trim() || undefined, demande_formelle: formel },
       });
-      setEtat(`Fiche retirée : /collab/${r.slug} redirige vers /collab/${r2.anonymous_slug}. Caches purgés, effet immédiat.`);
+      setEtat(`Fiche retirée : /collab/${r.slug} redirige vers /collab/${r2.anonymous_slug}. Pages rafraîchies, effet au plus tard dans l'heure.`);
       setResultats(null);
       setQ("");
       recharger();

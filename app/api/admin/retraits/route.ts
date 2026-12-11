@@ -1,4 +1,4 @@
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit } from "@/lib/adminAuth";
 import { avecAdmin, corps, erreur } from "@/lib/adminRoute";
@@ -15,11 +15,12 @@ export const dynamic = "force-dynamic";
 // aux administrateurs : la double authentification est exigée par
 // avecAdmin, chaque action passe par le journal d'audit.
 
-// Purge immédiate des caches qui pourraient encore servir l'identité :
-// lectures dataQuery (unstable_cache, étiquettes « dp-<table> ») et pages
-// ISR concernées (annuaire, fiches, fiches des élus de l'équipe, sitemap).
+// Purge immédiate des pages concernées (revalidatePath, cache ISR
+// OpenNext). Les lectures dataQuery (unstable_cache) n'ont pas
+// d'invalidation par tag câblée côté Cloudflare (open-next.config.ts,
+// « le code n'appelle pas encore revalidateTag ») : leur TTL est court
+// (une heure au plus), la donnée retirée disparaît d'elle-même.
 async function purgerCaches(collabId: string, ancienSlug: string, slugAnonyme: string) {
-  for (const t of ["dp-collaborateurs", "dp-mouvements", "dp-affectations", "dp-periodes"]) revalidateTag(t);
   revalidatePath("/collab");
   revalidatePath(`/collab/${ancienSlug}`);
   revalidatePath(`/collab/${slugAnonyme}`);
