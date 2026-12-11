@@ -1,7 +1,8 @@
 import "server-only";
 import { compteAffectations } from "./data";
+import { eluDepuisId, mouvementsElu, statsElu as statsUneEquipe } from "./elus";
 import { rechercherSite } from "./rechercheSite";
-import { statsElus, tauxTurnover } from "./stats";
+import { statsElus, tauxTurnover, tauxMixite, equipeEligible, partFemmes } from "./stats";
 
 // Outils du DataParl' Assistant (CDC, étape 03, première tranche) :
 // lecture seule, aucun SQL arbitraire, exécution mutualisée avec les
@@ -47,6 +48,34 @@ export const OUTILS_ASSISTANT: OutilAssistant[] = [
     },
   },
   {
+    type: "function",
+    function: {
+      name: "classement_mixite",
+      description: "Classement des équipes de collaborateurs parlementaires par taux de mixité (100 % à la parité femmes-hommes, 0 % pour une équipe d'un seul genre), produit MixiParl' de DataParl'. Retourne les équipes les moins mixtes avec effectif, nombre de femmes et d'hommes, part de femmes et taux de mixité.",
+      parameters: {
+        type: "object",
+        properties: {
+          chambre: { type: "string", enum: ["assemblee", "senat"], description: "Chambre à filtrer : assemblee (Assemblée nationale) ou senat (Sénat). Absent = les deux chambres." },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "mouvements_elu",
+      description: "Derniers mouvements (arrivées, départs, transferts) des collaborateurs d'un parlementaire précis, avec l'effectif actuel de son équipe et son taux de renouvellement. À utiliser pour toute question sur les collaborateurs d'un élu nommé.",
+      parameters: {
+        type: "object",
+        properties: {
+          nom: { type: "string", description: "Nom du parlementaire (nom de famille, éventuellement précédé du prénom)." },
+        },
+        required: ["nom"],
+      },
+    },
+  },
+    {
     type: "function",
     function: {
       name: "effectifs_collaborateurs",
@@ -109,7 +138,86 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
       });
       return { contenu: tronque(contenu), sources: [{ libelle: "VigiParl'", href: "https://www.dataparl.fr/vigiparl" }] };
     }
-    if (nom === "effectifs_collaborateurs") {
+    if (nom === "classement_mixite") {
+      const chambre = args.chambre === "assemblee" || args.chambre === "senat" ? args.chambre : null;
+      const lignes = (await statsElus()).filter((r) => r.chambre !== "europarl" && (!chambre || r.chambre === chambre));
+      const trie = lignes
+        .filter(equipeEligible)
+        .map((r) => ({ r, taux: tauxMixite(r) }))
+        .filter((x) => x.taux !== null)
+        .sort((a, b) => (a.taux ?? 0) - (b.taux ?? 0))
+        .slice(0, 10);
+      const contenu = JSON.stringify({
+        statut: "ok",
+        nombre_resultats: trie.length,
+        donnees: trie.map((x) => ({
+          parlementaire: x.r.elu_nom,
+          chambre: x.r.chambre === "assemblee" ? "Assemblée nationale" : "Sénat",
+          groupe: x.r.elu_groupe,
+          effectif_equipe: x.r.femmes + x.r.hommes,
+          femmes: x.r.femmes,
+          hommes: x.r.hommes,
+          part_femmes_pct: Math.round((partFemmes(x.r) ?? 0) * 10_000) / 100,
+          taux_mixite_pct: Math.round((x.taux ?? 0) * 10_000) / 100,
+          lien: "https://www.dataparl.fr/parlementaires/" + encodeURIComponent(x.r.elu_id),
+        })),
+        perimetre: chambre
+          ? "Équipes des parlementaires de " + (chambre === "assemblee" ? "l'Assemblée nationale" : "du Sénat") + ", 2 membres ou plus, toutes de genre déterminé."
+          : "Équipes des parlementaires de l'Assemblée nationale et du Sénat, 2 membres ou plus, toutes de genre déterminé.",
+        methodologie: "Taux de mixité MixiParl' : 1 − |2 × part de femmes − 1|, 100 % à la parité, 0 % pour une équipe d'un seul genre.",
+        avertissements: [
+          "Les équipes d'une seule personne et celles comptant un membre de genre indéterminé sont exclues des indicateurs.",
+          "Le taux est sensible à la taille de l'équipe : une équipe de 2 personnes non mixte affiche 0 %.",
+        ],
+        sources: [{ libelle: "MixiParl'", href: "https://www.dataparl.fr/mixiparl" }],
+      });
+      return { contenu: tronque(contenu), sources: [{ libelle: "MixiParl'", href: "https://www.dataparl.fr/mixiparl" }] };
+    }
+    if (nom === "mouvements_elu") {
+      const nomRecherche = typeof args.nom === "string" ? args.nom.trim().slice(0, 60) : "";
+      if (!nomRecherche) return { contenu: JSON.stringify({ statut: "erreur", message: "Nom du parlementaire manquant." }), sources: [] };
+      const resultats = await rechercherSite(nomRecherche, 5);
+      const fiche = resultats.find((r) => r.groupe === "Élus" && r.href.startsWith("/parlementaires/"));
+      if (!fiche) {
+        return {
+          contenu: JSON.stringify({
+            statut: "aucun_resultat",
+            message: "Aucun parlementaire trouvé pour ce nom.",
+            perimetre: "Parlementaires de l'Assemblée nationale, du Sénat et du Parlement européen.",
+            methodologie: "Résolution du nom par le moteur de recherche interne de dataparl.fr.",
+          }),
+          sources: [],
+        };
+      }
+      const elu = await eluDepuisId(decodeURIComponent(fiche.href.split("/").pop() ?? ""));
+      if (!elu) return { contenu: JSON.stringify({ statut: "erreur", message: "Parlementaire introuvable." }), sources: [] };
+      const mouvements = await mouvementsElu(elu, 8);
+      const stats = await statsUneEquipe(elu);
+      const taux = stats ? tauxTurnover(stats) : null;
+      const lien = "https://www.dataparl.fr/parlementaires/" + encodeURIComponent(elu.id);
+      const contenu = JSON.stringify({
+        statut: "ok",
+        nombre_resultats: mouvements.length,
+        donnees: mouvements.map((m) => ({
+          date: m.date_event,
+          type: m.type === "arrivee" ? "arrivée" : m.type === "depart" ? "départ" : "transfert",
+          collaborateur: (m.collab_prenom + " " + m.collab_nom).trim(),
+          fonction: m.fonction,
+          contexte: m.contexte,
+        })),
+        parlementaire: elu.nom,
+        chambre: elu.chambre === "assemblee" ? "Assemblée nationale" : elu.chambre === "senat" ? "Sénat" : "Parlement européen",
+        groupe: elu.groupe,
+        effectif_actuel: stats?.effectif ?? null,
+        departs_12_mois: stats?.departs_12m ?? null,
+        taux_renouvellement_pct: taux === null ? null : Math.round(taux * 10_000) / 100,
+        perimetre: "Derniers mouvements de collaborateurs de l'équipe de ce parlementaire (8 au maximum).",
+        methodologie: "Mouvements datés des données DataParl' : un mouvement n'est ni un licenciement ni une démission.",
+        sources: [{ libelle: "Fiche de " + elu.nom, href: lien }],
+      });
+      return { contenu: tronque(contenu), sources: [{ libelle: "Fiche de " + elu.nom, href: lien }] };
+    }
+        if (nom === "effectifs_collaborateurs") {
       const c = await compteAffectations();
       const an = c.assemblee ?? 0;
       const sn = c.senat ?? 0;
