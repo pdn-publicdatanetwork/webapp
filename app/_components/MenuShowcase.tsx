@@ -116,6 +116,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [assistantQuota, setAssistantQuota] = useState(false);
   const [assistantConnecte, setAssistantConnecte] = useState<boolean | null>(null);
   const [historiqueAssistant, setHistoriqueAssistant] = useState<EntreeHistorique[]>([]);
+  const [historiqueRestant, setHistoriqueRestant] = useState<number | null>(null);
   const [precedents, setPrecedents] = useState<Resultat[]>([]);
   const [tactile, setTactile] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
@@ -322,18 +323,22 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     if (!questionAssistant.trim() && saisie.trim()) setQuestionAssistant(saisie.trim());
   }
 
-  // Historique des questions du compte (barre latérale de l'Assistant),
-  // chargé en best effort à chaque entrée chez l'Assistant.
-  useEffect(() => {
-    if (mode !== "assistant" || assistantConnecte === false) return;
-    let mort = false;
+  // Historique des questions du compte (barre latérale de l'Assistant) et
+  // quota restant, chargés en best effort : à chaque entrée chez l'Assistant,
+  // puis après chaque réponse reçue (la question vient d'être journalisée).
+  function chargerHistorique() {
     sessionFirebase().then((s) => fetch("/api/assistant", { headers: s?.it ? { Authorization: "Bearer " + s.it } : undefined }))
       .then((r) => (r.ok ? r.json() : { historique: [] }))
-      .then((d: { historique?: EntreeHistorique[] }) => {
-        if (!mort) setHistoriqueAssistant(Array.isArray(d.historique) ? d.historique.slice(0, 20) : []);
+      .then((d: { historique?: EntreeHistorique[]; restant?: number | null }) => {
+        setHistoriqueAssistant(Array.isArray(d.historique) ? d.historique.slice(0, 20) : []);
+        setHistoriqueRestant(typeof d.restant === "number" ? d.restant : null);
       })
       .catch(() => { /* historique best effort */ });
-    return () => { mort = true; };
+  }
+
+  useEffect(() => {
+    if (mode !== "assistant" || assistantConnecte === false) return;
+    chargerHistorique();
   }, [mode, assistantConnecte]);
 
   async function envoyerAssistant(e: FormEvent) {
@@ -359,6 +364,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
         const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [], fiche: d.fiche, chronologie: Array.isArray(d.chronologie) ? d.chronologie.slice(0, 8) : undefined, orientation: d.orientation };
         setMessagesAssistant((m) => [...m, reponse]);
         setAssistantEnCours(false);
+        chargerHistorique();
       })
       .catch(() => {
         setAssistantEnCours(false);
@@ -414,7 +420,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
       <p className="sr-only" role="status">{annonce}</p>
       <div className="inner">
         {mode === "assistant" && (
-          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} quota={assistantQuota} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} historique={historiqueAssistant} />
+          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} quota={assistantQuota} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} historique={historiqueAssistant} restant={historiqueRestant} />
         )}
         {mode !== "assistant" && (<>
         <form className="menu-recherche" role="search" onSubmit={soumettre}>
@@ -595,7 +601,7 @@ type EvenementMessage = { date: string; type: string; collaborateur: string; fon
 type OrientationMessage = { libelle: string; href: string };
 type EntreeHistorique = { question: string; reponse: string; cree_le: string };
 type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[]; orientation?: OrientationMessage };
-function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, historique }: {
+function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, historique, restant }: {
   messages: MessageAssistant[];
   question: string;
   setQuestion: (q: string) => void;
@@ -606,6 +612,7 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
   envoyer: (e: FormEvent) => void;
   recommencer: () => void;
   historique: EntreeHistorique[];
+  restant: number | null;
 }) {
   return (
     <div className="assistant-page">
@@ -615,6 +622,9 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
           <strong>DataParl&apos; Assistant</strong>
         </div>
         <button type="button" className="assistant-rail-nouveau" onClick={recommencer}>Nouvelle discussion</button>
+        {typeof restant === "number" && (
+          <p className="assistant-quota">{restant} question{restant > 1 ? "s" : ""} restante{restant > 1 ? "s" : ""} aujourd&apos;hui</p>
+        )}
         <nav className="assistant-historique" aria-label="Historique de vos questions">
           <p>Vos dernières questions</p>
           {historique.length === 0 ? (
