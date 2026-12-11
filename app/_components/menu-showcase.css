@@ -120,6 +120,8 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .assistant-reponse { background: rgba(255, 210, 63, .09); border: 1px solid transparent; }
 .assistant-auteur { font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .assistant-texte { overflow-wrap: anywhere; white-space: pre-wrap; }
+.assistant-texte a { color: var(--ink); font-weight: 550; }
+.assistant-texte a:hover, .assistant-texte a:focus-visible { text-decoration: underline; }
 .assistant-etat { margin: 0 0 8px; font-size: .78rem; color: var(--muted); }
 .assistant-formulaire { display: flex; gap: 8px; margin: 0; }
 .assistant-formulaire input { flex: 1; min-width: 0; font: inherit; font-size: .85rem; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 0; appearance: none; -webkit-appearance: none; }
