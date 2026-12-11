@@ -441,7 +441,8 @@ function BlocAssistant() {
     e.preventDefault();
     const q = question.trim();
     if (!q || enCours) return;
-    const envoyes: MessageAssistant[] = [...messages, { role: "user", content: q }].slice(-10);
+    const demande: MessageAssistant = { role: "user", content: q };
+    const envoyes: MessageAssistant[] = [...messages, demande].slice(-10);
     setQuestion("");
     setErreur(false);
     setMessages(envoyes);
@@ -453,7 +454,8 @@ function BlocAssistant() {
     })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((d: { reponse?: string }) => {
-        setMessages((m) => [...m, { role: "assistant", content: d.reponse ?? "" }]);
+        const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "" };
+        setMessages((m) => [...m, reponse]);
         setEnCours(false);
       })
       .catch(() => {
