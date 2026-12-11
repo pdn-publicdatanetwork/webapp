@@ -113,6 +113,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [questionAssistant, setQuestionAssistant] = useState("");
   const [assistantEnCours, setAssistantEnCours] = useState(false);
   const [assistantErreur, setAssistantErreur] = useState(false);
+  const [assistantQuota, setAssistantQuota] = useState(false);
   const [assistantConnecte, setAssistantConnecte] = useState<boolean | null>(null);
   const [precedents, setPrecedents] = useState<Resultat[]>([]);
   const [tactile, setTactile] = useState(false);
@@ -153,7 +154,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     setSaisie(""); setResultats([]); setEnCours(false); setErreur(false); setApercu(null);
     setPrecedents([]);
     setMode("menu");
-    setMessagesAssistant([]); setQuestionAssistant(""); setAssistantEnCours(false); setAssistantErreur(false);
+    setMessagesAssistant([]); setQuestionAssistant(""); setAssistantEnCours(false); setAssistantErreur(false); setAssistantQuota(false);
     dernier.current = null;
     annulerRetour();
   }, [ouvert]);
@@ -330,6 +331,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     const envoyes: MessageAssistant[] = [...messagesAssistant, demande].slice(-10);
     setQuestionAssistant("");
     setAssistantErreur(false);
+    setAssistantQuota(false);
     setMessagesAssistant(envoyes);
     setAssistantEnCours(true);
     fetch("/api/assistant", {
@@ -337,7 +339,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
       headers: { "Content-Type": "application/json", ...(session.it ? { Authorization: "Bearer " + session.it } : {}) },
       body: JSON.stringify({ messages: envoyes }),
     })
-      .then((r) => { if (r.status === 401) { setAssistantConnecte(false); throw new Error(); } if (!r.ok) throw new Error(); return r.json(); })
+      .then((r) => { if (r.status === 401) { setAssistantConnecte(false); throw new Error(); } if (r.status === 429) { setAssistantQuota(true); throw new Error(); } if (!r.ok) throw new Error(); return r.json(); })
       .then((d: { reponse?: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[] }) => {
         const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [], fiche: d.fiche, chronologie: Array.isArray(d.chronologie) ? d.chronologie.slice(0, 8) : undefined };
         setMessagesAssistant((m) => [...m, reponse]);
@@ -355,6 +357,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     setMessagesAssistant([]);
     setQuestionAssistant("");
     setAssistantErreur(false);
+    setAssistantQuota(false);
   }
 
   function effacer() { setSaisie(""); champ.current?.focus(); }
@@ -396,7 +399,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
       <p className="sr-only" role="status">{annonce}</p>
       <div className="inner">
         {mode === "assistant" && (
-          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} retour={() => setMode("menu")} />
+          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} quota={assistantQuota} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} retour={() => setMode("menu")} />
         )}
         {mode !== "assistant" && (<>
         <form className="menu-recherche" role="search" onSubmit={soumettre}>
@@ -572,12 +575,13 @@ function EntreeAssistant({ connecte, surOuvrir }: { connecte: boolean | null; su
 type FicheMessage = { nom: string; chambre: string; groupe?: string | null; slug?: string | null; lien: string };
 type EvenementMessage = { date: string; type: string; collaborateur: string; fonction?: string | null };
 type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[] };
-function VueAssistant({ messages, question, setQuestion, enCours, erreur, connecte, envoyer, recommencer, retour }: {
+function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, retour }: {
   messages: MessageAssistant[];
   question: string;
   setQuestion: (q: string) => void;
   enCours: boolean;
   erreur: boolean;
+  quota: boolean;
   connecte: boolean | null;
   envoyer: (e: FormEvent) => void;
   recommencer: () => void;
@@ -627,6 +631,7 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, connec
       )}
       {enCours && <p className="assistant-etat" role="status">Réponse en cours…</p>}
       {erreur && <p className="assistant-etat" role="status">L&apos;assistant n&apos;a pas répondu, réessayez.</p>}
+      {quota && <p className="assistant-etat" role="status">Quota de questions atteint pour aujourd&apos;hui, réessayez plus tard.</p>}
       {connecte === false ? (
         <a className="assistant-connexion" href="/mon-compte">Me connecter pour interroger l&apos;Assistant</a>
       ) : (

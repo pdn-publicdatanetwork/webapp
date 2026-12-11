@@ -66,7 +66,7 @@ async function chargerAgent(cle: string, agentId: string) {
   return cacheAgent;
 }
 
-type EntreeJournal = { question: string; reponse: string; statut: string; dureeMs: number; ip: string; agent: string; compte: string };
+type EntreeJournal = { question: string; reponse: string; statut: string; dureeMs: number; ip: string; agent: string; compte: string; tokensEntree?: number; tokensSortie?: number };
 async function journaliser(e: EntreeJournal) {
   try {
     await authAdmin().from("assistant_logs").insert({
@@ -77,8 +77,25 @@ async function journaliser(e: EntreeJournal) {
       ip: e.ip.slice(0, 100),
       user_agent: e.agent.slice(0, 300),
       compte: e.compte.slice(0, 200),
+      ...(e.tokensEntree !== undefined ? { tokens_entree: e.tokensEntree } : {}),
+      ...(e.tokensSortie !== undefined ? { tokens_sortie: e.tokensSortie } : {}),
     });
   } catch { /* journal best effort : jamais bloquer la réponse */ }
+}
+
+// Quotas du jour (CDC, étape 06) : plafonds par compte et global sur 24 h,
+// pilotés depuis l'admin (table assistant_config) avec un interrupteur
+// « actif ». La config est relue toutes les cinq minutes.
+type ConfigAssistant = { actif: boolean; quotaCompte: number; quotaGlobal: number };
+const cacheConfig: { valeur: ConfigAssistant; expire: number } = { valeur: { actif: true, quotaCompte: 50, quotaGlobal: 2000 }, expire: 0 };
+async function chargerConfig(): Promise<ConfigAssistant> {
+  if (cacheConfig.expire > Date.now()) return cacheConfig.valeur;
+  try {
+    const { data } = await authAdmin().from("assistant_config").select("actif,quota_compte_24h,quota_global_24h").eq("id", 1).maybeSingle();
+    if (data) cacheConfig.valeur = { actif: !!data.actif, quotaCompte: Number(data.quota_compte_24h), quotaGlobal: Number(data.quota_global_24h) };
+  } catch { /* config best effort : valeurs par défaut */ }
+  cacheConfig.expire = Date.now() + 300_000;
+  return cacheConfig.valeur;
 }
 
 type MessageMoteur = { role: string; content: string | null; tool_calls?: unknown; tool_call_id?: string; name?: string };
@@ -95,6 +112,21 @@ export async function POST(req: Request) {
   // Authorization posée par le menu (cookie dp-firebase côté client).
   const compte = await utilisateur(req);
   if (!compte) return NextResponse.json({ error: "connexion_requise" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+
+  // Interrupteur et quotas : sans config lisible on reste sur les valeurs
+  // par défaut, jamais de blocage sur une erreur de base.
+  const config = await chargerConfig();
+  if (!config.actif) return NextResponse.json({ error: "assistant_desactive" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  try {
+    const depuis24 = new Date(Date.now() - 86_400_000).toISOString();
+    const db = authAdmin();
+    const [moi24, tous24] = await Promise.all([
+      db.from("assistant_logs").select("id", { count: "exact", head: true }).eq("compte", compte.email ?? "").gte("cree_le", depuis24),
+      db.from("assistant_logs").select("id", { count: "exact", head: true }).gte("cree_le", depuis24),
+    ]);
+    if (config.quotaCompte > 0 && (moi24.count ?? 0) >= config.quotaCompte) return NextResponse.json({ error: "quota_compte_atteint" }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    if (config.quotaGlobal > 0 && (tous24.count ?? 0) >= config.quotaGlobal) return NextResponse.json({ error: "quota_global_atteint" }, { status: 429, headers: { "Cache-Control": "no-store" } });
+  } catch { /* quotas best effort */ }
 
   let messages: { role: string; content: string }[] = [];
   try {
@@ -130,6 +162,8 @@ export async function POST(req: Request) {
     const sources: SourceAssistant[] = [];
     const vues = new Set<string>();
     let texte = "";
+    let tokensEntree = 0;
+    let tokensSortie = 0;
     let fiche: FicheAssistant | undefined;
     let chronologie: EvenementChronologie[] | undefined;
     for (let tour = 0; tour < MAX_TOURS_OUTILS; tour++) {
@@ -140,7 +174,9 @@ export async function POST(req: Request) {
         signal: AbortSignal.timeout(45_000),
       });
       if (!moteur.ok) throw new Error();
-      const d = await moteur.json() as { choices?: { message?: { content?: unknown; tool_calls?: unknown } }[] };
+      const d = await moteur.json() as { choices?: { message?: { content?: unknown; tool_calls?: unknown } }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } };
+      if (typeof d.usage?.prompt_tokens === "number") tokensEntree += d.usage.prompt_tokens;
+      if (typeof d.usage?.completion_tokens === "number") tokensSortie += d.usage.completion_tokens;
       const msg = d.choices?.[0]?.message;
       const appels = Array.isArray(msg?.tool_calls) ? msg!.tool_calls as { id?: unknown; function?: { name?: unknown; arguments?: unknown } }[] : [];
       if (appels.length) {
@@ -160,7 +196,7 @@ export async function POST(req: Request) {
       break;
     }
     if (!texte.trim()) throw new Error();
-    void journaliser({ question, reponse: texte, statut: "ok", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "" });
+    void journaliser({ question, reponse: texte, statut: "ok", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "", tokensEntree, tokensSortie });
     return NextResponse.json({ reponse: texte, sources: sources.slice(0, 4), ...(fiche ? { fiche } : {}), ...(chronologie ? { chronologie } : {}) }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     void journaliser({ question, reponse: "", statut: "erreur", dureeMs: Date.now() - debut, ip, agent, compte: compte.email ?? "" });
