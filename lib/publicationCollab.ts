@@ -79,3 +79,12 @@ export function anonymiserLignes<L extends LigneNominative>(lignes: L[], retires
       : l,
   );
 }
+
+// Prochain slug anonyme libre : le maximum des « anonyme_NNNNN » déjà
+// attribués, plus un (premier numéro : 00001). L'attribution reste
+// prudente côté admin : la base porte un index unique, un doublon (course
+// entre deux retraits simultanés) est retenté par l'appelant.
+export function prochainSlugAnonyme(pris: (string | null | undefined)[]): string {
+  const max = pris.reduce((m, s) => Math.max(m, Number(/^anonyme_(\d+)$/.exec(s ?? "")?.[1] ?? 0)), 0);
+  return "anonyme_" + String(max + 1).padStart(5, "0");
+}
