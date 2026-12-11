@@ -6,3 +6,5 @@
 .reseaux-sociaux svg { width: 23px; height: 23px; fill: currentColor; }
 .reseaux-sociaux a:hover { color: #b38300; }
 html.dark .reseaux-sociaux a:hover { color: var(--jaune); }
+
+/* Recette du 12/12/2026 : logos seuls, sans pastille ni fond. */
