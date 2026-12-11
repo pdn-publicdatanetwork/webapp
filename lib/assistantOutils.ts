@@ -94,7 +94,7 @@ export async function executerOutil(nom: string, argsJson: string): Promise<{ co
           effectif_equipe: x.r.effectif,
           departs_12_mois: x.r.departs_12m,
           arrivees_12_mois: x.r.arrivees_12m,
-          taux_renouvellement_en_dixiemes: Math.round((x.taux ?? 0) * 1000) / 10,
+          taux_renouvellement_pct: Math.round((x.taux ?? 0) * 10_000) / 100,
           lien: "https://www.dataparl.fr/parlementaires/" + encodeURIComponent(x.r.elu_id),
         })),
         perimetre: chambre
