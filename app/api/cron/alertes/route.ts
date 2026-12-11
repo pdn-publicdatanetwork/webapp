@@ -4,7 +4,8 @@ import { aujourdhuiParis, correspond, decaler, lundiDe, messageAlerte, type Abon
 import { nouveauJetonPreferences } from "@/lib/consent";
 import { MAIL_WEB_URL } from "@/lib/env";
 import { mouvementExclu } from "@/lib/exclusions";
-import { COLONNES_PUBLIQUES, dataQueryTout } from "@/lib/data";
+import { COLONNES_PUBLIQUES, dataQueryTout, retraits } from "@/lib/data";
+import { anonymiserLignes } from "@/lib/publicationCollab";
 import { prenomNomAdresse } from "@/lib/gabarit";
 import { expedier, piedOptIn } from "@/lib/mail";
 import { DEPOT_COLLABORATEURS, journaliserOidc, verifierJetonsOidc, WORKFLOW_RATTRAPAGE_ALERTES, WORKFLOW_SUIVI } from "@/lib/oidcGitHub";
@@ -89,7 +90,7 @@ export async function GET(req: Request) {
 
 
   const [{ data: subs, error }, { data: refus }] = await Promise.all([
-    db.from("alert_subscriptions").select("email, user_id, frequence, frequences, chambres, types, groupes, elus").eq("active", true),
+    db.from("alert_subscriptions").select("email, user_id, frequence, frequences, chambres, types, groupes, elus, partis").eq("active", true),
     db.from("communication_preferences").select("email").eq("alertes_enabled", false),
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -102,9 +103,12 @@ export async function GET(req: Request) {
 
   // Exclusions temporaires (ex. fausses arrivées Sénat du 2026-10-09) :
 //  jamais envoyées dans les DataParl' Daily et Weekly.
-  const mvts = (await dataQueryTout<MvtAlerte>("mouvements", new URLSearchParams({
+  // Collaborateurs retirés de la publication : identité remplacée dans les
+  // alertes (le mouvement reste, l'historique et les comptes inchangés).
+  const retires = await retraits().catch(() => new Map());
+  const mvts = anonymiserLignes(await dataQueryTout<MvtAlerte>("mouvements", new URLSearchParams({
     select: `${COLONNES_PUBLIQUES},elu_origine_cle,elu_origine_id`, date_event: `gte.${decaler(jour, -7)}`, order: "date_event.desc,chambre.asc,id.asc",
-  }), 0)).filter((m) => !mouvementExclu(m));
+  }), 0), retires).filter((m) => !mouvementExclu(m));
 
   const periodes = [`quotidienne:${jour}`, `quotidienne:${decaler(jour, -1)}`, `hebdomadaire:${jour}`];
   const { data: deja } = await db.from("alert_sends").select("email, periode").in("periode", periodes);
@@ -124,7 +128,7 @@ export async function GET(req: Request) {
   const erreurs: string[] = [];
   for (const s of abonnes) {
     const ids = await idsDe(s.elus ?? []);
-    const a: Abonnement = { ...s, chambres: s.chambres ?? [], types: s.types ?? [], groupes: s.groupes ?? [], elus: s.elus ?? [] };
+    const a: Abonnement = { ...s, chambres: s.chambres ?? [], types: s.types ?? [], groupes: s.groupes ?? [], elus: s.elus ?? [], partis: s.partis ?? [] };
     // Fréquences cumulables : Daily ET Weekly. Anciens réglages repris
     // automatiquement (colonne frequences vide = l'ancienne frequence).
     const freqs = s.frequences?.length ? s.frequences : [s.frequence];
