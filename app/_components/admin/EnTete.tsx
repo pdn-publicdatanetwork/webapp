@@ -44,6 +44,7 @@ const SECTIONS: Section[] = [
       { chemin: "/maintenance", libelle: "Prévenus maintenance", acces: "comptes" },
     ],
   },
+  { chemin: "/assistant", libelle: "Assistant", acces: ["admin", "editeur"] },
   { chemin: "/journal", libelle: "Journal", acces: "journal" },
   { chemin: "/equipe", libelle: "Équipe", acces: ["admin"] },
   { chemin: "/moi", libelle: "Mon espace", acces: ["admin", "editeur", "utilisateur"] },
