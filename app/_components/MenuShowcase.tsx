@@ -683,7 +683,7 @@ function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quit
           <div className="identite-entite">
             <h3>{r.libelle}</h3>
             {r.libelleGroupe && (adresseGroupe
-              ? <button type="button" className="groupe-elu lien-apercu" onClick={() => viserSansDelai({ type: "resultat", resultat: { valeur: "groupe:" + slugCollectif(r.libelleGroupe), libelle: r.libelleGroupe, groupe: "Groupes politiques", href: adresseGroupe, chambre: r.chambre, logo: (r.chambre ? cheminLogoGroupe(r.chambre, r.libelleGroupe) : null) ?? undefined } })}>{r.libelleGroupe}</button>
+              ? <button type="button" className="groupe-elu lien-apercu" onClick={() => viserSansDelai({ type: "resultat", resultat: { valeur: "groupe:" + slugCollectif(r.libelleGroupe ?? ""), libelle: r.libelleGroupe ?? "", groupe: "Groupes politiques", href: adresseGroupe, chambre: r.chambre, logo: (r.chambre ? cheminLogoGroupe(r.chambre, r.libelleGroupe ?? "") : null) ?? undefined } })}>{r.libelleGroupe}</button>
               : <p className="groupe-elu">{r.libelleGroupe}</p>)}
             {chambre && <p>{chambre}</p>}
           </div>
