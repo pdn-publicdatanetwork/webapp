@@ -26,7 +26,7 @@ export default async function TrombinoChambre({ chambre }: { chambre: "assemblee
       new URLSearchParams({ select: "collab_id,elu_id,elu_nom,fonction", chambre: "eq." + chambre, en_cours: "eq.true", order: "elu_nom.asc" }),
       3600).catch((): Periode[] => []),
     dataQueryTout<Collab>("collaborateurs",
-      new URLSearchParams({ select: "collab_id,nom,prenom,slug" }),
+      new URLSearchParams({ select: "collab_id,nom,prenom,slug", publication_status: "neq.withdrawn" }),
       3600).catch((): Collab[] => []),
   ]);
   const noms = new Map(collabs.map((c) => [c.collab_id, [c.prenom, c.nom].filter(Boolean).join(" ")]));

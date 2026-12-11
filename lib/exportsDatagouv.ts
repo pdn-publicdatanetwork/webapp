@@ -1,4 +1,5 @@
-import { dataQueryTout } from "./data";
+import { dataQueryTout, retraits } from "./data";
+import { idDepuisCle } from "./publicationCollab";
 import { utilisateur } from "./userAuth";
 import { entetesSetCookie, utilisateurCookie, type SessionFirebaseCookie } from "./sessionServeur";
 import { NOMS_COMPLETS } from "./partisNoms";
@@ -46,7 +47,7 @@ type Periode = { collab_id: string; chambre: string; elu_id: string; elu_nom: st
 type Collab = { collab_id: string; prenom: string; nom: string; genre: string | null };
 type Parlementaire = { elu_id: string; chambre: string; civilite: string; prenom: string; nom: string; circonscription: string | null; departement: string | null; groupe: string | null; groupe_libelle: string | null; premier_mandat: string | null; actif: boolean };
 type Appartenance = { chambre: string; elu_id: string; type: string; libelle: string; fonction: string | null; debut: string | null; fin: string | null };
-type Mouvement = { date_event: string; chambre: string; type: string; collab_prenom: string; collab_nom: string; elu_nom: string; elu_groupe: string | null; fonction: string | null };
+type Mouvement = { date_event: string; chambre: string; type: string; collab_cle: string; collab_prenom: string; collab_nom: string; elu_nom: string; elu_groupe: string | null; fonction: string | null };
 
 const param = (o: Record<string, string>) => new URLSearchParams(o);
 const enCours = (a: Appartenance) => (a.fin ?? "") === "";
@@ -67,7 +68,11 @@ async function base(): Promise<Base> {
   const noms = new Map(collabs.map((c) => [c.collab_id, [c.prenom, c.nom].filter(Boolean).join(" ")]));
   const genres = new Map(collabs.map((c) => [c.collab_id, c.genre ?? ""]));
   const elus = new Map(parlementaires.map((p) => [p.chambre + ":" + p.elu_id, p]));
-  return { periodes, noms, genres, elus };
+  // Collaborateurs retirés de la publication : leurs lignes n'entrent dans
+  // aucun export nominatif (les statistiques agrégées restent en base).
+  const retires = await retraits().catch(() => new Map());
+  const visibles = periodes.filter((p) => !retires.has(p.collab_id));
+  return { periodes: visibles, noms, genres, elus };
 }
 
 async function appartenanceEnCours(): Promise<Appartenance[]> {
@@ -144,8 +149,9 @@ export const EXPORTS_COLLAB: Record<string, ExportDef> = {
   mouvements: {
     entetes: ["date", "chambre", "type", "collaborateur", "elu", "groupe", "fonction"],
     charger: async () => {
-      const rows = await dataQueryTout<Mouvement>("mouvements", param({ select: "date_event,chambre,type,collab_prenom,collab_nom,elu_nom,elu_groupe,fonction", source: "eq.live", order: "date_event.desc,id.asc" }));
-      return rows.map((m) => [m.date_event, m.chambre, m.type, [m.collab_prenom, m.collab_nom].filter(Boolean).join(" "), m.elu_nom, m.elu_groupe ?? "", m.fonction ?? ""]);
+      const rows = await dataQueryTout<Mouvement>("mouvements", param({ select: "date_event,chambre,type,collab_cle,collab_prenom,collab_nom,elu_nom,elu_groupe,fonction", source: "eq.live", order: "date_event.desc,id.asc" }));
+      const retires = await retraits().catch(() => new Map());
+      return rows.filter((m) => !retires.has(idDepuisCle(m.collab_cle))).map((m) => [m.date_event, m.chambre, m.type, [m.collab_prenom, m.collab_nom].filter(Boolean).join(" "), m.elu_nom, m.elu_groupe ?? "", m.fonction ?? ""]);
     },
   },
   "parcours-croises": {
@@ -156,8 +162,10 @@ export const EXPORTS_COLLAB: Record<string, ExportDef> = {
         dataQueryTout<Collab>("collaborateurs", param({ select: "collab_id,prenom,nom,genre" })),
       ]);
       const noms = new Map(collabs.map((c) => [c.collab_id, [c.prenom, c.nom].filter(Boolean).join(" ")]));
+      const retires = await retraits().catch(() => new Map());
+      const visibles = periodes.filter((p) => !retires.has(p.collab_id));
       const parCollab = new Map<string, Periode[]>();
-      for (const p of periodes) {
+      for (const p of visibles) {
         if (!parCollab.has(p.collab_id)) parCollab.set(p.collab_id, []);
         parCollab.get(p.collab_id)!.push(p);
       }

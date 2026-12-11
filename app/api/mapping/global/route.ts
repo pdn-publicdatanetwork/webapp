@@ -27,7 +27,7 @@ export async function GET(req: Request) {
       dataQueryTout<AffectationGlobale>("periodes",
         new URLSearchParams({ select: "collab_id,chambre,elu_id,elu_nom,debut,fin,en_cours", order: "chambre.asc,elu_id.asc" })),
       dataQueryTout<CollabGlobal>("collaborateurs",
-        new URLSearchParams({ select: "collab_id,slug,prenom,nom", order: "collab_id.asc" })),
+        new URLSearchParams({ select: "collab_id,slug,prenom,nom", publication_status: "neq.withdrawn", order: "collab_id.asc" })),
       dataQueryTout<ParlementaireGlobal>("parlementaires",
         new URLSearchParams({ select: "chambre,elu_id,slug", order: "chambre.asc,elu_id.asc" })),
     ]);

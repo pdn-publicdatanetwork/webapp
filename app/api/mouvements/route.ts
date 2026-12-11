@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const g = (k: string) => q.get(k)?.trim() || undefined;
   const elu = g("elu");
-  const params = parametresRecherche({
+  const params = await parametresRecherche({
     chambre: g("chambre"), type: g("type"), groupe: g("groupe"), elus: elu ? await cleElus(elu) : undefined, q: g("q"),
     depuis: g("depuis"), jusqua: g("jusqua"), limit: Number(g("limit") ?? 50), offset: Number(g("offset") ?? 0),
   });
