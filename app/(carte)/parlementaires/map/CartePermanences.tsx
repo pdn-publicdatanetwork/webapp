@@ -6,7 +6,7 @@
 // Reprend la maquette V7 ; la logique pure vit dans lib/cartePermanences.ts
 // (testée), ce composant gère le rendu, la carte et les interactions.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as KEvent } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent as KEvent } from "react";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
@@ -15,7 +15,7 @@ import "./carte-permanences.css";
 import { PERMANENCES, type Permanence } from "@/lib/permanences.ts";
 import {
   CHAMBRE_COURT, CHAMBRES, norm, rang, correspond, departement, nomDepartement,
-  dansZone, distanceKm, villesPopulaires, territoiresPresents, estOutreMer,
+  dansZone, distanceKm, villesPopulaires, territoiresPresents,
   type ChambrePermanence, type GroupeElu,
 } from "@/lib/cartePermanences.ts";
 import { cheminPhoto } from "@/lib/media.ts";
@@ -53,6 +53,38 @@ const initiales = (nom: string) => nom.split(/\s+/).filter(Boolean).map((m) => m
 
 const groupeAffiche = (g: string) => (g ? nomCompletParti(g) : "Groupe non renseigné");
 
+
+type OptionFacette = { value: string; label: string; count: number };
+const cleGroupe = (p: Permanence) => p.c + "|" + p.g;
+function regionPermanence(p: Permanence): string {
+  const d = departement(p);
+  return REGIONS.find(([, codes]) => d && codes.includes(d))?.[0] ?? "Région non renseignée";
+}
+function optionsFacette(tous: Permanence[], disponibles: Permanence[], cle: (p: Permanence) => string, label: (p: Permanence) => string): OptionFacette[] {
+  const options = new Map<string, OptionFacette>();
+  for (const p of tous) { const value = cle(p); if (!options.has(value)) options.set(value, { value, label: label(p), count: 0 }); }
+  for (const p of disponibles) { const o = options.get(cle(p)); if (o) o.count++; }
+  return [...options.values()].sort((a, b) => a.label.localeCompare(b.label, "fr", { numeric: true }));
+}
+
+function Facette({ titre, options, selection, onChange }: { titre: string; options: OptionFacette[]; selection: string[]; onChange: (v: string[]) => void }) {
+  const [recherche, setRecherche] = useState("");
+  const visibles = options.filter((o) => norm(o.label + " " + o.value).includes(norm(recherche)));
+  return (
+    <details className="facet">
+      <summary>{titre}<span>{selection.length || "Tous"} <span aria-hidden="true">⌄</span></span></summary>
+      <div className="facet-panel">
+        <input type="search" aria-label={"Rechercher : " + titre} placeholder="Rechercher…" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+        <div className="facet-options">
+          {visibles.map((o) => <label key={o.value}><input type="checkbox" checked={selection.includes(o.value)} disabled={o.count === 0 && !selection.includes(o.value)} onChange={(e) => onChange(e.target.checked ? [...selection, o.value] : selection.filter((v) => v !== o.value))} /><span>{o.label}</span><small>{o.count}</small></label>)}
+          {!visibles.length && <p>Aucun résultat</p>}
+        </div>
+        {!!selection.length && <button className="reset" onClick={() => onChange([])}>Effacer cette sélection</button>}
+      </div>
+    </details>
+  );
+}
+
 export default function CartePermanences({ maj }: { maj: string | null }) {
   const points = PERMANENCES.points;
 
@@ -73,15 +105,16 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
   const [chambres, setChambres] = useState<Set<ChambrePermanence>>(
     () => new Set(CHAMBRES.filter((c) => points.some((p) => p.c === c))),
   );
-  const [dep, setDep] = useState<string | null>(null);
-  const [zone, setZone] = useState("metro");
+  const [deps, setDeps] = useState<string[]>([]);
+  const [regions, setRegions] = useState<string[]>([]);
+  const [groupes, setGroupes] = useState<string[]>([]);
+  const [zone, setZone] = useState("all");
   const [tri, setTri] = useState<Tri>("pertinence");
   const [selection, setSelection] = useState<string | null>(null);
   const [pos, setPos] = useState<{ lat: number; lon: number } | null>(null);
   const [notice, setNotice] = useState("");
   const [modeMobile, setModeMobile] = useState<"carte" | "liste">("carte");
   const [filtresOuverts, setFiltresOuverts] = useState(false);
-  const [dense, setDense] = useState(false);
   const [tuilesErreur, setTuilesErreur] = useState(false);
   const [hint, setHint] = useState(true);
   const [pleinEcranActif, setPleinEcranActif] = useState(false);
@@ -90,18 +123,13 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
 
   const [suggestionsOuvertes, setSuggestionsOuvertes] = useState(false);
   const [indexSuggestion, setIndexSuggestion] = useState(-1);
-  const [depOuvert, setDepOuvert] = useState(false);
-  const [indexDep, setIndexDep] = useState(-1);
-  const [depRecherche, setDepRecherche] = useState("");
 
   const mapElRef = useRef<HTMLDivElement>(null);
   const mapboxRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<HTMLElement>(null);
   const carteRef = useRef<{ L: typeof import("leaflet"); map: import("leaflet").Map; cluster: any; marqueurs: Map<string, any>; tuiles: any } | null>(null);
   const origineFocusRef = useRef<"liste" | "marqueur" | null>(null);
-  const zoneRef = useRef("metro");
   const selectionRef = useRef<string | null>(null);
-  useEffect(() => { zoneRef.current = zone; }, [zone]);
   useEffect(() => { selectionRef.current = selection; }, [selection]);
 
   const territoires = useMemo(() => territoiresPresents(points), [points]);
@@ -110,27 +138,35 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
   // Filtrage (recherche insensible aux accents, filtres et zone)
   // ---------------------------------------------------------------------------
 
-  const enZone = useMemo(() => points.filter((p) => dansZone(p, zone)), [points, zone]);
+  const enZone = useMemo(() => zone === "all" ? points : points.filter((p) => dansZone(p, zone)), [points, zone]);
+  const qDiffere = useDeferredValue(q);
 
   // Correspondance étendue : la recherche par nom complet du groupe
   // (« Rassemblement National ») doit aussi trouver les élus au sigle « RN ».
   const matche = useCallback((p: Permanence, nq: string) => {
     if (!nq) return true;
-    return correspond(p, nq) || rang(groupeAffiche(p.g), nq) < 99;
+    return correspond(p, nq) || rang(groupeAffiche(p.g), nq) < 99 || nq.split(" ").every((t) => norm([p.n, p.v, p.a, p.cp ?? "", groupeAffiche(p.g), p.g, regionPermanence(p), departement(p) ?? "", nomDepartement(departement(p) ?? "")].join(" ")).includes(t));
   }, []);
 
-  const disponibles = useMemo(() => {
-    const nq = norm(q);
-    return enZone.filter((p) => (!dep || departement(p) === dep) && matche(p, nq));
-  }, [enZone, q, dep, matche]);
-
-  const resultats = useMemo(() => disponibles.filter((p) => chambres.has(p.c)), [disponibles, chambres]);
+  const correspondances = useMemo(() => enZone.filter((p) => matche(p, norm(qDiffere))), [enZone, qDiffere, matche]);
+  const filtrer = useCallback((p: Permanence, sauf?: "dep" | "region" | "groupe" | "chambre") =>
+    (sauf === "dep" || !deps.length || deps.includes(departement(p) ?? "inconnu")) &&
+    (sauf === "region" || !regions.length || regions.includes(regionPermanence(p))) &&
+    (sauf === "groupe" || !groupes.length || groupes.includes(cleGroupe(p))) &&
+    (sauf === "chambre" || chambres.has(p.c)), [deps, regions, groupes, chambres]);
+  const resultats = useMemo(() => correspondances.filter((p) => filtrer(p)), [correspondances, filtrer]);
 
   const compteurs = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const p of disponibles) c[p.c] = (c[p.c] ?? 0) + 1;
+    for (const p of correspondances.filter((p) => filtrer(p, "chambre"))) c[p.c] = (c[p.c] ?? 0) + 1;
     return c;
-  }, [disponibles]);
+  }, [correspondances, filtrer]);
+  const facettes = useMemo(() => ({
+    dep: optionsFacette(points, correspondances.filter((p) => filtrer(p, "dep")), (p) => departement(p) ?? "inconnu", (p) => departement(p) ? departement(p) + " — " + nomDepartement(departement(p)!) : "Département non renseigné"),
+    region: optionsFacette(points, correspondances.filter((p) => filtrer(p, "region")), regionPermanence, regionPermanence),
+    groupe: optionsFacette(points, correspondances.filter((p) => filtrer(p, "groupe")), cleGroupe, (p) => groupeAffiche(p.g) + " (" + CHAMBRE_COURT[p.c] + ")"),
+  }), [points, correspondances, filtrer]);
+  const nombreFiltres = deps.length + regions.length + groupes.length + (zone !== "all" ? 1 : 0) + (CHAMBRES.filter((c) => points.some((p) => p.c === c)).length !== chambres.size ? 1 : 0);
 
   // Plus proche permanence quand la géolocalisation est active
   const idPlusProche = useMemo(() => {
@@ -147,10 +183,17 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
     }
     const liste = [...parSlug.values()];
     const nq = norm(q);
-    if (tri === "pertinence" && nq) liste.sort((a, b) => rang(a.nom, nq) - rang(b.nom, nq) || a.nom.localeCompare(b.nom, "fr"));
+    if (tri === "pertinence" && nq) {
+      const score = (g: GroupeElu) => Math.min(rang(g.nom, nq), ...g.permanences.map((p) => Math.min(rang(p.v, nq), rang(p.cp ?? "", nq), rang(p.a, nq), rang(groupeAffiche(p.g), nq)) + 6));
+      liste.sort((a, b) => score(a) - score(b) || a.nom.localeCompare(b.nom, "fr"));
+    }
+    else if (tri === "pertinence") liste.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
     else if (tri === "elu") liste.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
     else if (tri === "ville") liste.sort((a, b) => a.permanences[0].v.localeCompare(b.permanences[0].v, "fr"));
-    else if (tri === "distance" && pos) liste.sort((a, b) => distanceKm(a.permanences[0], pos) - distanceKm(b.permanences[0], pos));
+    else if (tri === "distance" && pos) {
+      for (const g of liste) g.permanences.sort((a, b) => distanceKm(a, pos) - distanceKm(b, pos));
+      liste.sort((a, b) => distanceKm(a.permanences[0], pos) - distanceKm(b.permanences[0], pos));
+    }
     return liste;
   }, [resultats, tri, q, pos]);
 
@@ -196,7 +239,8 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
       }
       const groupes: Permanence[] = [];
       for (const p of enZone) { if (!vus.has("g" + p.g) && rang(groupeAffiche(p.g) + " " + p.g, nq) < 99) { vus.add("g" + p.g); groupes.push(p); } }
-      for (const s of classe(groupes, (p) => groupeAffiche(p.g), (p) => p.g)) out.push({ categorie: "Groupes politiques", ...s });
+      for (const p of groupes.slice(0, 6)) out.push({ categorie: "Groupes parlementaires", libelle: groupeAffiche(p.g) + " (" + p.g + ")", valeur: p.g });
+      for (const [region] of REGIONS) if (rang(region, nq) < 99) out.push({ categorie: "Régions", libelle: region, valeur: region });
     } else {
       let recentes: string[] = [];
       try { recentes = JSON.parse(sessionStorage.getItem(HISTOIRE_CLE) ?? "[]").filter((x: unknown) => typeof x === "string").slice(0, 5); } catch {}
@@ -209,15 +253,6 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
   // Recherche appliquée : si les résultats sont tous hors du territoire
   // affiché, propose le recentrage en changeant de zone automatiquement.
   const appliquerRecherche = useCallback((valeur: string, memoriser: boolean) => {
-    const nq = norm(valeur);
-    if (nq) {
-      const hits = points.filter((p) => matche(p, nq));
-      if (hits.length && !hits.some((p) => dansZone(p, zoneRef.current))) {
-        const tousMetro = hits.every((p) => !estOutreMer(departement(p)));
-        const d0 = departement(hits[0]);
-        setZone(tousMetro || !estOutreMer(d0) ? "metro" : d0!);
-      }
-    }
     setQ(valeur);
     setSuggestionsOuvertes(false);
     setIndexSuggestion(-1);
@@ -228,7 +263,7 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
         sessionStorage.setItem(HISTOIRE_CLE, JSON.stringify(recentes));
       } catch {}
     }
-  }, [points, matche]);
+  }, []);
 
   // ---------------------------------------------------------------------------
   // Sélection d'une permanence : recentrage, marqueur actif, popup ancré
@@ -266,27 +301,31 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
     if (!pret) return;
     try {
       const u = new URL(window.location.href);
-      for (const k of ["q", "ch", "dep", "zone", "p"]) u.searchParams.delete(k);
+      for (const k of ["q", "ch", "dep", "region", "groupe", "zone", "p"]) u.searchParams.delete(k);
       if (q.trim()) u.searchParams.set("q", q.trim());
-      if (dep) u.searchParams.set("dep", dep);
+      deps.forEach((v) => u.searchParams.append("dep", v));
+      regions.forEach((v) => u.searchParams.append("region", v));
+      groupes.forEach((v) => u.searchParams.append("groupe", v));
       if (chambres.size !== toutes.length) u.searchParams.set("ch", [...chambres].join(","));
-      if (zone !== "metro") u.searchParams.set("zone", zone);
+      if (zone !== "all") u.searchParams.set("zone", zone);
       if (selection) u.searchParams.set("p", selection);
       window.history.replaceState(null, "", u.href);
     } catch {}
-  }, [q, dep, chambres, zone, selection, pret, toutes]);
+  }, [q, deps, regions, groupes, chambres, zone, selection, pret, toutes]);
 
   // Restauration à l'ouverture d'un lien partagé (après hydratation).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.has("q")) setQ(params.get("q") ?? "");
-    if (params.has("dep")) setDep(params.get("dep"));
+    setDeps([...new Set(params.getAll("dep"))]);
+    setRegions([...new Set(params.getAll("region"))]);
+    setGroupes([...new Set(params.getAll("groupe"))]);
     if (params.has("ch")) {
       const c = (params.get("ch") ?? "").split(",").filter((x) => (CHAMBRES as string[]).includes(x));
-      if (c.length) setChambres(new Set(c as ChambrePermanence[]));
+      setChambres(new Set(c as ChambrePermanence[]));
     }
     const z = params.get("zone");
-    if (z && territoires.some((t) => t.code === z)) setZone(z);
+    if (z && (z === "metro" || territoires.some((t) => t.code === z))) setZone(z);
     if (params.has("p")) setSelection(params.get("p"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -349,7 +388,7 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
     let cluster: import("leaflet").LayerGroup;
     if (typeof L.markerClusterGroup === "function") {
       cluster = L.markerClusterGroup({
-        maxClusterRadius: dense ? 78 : 48,
+        maxClusterRadius: (zoom: number) => zoom < 8 ? 68 : 48,
         disableClusteringAtZoom: 15,
         showCoverageOnHover: false,
         spiderfyOnMaxZoom: true,
@@ -368,20 +407,24 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
       console.error("Leaflet.markercluster n'a pas enrichi Leaflet : affichage sans regroupement.");
       cluster = L.layerGroup();
     }
+    c.marqueurs.clear();
     c.cluster = cluster;
     map.addLayer(cluster);
     setRebuild((n) => n + 1);
-  }, [dense, pret]);
+  }, [pret]);
 
   // Marqueurs : reconstruits quand le filtrage change
   useEffect(() => {
     const c = carteRef.current;
     if (!pret || !c?.cluster) return;
     const { L, cluster, marqueurs } = c;
-    cluster.clearLayers();
-    marqueurs.clear();
+    const voulus = new Set(resultats.map((p) => ids.get(p)!));
+    for (const [id, m] of marqueurs) {
+      if (!voulus.has(id)) { cluster.removeLayer(m); marqueurs.delete(id); }
+    }
     for (const p of resultats) {
       const id = ids.get(p)!;
+      if (marqueurs.has(id)) continue;
       const m = L.marker([p.lat, p.lon], {
         icon: icone(L, p.c === "senat", initiales(p.n), c.map.getZoom() >= 12, false),
         title: p.n + ", " + CHAMBRE_COURT[p.c],
@@ -411,13 +454,26 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
   useEffect(() => {
     const c = carteRef.current;
     if (!pret || !c) return;
-    const pts = zone === "metro"
+    const pts = zone === "metro" || zone === "all"
       ? METRO
       : points.filter((p) => dansZone(p, zone)).map((p) => [p.lat, p.lon] as [number, number]);
-    c.map.fitBounds(c.L.latLngBounds(pts), { padding: [18, 18], maxZoom: zone === "metro" ? 7 : 10 });
+    c.map.fitBounds(c.L.latLngBounds(pts), { padding: [18, 18], maxZoom: zone === "metro" || zone === "all" ? 7 : 10 });
     setHint(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zone, pret]);
+
+  // Cadrer les résultats quand une recherche ou un filtre est appliqué.
+  useEffect(() => {
+    const c = carteRef.current;
+    if (!pret || !c || !resultats.length || selectionRef.current) return;
+    if (!qDiffere.trim() && !deps.length && !regions.length && !groupes.length && chambres.size === toutes.length) return;
+    c.map.fitBounds(c.L.latLngBounds(resultats.map((p) => [p.lat, p.lon] as [number, number])), { padding: [40, 40], maxZoom: 12, animate: false });
+  }, [pret, resultats, qDiffere, deps, regions, groupes, chambres, toutes.length]);
+
+  // Ne jamais conserver une fiche sélectionnée qui ne fait plus partie des résultats.
+  useEffect(() => {
+    if (selection && !resultats.some((p) => ids.get(p) === selection)) setSelection(null);
+  }, [selection, resultats, ids]);
 
   // Sélection : mise en évidence + recentrage doux + popup (Échap referme)
   useEffect(() => {
@@ -434,12 +490,13 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
     if (selection) {
       const m = c.marqueurs.get(selection);
       if (m) {
-        const zoom = c.map.getZoom();
-        if (zoom < 13) {
-          c.map.flyTo(m.getLatLng(), Math.min(14, Math.max(13, zoom)));
-          c.map.once("moveend", () => m.openPopup());
+        c.map.invalidateSize();
+        const ouvrir = () => { if (selectionRef.current === selection) m.openPopup(); };
+        if (typeof c.cluster?.zoomToShowLayer === "function") {
+          c.cluster.zoomToShowLayer(m, ouvrir);
         } else {
-          m.openPopup();
+          c.map.setView(m.getLatLng(), Math.max(13, c.map.getZoom()), { animate: false });
+          ouvrir();
         }
       }
     } else {
@@ -481,9 +538,9 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
   // ---------------------------------------------------------------------------
 
   function reinitialiser() {
-    setQ(""); setDep(null); setTri("pertinence"); setPos(null); setNotice("");
+    setQ(""); setDeps([]); setRegions([]); setGroupes([]); setTri("pertinence"); setPos(null); setNotice("");
     setChambres(new Set(CHAMBRES.filter((c) => points.some((p) => p.c === c))));
-    setSelection(null); setZone("metro"); setDepRecherche("");
+    setSelection(null); setZone("all");
   }
 
   function autourDeMoi() {
@@ -496,9 +553,9 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
         setPos(position);
         setTri("distance");
         setNotice("Distances indicatives, à vol d'oiseau.");
-        const plusProche = points.reduce((a, b) => (distanceKm(a, position) <= distanceKm(b, position) ? a : b));
-        const d = departement(plusProche);
-        setZone(estOutreMer(d) ? d! : "metro");
+        if (!resultats.length) return;
+        const plusProche = resultats.reduce((a, b) => (distanceKm(a, position) <= distanceKm(b, position) ? a : b));
+        choisir(ids.get(plusProche)!, "liste");
       },
       () => setNotice("Position indisponible ou refusée. Recherchez une ville ou un département."),
       { timeout: 8000, maximumAge: 60000 },
@@ -559,11 +616,6 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
     boutons[n].focus();
   }
 
-  const optionsDep = useMemo(() => {
-    const nq = norm(depRecherche);
-    return depsParRegion().filter((d) => !nq || norm(d.code + " " + d.nom).includes(nq));
-  }, [depsParRegion, depRecherche]);
-
   // ---------------------------------------------------------------------------
   // Rendu
   // ---------------------------------------------------------------------------
@@ -583,8 +635,8 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
             <label className="search">
               <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
               <input
-                type="search" placeholder="Élu, ville, département…" aria-label="Rechercher un élu, une ville ou un département"
-                role="combobox" aria-autocomplete="list" aria-expanded={suggestionsOuvertes} aria-controls="suggestions"
+                type="search" placeholder="Élu, ville, code postal…" aria-label="Rechercher un élu, une ville, une adresse, un département ou un groupe"
+                role="combobox" aria-autocomplete="list" aria-expanded={suggestionsOuvertes} aria-controls="suggestions" aria-activedescendant={suggestionsOuvertes && indexSuggestion >= 0 ? "suggestion-" + indexSuggestion : undefined}
                 autoComplete="off" value={q}
                 onChange={(e) => { setQ(e.target.value); setSuggestionsOuvertes(true); setIndexSuggestion(-1); }}
                 onFocus={() => { setSuggestionsOuvertes(true); setIndexSuggestion(-1); }}
@@ -610,7 +662,7 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
             </div>
           )}
           <button className="filtertoggle" aria-expanded={filtresOuverts} aria-controls="filtres" onClick={() => setFiltresOuverts(!filtresOuverts)}>
-            <span>Filtres{dep ? ", " + nomDepartement(dep) : ""}{chambres.size !== toutes.length ? ", chambre" : ""}</span>
+            <span>Filtres{nombreFiltres > 0 ? " (" + nombreFiltres + ")" : ""}</span>
             <span aria-hidden="true">⌄</span>
           </button>
           <div className="filters" id="filtres">
@@ -640,52 +692,22 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
                 );
               })}
             </div>
-            <div className="depwrap">
-              <input
-                aria-label="Rechercher un département"
-                placeholder={dep ? nomDepartement(dep) : "Tous les départements"}
-                role="combobox" aria-autocomplete="list" aria-expanded={depOuvert} aria-controls="depoptions"
-                autoComplete="off" value={depRecherche}
-                onChange={(e) => { setDepRecherche(e.target.value); setDepOuvert(true); setIndexDep(-1); }}
-                onFocus={() => { setDepOuvert(true); setIndexDep(-1); }}
-                onBlur={() => setTimeout(() => { setDepOuvert(false); setDepRecherche(""); }, 120)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape" && depOuvert) { e.stopPropagation(); e.preventDefault(); setDepOuvert(false); return; }
-                  if (["ArrowDown", "ArrowUp"].includes(e.key) && depOuvert && optionsDep.length) {
-                    e.preventDefault();
-                    const n = e.key === "ArrowDown" ? (indexDep + 1) % optionsDep.length : (indexDep - 1 + optionsDep.length) % optionsDep.length;
-                    setIndexDep(n);
-                    document.getElementById("depoption-" + n)?.scrollIntoView({ block: "nearest" });
-                  }
-                  if (e.key === "Enter" && depOuvert && indexDep >= 0 && optionsDep[indexDep]) {
-                    e.preventDefault();
-                    setDep(optionsDep[indexDep].code);
-                    setDepOuvert(false); setDepRecherche("");
-                  }
-                }}
-              />
-              {dep && <button className="depclear" aria-label="Effacer le département" onClick={() => setDep(null)}>×</button>}
-              {depOuvert && (
-                <div className="depoptions" role="listbox" id="depoptions">
-                  {optionsDep.map((d, i) => (
-                    <div key={d.code}>
-                      {(i === 0 || optionsDep[i - 1].region !== d.region) && <div className="suggesthead" role="presentation">{d.region}</div>}
-                      <div className="suggestoption" id={"depoption-" + i} role="option" aria-selected={i === indexDep}
-                        onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setIndexDep(i)}
-                        onClick={() => { setDep(d.code); setDepOuvert(false); setDepRecherche(""); }}>{d.code}, {d.nom}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
+            <div className="facet-grid">
+              <Facette titre="Départements" options={facettes.dep} selection={deps} onChange={setDeps} />
+              <Facette titre="Régions" options={facettes.region} selection={regions} onChange={setRegions} />
+              <Facette titre="Groupes parlementaires" options={facettes.groupe} selection={groupes} onChange={setGroupes} />
             </div>
+            {(deps.length + regions.length + groupes.length > 0) && <div className="filtres-actifs">
+              {([{values:deps,set:setDeps,options:facettes.dep},{values:regions,set:setRegions,options:facettes.region},{values:groupes,set:setGroupes,options:facettes.groupe}]).map(({values,set,options},index) => values.map((value) => <button key={index + ":" + value} onClick={() => set(values.filter((x) => x !== value))} aria-label={"Retirer " + (options.find((o) => o.value === value)?.label ?? value)}>{options.find((o) => o.value === value)?.label ?? value} ×</button>))}
+            </div>}
           </div>
         </div>
         <div className="mobiletoggle" role="group" aria-label="Affichage mobile">
           <button aria-pressed={modeMobile === "carte"} onClick={() => setModeMobile("carte")}>Carte</button>
-          <button aria-pressed={modeMobile === "liste"} onClick={() => setModeMobile("liste")}>Liste</button>
+          <button aria-pressed={modeMobile === "liste"} onClick={() => setModeMobile("liste")}>Liste ({resultats.length})</button>
         </div>
         <div className="reshead">
-          <strong aria-live="polite">{resultats.length} permanence{resultats.length > 1 ? "s" : ""}</strong>
+          <div className="rescount"><strong aria-live="polite">{resultats.length} permanence{resultats.length > 1 ? "s" : ""}</strong><small>{groupesResultats.length} élu{groupesResultats.length > 1 ? "s" : ""}</small></div>
           <select aria-label="Trier les résultats" value={tri}
             onChange={(e) => {
               const v = e.target.value as Tri;
@@ -738,6 +760,7 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
         )}
         <div className="maptop">
           <select className="territory" aria-label="Territoire affiché" value={zone} onChange={(e) => { setZone(e.target.value); setSelection(null); }}>
+            <option value="all">France entière</option>
             <option value="metro">France métropolitaine</option>
             {territoires.map((t) => <option key={t.code} value={t.code}>{t.nom}</option>)}
           </select>
@@ -754,8 +777,8 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
               const c = carteRef.current;
               if (!c) return;
               setSelection(null);
-              const pts = zone === "metro" ? METRO : points.filter((p) => dansZone(p, zone)).map((p) => [p.lat, p.lon] as [number, number]);
-              c.map.fitBounds(c.L.latLngBounds(pts), { padding: [18, 18], maxZoom: zone === "metro" ? 7 : 10 });
+              const pts = zone === "metro" || zone === "all" ? METRO : points.filter((p) => dansZone(p, zone)).map((p) => [p.lat, p.lon] as [number, number]);
+              c.map.fitBounds(c.L.latLngBounds(pts), { padding: [18, 18], maxZoom: zone === "metro" || zone === "all" ? 7 : 10 });
               setHint(true);
             }}
           >
@@ -773,7 +796,7 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
         <button className="floatlist" onClick={() => setModeMobile("liste")} aria-label={"Voir la liste, " + resultats.length + " résultats"}>
           Liste <span>{resultats.length}</span>
         </button>
-        <button className="density" aria-pressed={dense} title="Regrouper davantage les marqueurs proches" onClick={() => setDense(!dense)}>Regroupement renforcé</button>
+
         <div className="legend">
           <span><i className="dot" aria-hidden="true" />Députés</span>
           <span><i className="dot s" aria-hidden="true" />Sénateurs</span>
@@ -816,7 +839,8 @@ function Resultat({ groupe, ids, pos, selection, plusProche, onChoisir }: {
           return (
             <button key={id} className="permbtn" data-id={id} aria-pressed={selection === id}
               onClick={() => onChoisir(id, "liste")}>
-              <span className="resultplace">Permanence, {p.v}{d ? " (" + d + ")" : ""}</span>
+              <span className="resultplace">{p.v}{d ? " (" + d + ")" : ""}</span>
+              <span className="resultaddress">{p.a || "Adresse non renseignée"}{p.cp ? ", " + p.cp : ""}</span>
               {km !== null && (
                 <span className="distanceinfo">
                   {id === plusProche && <span className="nearest">Plus proche</span>}
@@ -867,11 +891,11 @@ function popupHtml(p: Permanence, id: string): string {
         <p class="locality">${esc(p.cp ? p.cp + " " : "")}${esc(p.v)}${d ? ", " + esc(nomDepartement(d)) : ""}</p>
       </div>
     </div>
+    <p class="pp-horaires">Horaires non renseignés. Vérifiez les modalités d’accueil avant votre déplacement.</p>
     <div class="actions">
       <a class="primary" href="/parlementaires/${esc(p.s)}">Consulter la fiche de l’élu</a>
       <a href="https://www.openstreetmap.org/directions?to=${p.lat}%2C${p.lon}" target="_blank" rel="noopener">Itinéraire, OpenStreetMap</a>
-      <a href="https://maps.apple.com/?q=${p.lat},${p.lon}" target="_blank" rel="noopener">Apple Plans</a>
-      <a href="https://www.google.com/maps/dir/?api=1&amp;destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Google Maps</a>
+
     </div>
     <a class="signaler" href="${esc(signaler)}">Signaler une erreur</a>
   `.replace(/[\s\n]+</g, "<");
