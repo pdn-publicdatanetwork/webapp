@@ -43,10 +43,10 @@ body.menu-ouvert { overflow: hidden; }
    Couleurs profondes fixes (clair et sombre) pour que « Parl' » reste blanc. */
 .wordmark { display: inline-flex; align-items: baseline; white-space: nowrap; font-family: var(--font-spectral), Georgia, serif; font-weight: 700; font-size: 1.05rem; letter-spacing: -.01em; line-height: 1.3; }
 .wordmark .bloc-parl { color: #fff; padding: 0 .12em; }
-.wordmark-vigi .bloc-parl { background: #E30613; }
-.wordmark-mixi .bloc-parl { background: #7B3FE4; }
-.wordmark-jobs { color: #492F51; }
-.wordmark-jobs .bloc-parl { background: #492F51; }
+.wordmark-vigi .bloc-parl { background: #ed0016; }
+.wordmark-mixi .bloc-parl { background: #7935eb; }
+.wordmark-jobs { color: #49294f; }
+.wordmark-jobs .bloc-parl { background: #49294f; }
 html.dark .wordmark-jobs { color: #E4CBE9; }
 .wordmark .suffixe-jobs { font-family: system-ui, sans-serif; font-weight: 600; font-size: .72em; margin-left: 2px; }
 .wordmark-grand { font-size: clamp(1.4rem, 3vw, 2.1rem); letter-spacing: -.02em; }
@@ -74,7 +74,7 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .apercu .visuel svg { width: 85px; height: 85px; }
 .apercu .visuel-blanc { background: #fff; }
 .apercu .visuel-blanc img { max-width: 80%; max-height: 80%; object-fit: contain; }
-.apercu .logo-identite { width: 88px; height: 104px; flex: none; border: 1px solid var(--line); border-radius: 6px; background: #fff; display: grid; place-items: center; }
+.apercu .logo-identite { width: 88px; height: 72px; flex: none; border: 1px solid var(--line); border-radius: 6px; background: #fff; display: grid; place-items: center; }
 .apercu .logo-identite img { max-width: 78%; max-height: 78%; object-fit: contain; }
 .apercu .logo-identite svg { width: 32px; height: 32px; }
 .apercu h3 { font-family: var(--font-spectral), Georgia, serif; font-size: 1.55rem; margin: 0 0 8px; line-height: 1.25; overflow-wrap: anywhere; }
@@ -82,7 +82,7 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .cta-apercu { display: inline-block; margin-top: 16px; background: var(--jaune); color: #071A41; padding: 10px 15px; border-radius: 6px; font-weight: 600; text-decoration: none; }
 .cta-apercu:hover { text-decoration: none; filter: brightness(.96); }
 .apercu .tete-entite { display: flex; gap: 15px; align-items: flex-start; margin-bottom: 6px; }
-.apercu .photo-identite { width: 88px; height: 104px; border-radius: 6px; border: 1px solid var(--line); object-fit: cover; background: var(--bg); flex: none; }
+.apercu .photo-identite { width: 88px; height: 117px; border-radius: 6px; border: 1px solid var(--line); object-fit: cover; background: var(--bg); flex: none; }
 .apercu .photo-secours { display: grid; place-items: center; color: var(--muted); }
 .apercu .photo-secours svg { width: 32px; height: 32px; }
 .apercu .identite-entite { min-width: 0; }

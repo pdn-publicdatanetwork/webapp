@@ -1,0 +1,27 @@
+/* Pied de page « Hover Showcase » : marque et tagline, colonnes
+   Explorer, Outils et Informations, ligne basse. Design de la maquette
+   dataparl-nouveau-footer.html ; uniquement les variables du site
+   (thème clair et sombre automatiques). */
+
+.pied-nouveau { background: var(--bg); border-top: 2px solid var(--jaune); }
+.pied-inner { max-width: 1180px; margin: auto; padding: 0 28px; }
+.pied-tete { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 24px 0; }
+.pied-marque { font-family: var(--font-spectral), Georgia, serif; font-size: 26px; font-weight: 700; letter-spacing: -.7px; white-space: nowrap; line-height: 1.2; color: var(--ink); text-decoration: none; }
+.pied-marque span { background: var(--jaune); color: #071A41; padding: 4px 3px; }
+.pied-marque:hover { text-decoration: none; }
+.pied-tagline { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+.pied-colonnes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px; padding: 28px 0; border-top: 1px solid var(--line); }
+.pied-colonnes h2 { font-family: inherit; font-size: 15px; font-weight: 650; margin: 0 0 12px; color: var(--ink); }
+.pied-colonnes ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.pied-colonnes a { color: var(--muted); font-size: 14px; }
+.pied-colonnes a:hover { color: var(--ink); }
+.pied-bas { display: flex; justify-content: space-between; gap: 12px; padding: 16px 0; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+.pied-bas a { color: var(--muted); }
+.pied-bas a:hover { color: var(--ink); }
+@media (max-width: 650px) {
+  .pied-inner { padding: 0 16px; }
+  .pied-colonnes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 15px; }
+}
+@media (max-width: 350px) {
+  .pied-colonnes { grid-template-columns: 1fr; }
+}
