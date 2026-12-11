@@ -6,6 +6,7 @@ import {
   anonymiserLignes,
   estRetire,
   idDepuisCle,
+  prochainSlugAnonyme,
   sansNominales,
 } from "./publicationCollab.ts";
 import type { CollaborateurPublie } from "./publicationCollab.ts";
@@ -95,4 +96,10 @@ test("anonymiserLignes remplace l'identité et coupe le lien, sans toucher au re
   assert.deepEqual(res[1], lignes[1]);
   // Sans retiré en base, la fonction est un simple passage (identité).
   assert.equal(anonymiserLignes(lignes, new Map())[0], lignes[0]);
+});
+
+test("prochainSlugAnonyme attribue le numéro suivant, sans rapport avec le nom", () => {
+  assert.equal(prochainSlugAnonyme([]), "anonyme_00001");
+  assert.equal(prochainSlugAnonyme(["anonyme_00001", null, "autre_chose"]), "anonyme_00002");
+  assert.equal(prochainSlugAnonyme(["anonyme_00041", "anonyme_00007"]), "anonyme_00042");
 });
