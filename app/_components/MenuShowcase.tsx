@@ -411,6 +411,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
           </div>
           {apercu && (
             <aside className="apercu" aria-label="Aperçu" onMouseEnter={annulerRetour}>
+              <BlocAssistant />
               {apercu.type === "resultat" && precedents.length > 0 && (
                 <button type="button" className="retour-apercu" onClick={retourFiche}>← Retour à la fiche précédente</button>
               )}
@@ -423,6 +424,79 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   );
 }
 
+// Assistant conversationnel (prototype du CDC DataParl' Assistant) : bloc
+// compact en tête du panneau d'aperçu, au-dessus du classement « Les plus
+// consultés ». La question part uniquement au clic sur « Envoyer » :
+// jamais d'appel au modèle sur simple frappe, la recherche classique ne
+// dépend jamais du modèle. La conversation vit le temps d'ouverture du
+// menu (le composant est démonté à la fermeture, la saisie repart à zéro).
+type MessageAssistant = { role: "user" | "assistant"; content: string };
+function BlocAssistant() {
+  const [question, setQuestion] = useState("");
+  const [messages, setMessages] = useState<MessageAssistant[]>([]);
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState(false);
+
+  function envoyer(e: FormEvent) {
+    e.preventDefault();
+    const q = question.trim();
+    if (!q || enCours) return;
+    const envoyes: MessageAssistant[] = [...messages, { role: "user", content: q }].slice(-10);
+    setQuestion("");
+    setErreur(false);
+    setMessages(envoyes);
+    setEnCours(true);
+    fetch("/api/assistant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: envoyes }),
+    })
+      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+      .then((d: { reponse?: string }) => {
+        setMessages((m) => [...m, { role: "assistant", content: d.reponse ?? "" }]);
+        setEnCours(false);
+      })
+      .catch(() => {
+        setEnCours(false);
+        setErreur(true);
+        setMessages((m) => m.slice(0, -1));
+        setQuestion(q);
+      });
+  }
+
+  function recommencer() {
+    setMessages([]);
+    setQuestion("");
+    setErreur(false);
+  }
+
+  return (
+    <div className="assistant">
+      <p className="sur-titre">DataParl&apos; Assistant</p>
+      {messages.length === 0 ? (
+        <p className="assistant-intro">Une question sur le site, les produits ou l&apos;éditeur ?</p>
+      ) : (
+        <div className="assistant-fil" role="log" aria-live="polite">
+          {messages.map((m, i) => (
+            <p key={i} className={"assistant-echange " + (m.role === "user" ? "assistant-question" : "assistant-reponse")}>
+              <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl'"}</span>
+              <span className="assistant-texte">{m.content}</span>
+            </p>
+          ))}
+        </div>
+      )}
+      {enCours && <p className="assistant-etat" role="status">Réponse en cours…</p>}
+      {erreur && <p className="assistant-etat" role="status">L&apos;assistant n&apos;a pas répondu, réessayez.</p>}
+      <form className="assistant-formulaire" onSubmit={envoyer}>
+        <input type="text" aria-label="Question à DataParl' Assistant" placeholder="Poser une question…" autoComplete="off" maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <button type="submit" disabled={enCours || !question.trim()}>Envoyer</button>
+      </form>
+      {messages.length > 0 && !enCours && (
+        <button type="button" className="assistant-nouveau" onClick={recommencer}>Nouvelle question</button>
+      )}
+    </div>
+  );
+}
 function Marque({ marque, grande = false }: { marque: "vigi" | "mixi" | "jobs"; grande?: boolean }) {
   return (
     <span className={"wordmark wordmark-" + marque + (grande ? " wordmark-grand" : "")}>
