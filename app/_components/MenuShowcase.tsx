@@ -435,20 +435,34 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
 // Rendu minimal des réponses du modèle : gras **…** et liens [texte](adresse),
 // le reste en texte brut (les sauts de ligne passent par white-space).
 function renduTexteAssistant(texte: string, cle: string): ReactNode[] {
+  // Le modèle produit parfois du Markdown malgré la consigne : titres « ### »,
+  // lignes de séparation « --- », liens sans protocole. Nettoyage avant le
+  // rendu : seuls le gras et les liens sont interprétés (liste blanche).
+  const nettoyage = texte
+    .replace(/(^|\n)[ \t]{0,3}#{1,6}[ \t]+/g, "$1")
+    .replace(/(^|\n)[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*(?=\n|$)/g, "");
   const morceaux: ReactNode[] = [];
-  const motif = /\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const motif = /\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
   let dernier = 0;
   let n = 0;
-  let m = motif.exec(texte);
+  let m = motif.exec(nettoyage);
   while (m) {
-    if (m.index > dernier) morceaux.push(texte.slice(dernier, m.index));
+    if (m.index > dernier) morceaux.push(nettoyage.slice(dernier, m.index));
     if (m[1]) morceaux.push(<strong key={cle + n}>{m[1]}</strong>);
-    else if (m[2] && m[3]) morceaux.push(<a key={cle + n} href={m[3]}>{m[2]}</a>);
+    else if (m[2] && m[3]) {
+      let href = m[3];
+      if (!/^(https?:\/\/|mailto:|\/|#)/i.test(href)) {
+        // Domaine nu (dataparl.fr, www.dataparl.fr/vigi...) : https ajouté ;
+        // tout autre schéma est neutralisé, le libellé reste affiché.
+        href = /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#][^\s)]*)?$/i.test(href) ? "https://" + href : "";
+      }
+      morceaux.push(href ? <a key={cle + n} href={href}>{m[2]}</a> : m[2]);
+    }
     dernier = m.index + m[0].length;
     n++;
-    m = motif.exec(texte);
+    m = motif.exec(nettoyage);
   }
-  if (dernier < texte.length) morceaux.push(texte.slice(dernier));
+  if (dernier < nettoyage.length) morceaux.push(nettoyage.slice(dernier));
   return morceaux;
 }
 
