@@ -430,7 +430,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
 // jamais d'appel au modèle sur simple frappe, la recherche classique ne
 // dépend jamais du modèle. La conversation vit le temps d'ouverture du
 // menu (le composant est démonté à la fermeture, la saisie repart à zéro).
-type MessageAssistant = { role: "user" | "assistant"; content: string };
+type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[] };
 function BlocAssistant() {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<MessageAssistant[]>([]);
@@ -453,8 +453,8 @@ function BlocAssistant() {
       body: JSON.stringify({ messages: envoyes }),
     })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
-      .then((d: { reponse?: string }) => {
-        const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "" };
+      .then((d: { reponse?: string; sources?: { libelle: string; href: string }[] }) => {
+        const reponse: MessageAssistant = { role: "assistant", content: d.reponse ?? "", sources: Array.isArray(d.sources) ? d.sources.slice(0, 4) : [] };
         setMessages((m) => [...m, reponse]);
         setEnCours(false);
       })
@@ -474,15 +474,25 @@ function BlocAssistant() {
 
   return (
     <div className="assistant">
-      <p className="sur-titre">DataParl&apos; Assistant</p>
+      <p className="sur-titre assistant-titre">
+        <svg aria-hidden="true" fill="none" height="13" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24" width="13"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4Z" /></svg>
+        DataParl&apos; Assistant
+      </p>
       {messages.length === 0 ? (
-        <p className="assistant-intro">Une question sur le site, les produits ou l&apos;éditeur ?</p>
+        <p className="assistant-intro">Posez votre question, même difficile : l&apos;Assistant interroge les données de DataParl&apos;.</p>
       ) : (
         <div className="assistant-fil" role="log" aria-live="polite">
           {messages.map((m, i) => (
             <p key={i} className={"assistant-echange " + (m.role === "user" ? "assistant-question" : "assistant-reponse")}>
               <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl'"}</span>
               <span className="assistant-texte">{m.content}</span>
+              {m.role === "assistant" && m.sources && m.sources.length > 0 && (
+                <span className="assistant-sources">
+                  {m.sources.map((s) => (
+                    <a key={s.href} href={s.href}>{s.libelle}</a>
+                  ))}
+                </span>
+              )}
             </p>
           ))}
         </div>
