@@ -25,6 +25,7 @@
 .pied-colonnes a { color: var(--muted); font-size: 14px; }
 .pied-colonnes a:hover { color: var(--ink); }
 .pied-bas { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; padding: 16px 0; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+.pied-bas-liens { display: flex; gap: 12px; }
 .pied-bas a { color: var(--muted); }
 .pied-bas a:hover { color: var(--ink); }
 @media (max-width: 650px) {
