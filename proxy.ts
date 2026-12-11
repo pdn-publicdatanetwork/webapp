@@ -335,7 +335,7 @@ export async function proxy(req: NextRequest) {
   if (host === `media.${DOMAINE}`) {
     // Logos territoriaux (contours SVG des départements) et des partis :
     // fichiers statiques du dépôt (public/media/logos/...), donc relus à
-    'chaque déploiement et jamais depuis le bucket admin, où le SVG est',
+    // chaque déploiement et jamais depuis le bucket admin, où le SVG est
     // interdit (audit du 26/11). Servis à l'identique sur www par
     // /media/logos/... (assets statiques).
     if (/^\/logos\/(departements\/[a-zA-Z0-9]{1,3}|partis\/[a-z0-9-]+)\.svg$/.test(path)) {
