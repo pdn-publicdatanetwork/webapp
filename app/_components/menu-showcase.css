@@ -114,6 +114,8 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .assistant { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 13px 14px; margin: 0 0 18px; }
 .assistant .sur-titre { margin: 0 0 5px; }
 .assistant-intro { margin: 0 0 10px; font-size: .82rem; color: var(--muted); }
+.assistant-connexion { display: inline-block; font: inherit; font-size: .85rem; font-weight: 600; color: #071A41; background: var(--jaune); border: 0; border-radius: 6px; padding: 8px 13px; margin: 0; text-decoration: none; cursor: pointer; }
+.assistant-connexion:hover, .assistant-connexion:focus-visible { text-decoration: underline; }
 .assistant-fil { display: grid; gap: 8px; margin: 0 0 10px; }
 .assistant-echange { margin: 0; font-size: .82rem; line-height: 1.45; display: grid; gap: 2px; padding: 8px 10px; border-radius: 6px; }
 .assistant-question { background: var(--card); border: 1px solid var(--line); }
