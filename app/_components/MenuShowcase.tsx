@@ -726,7 +726,10 @@ function PanneauTendances({ donnees, periode, choisir, viser, quitter, viserSans
   const stats = donnees.source === "stats";
   return (
     <>
-      <p className="sur-titre">Les plus consultés</p>
+      <p className="sur-titre tendances-titre">
+        <svg aria-hidden="true" fill="none" height="13" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24" width="13"><path d="M3 17l6-6 4 4 8-8" /><path d="M14 7h7v7" /></svg>
+        Les plus consultés
+      </p>
       {stats && (
         <div className="tendances-bascule" role="group" aria-label="Période du classement">
           <button type="button" aria-pressed={periode === "24h"} className={periode === "24h" ? "actif" : undefined} onClick={() => choisir("24h")}>24 heures</button>
