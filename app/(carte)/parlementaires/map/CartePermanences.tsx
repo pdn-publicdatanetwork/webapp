@@ -160,7 +160,11 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
 
   // Départements présents dans les données, groupés par région (combobox).
   const depsParRegion = useCallback(() => {
-    const presents = new Set(points.map((p) => departement(p)).filter(Boolean) as Set<string>);
+    const presents = new Set<string>();
+    for (const p of points) {
+      const d = departement(p);
+      if (d) presents.add(d);
+    }
     const groupes: { region: string; deps: { code: string; nom: string }[] }[] = [];
     for (const [region, codes] of REGIONS) {
       const deps = codes.filter((c) => presents.has(c)).map((code) => ({ code, nom: nomDepartement(code) }));
@@ -242,8 +246,9 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
     const id = selection;
     origineFocusRef.current = null;
     requestAnimationFrame(() => {
+      if (!id) return;
       if (origine === "liste") {
-        workspaceRef.current?.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(id ?? "")}"]`)?.focus({ preventScroll: true });
+        workspaceRef.current?.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       } else {
         const el = carteRef.current?.marqueurs.get(id)?.getElement?.();
         (el as HTMLElement | undefined)?.focus?.({ preventScroll: true });
