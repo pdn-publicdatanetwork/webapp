@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAdmin } from "@/app/_components/admin/Porte";
 import { dateHeure, useRessource } from "@/app/_components/admin/utils";
 
-type Question = { question: string; reponse: string; statut: string; duree_ms: number | null; compte: string | null; ip: string | null; cree_le: string; vote: string | null };
+type Question = { question: string; reponse: string; statut: string; duree_ms: number | null; compte: string | null; ip: string | null; cree_le: string; vote: string | null; detail_erreur: string | null };
 type Recherche = { terme: string; nombre_resultats: number | null; compte: string | null; ip: string | null; cree_le: string };
 type Config = { quota_compte_24h: number; quota_global_24h: number; tarif_entree_million: number; tarif_sortie_million: number; actif: boolean; maj_le: string };
 type Suivi = { questions: Question[]; recherches: Recherche[]; questions_24h: number; recherches_24h: number; config: Config | null; cout_24h: { entree: number; sortie: number; euros: number } };
@@ -96,7 +96,7 @@ export default function AssistantSuivi() {
             {s.questions.map((q, i) => (
               <tr key={i}>
                 <td>{q.question}<br /><span className="meta">{q.reponse.slice(0, 180)}{q.reponse.length > 180 ? "…" : ""}</span></td>
-                <td className={CLASSE_STATUT[q.statut] ?? ""}>{q.statut}</td>
+                <td className={CLASSE_STATUT[q.statut] ?? ""}>{q.statut}{q.detail_erreur ? <br /> : null}{q.detail_erreur ? <span className="meta">{q.detail_erreur}</span> : null}</td>
                 <td className={q.vote === "utile" ? "ok" : q.vote === "inutile" ? "erreur" : ""}>{q.vote ?? ":"}</td>
                 <td className="num">{q.duree_ms ? (q.duree_ms / 1000).toFixed(1) + " s" : ":"}</td>
                 <td>{q.compte ?? <span className="meta">anonyme</span>}{q.ip ? <br /> : null}{q.ip ? <span className="meta">{q.ip}</span> : null}</td>
