@@ -140,6 +140,12 @@ html.dark .wordmark-jobs { color: #E4CBE9; }
 .tendances-entree strong { font-weight: 650; display: flex; align-items: center; gap: 8px; }
 .tendances-entree small { color: var(--muted); }
 
+/* Navigation croisée : retour à la fiche précédente et liens entre fiches. */
+.retour-apercu { border: 0; background: none; color: var(--muted); padding: 0 0 12px; margin: 0; font: inherit; font-size: .85rem; text-align: left; cursor: pointer; display: block; }
+.retour-apercu:hover, .retour-apercu:focus-visible { text-decoration: underline; }
+.lien-apercu { border: 0; background: none; color: var(--ink); font: inherit; text-align: left; padding: 0; margin: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.lien-apercu:hover, .lien-apercu:focus-visible { color: var(--bleu); }
+
 @media (max-width: 900px) {
   .menu-layout { grid-template-columns: 1fr; gap: 26px; }
   .apercu { position: static; max-height: none; }

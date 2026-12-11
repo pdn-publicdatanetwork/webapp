@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent as ClavierReact, MouseEvent as SourisReact, ReactNode } from "react";
-import { cheminPhoto } from "@/lib/media";
+import { cheminLogoGroupe, cheminPhoto } from "@/lib/media";
+import { hrefGroupe, slugCollectif } from "@/lib/collectifs";
 import "./menu-showcase.css";
 
 // Menu plein écran « Hover Showcase » : catalogue Explorer et Outils à
@@ -102,6 +103,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [apercu, setApercu] = useState<Apercu | null>(null);
   const [tendances, setTendances] = useState<{ source: string; resultats: Resultat[] } | null>(null);
   const [periodeTendances, setPeriodeTendances] = useState<"24h" | "7j">("7j");
+  const [precedents, setPrecedents] = useState<Resultat[]>([]);
   const [tactile, setTactile] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
   const premiereCarte = useRef<HTMLAnchorElement>(null);
@@ -111,8 +113,10 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const vigi = useRef<HTMLAnchorElement>(null);
   const mixi = useRef<HTMLAnchorElement>(null);
   const retour = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dernier = useRef<Apercu | null>(null);
 
   const enRecherche = saisie.trim().length >= 2;
+  dernier.current = apercu;
 
   // Écran tactile : premier contact sur un résultat = aperçu, second contact
   // ou bouton explicite = navigation.
@@ -136,6 +140,8 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   useEffect(() => {
     if (ouvert) return;
     setSaisie(""); setResultats([]); setEnCours(false); setErreur(false); setApercu(null);
+    setPrecedents([]);
+    dernier.current = null;
     annulerRetour();
   }, [ouvert]);
 
@@ -234,7 +240,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   function viser(a: Apercu) {
     if (survol.current) clearTimeout(survol.current);
     annulerRetour();
-    survol.current = setTimeout(() => setApercu(a), 180);
+    survol.current = setTimeout(() => montrer(a), 180);
   }
   // Fin de survol : retour différé au classement « Les plus consultés »,
   // annulé par un nouveau survol ou en entrant dans le panneau.
@@ -247,9 +253,27 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   function viserSansDelai(a: Apercu) {
     if (survol.current) { clearTimeout(survol.current); survol.current = null; }
     annulerRetour();
-    setApercu(a);
+    montrer(a);
   }
   function annulerRetour() { if (retour.current) { clearTimeout(retour.current); retour.current = null; } }
+
+  // Navigation croisée : afficher une fiche empile celle qui était affichée
+  // juste avant (dix au maximum) ; « Retour » remonte la pile d’une fiche.
+  function montrer(a: Apercu) {
+    const precedent = dernier.current;
+    if (a.type === "resultat" && precedent?.type === "resultat" && precedent.resultat.valeur !== a.resultat.valeur) {
+      setPrecedents((pile) => [...pile.slice(-9), precedent.resultat]);
+    }
+    dernier.current = a;
+    setApercu(a);
+  }
+  function retourFiche() {
+    const fiche = precedents[precedents.length - 1];
+    if (!fiche) return;
+    setPrecedents(precedents.slice(0, -1));
+    dernier.current = { type: "resultat", resultat: fiche };
+    setApercu({ type: "resultat", resultat: fiche });
+  }
 
   function dejaVise(a: Apercu) {
     if (!apercu || apercu.type !== a.type) return false;
@@ -284,7 +308,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     if (!tactile || dejaVise(a)) return;
     e.preventDefault();
     quitter();
-    setApercu(a);
+    montrer(a);
     document.querySelector(".apercu")?.scrollIntoView({ block: "nearest" });
   }
 
@@ -387,6 +411,9 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
           </div>
           {apercu && (
             <aside className="apercu" aria-label="Aperçu" onMouseEnter={annulerRetour}>
+              {apercu.type === "resultat" && precedents.length > 0 && (
+                <button type="button" className="retour-apercu" onClick={retourFiche}>← Retour à la fiche précédente</button>
+              )}
               <PanneauApercu apercu={apercu} tendances={tendances} periode={periodeTendances} choisirPeriode={setPeriodeTendances} viser={viser} quitter={quitter} viserSansDelai={viserSansDelai} />
             </aside>
           )}
@@ -507,7 +534,7 @@ function apercuCollab(slug: string) {
   return cacheApercuCollab.get(slug)!;
 }
 
-function ParcoursCollab({ slug }: { slug: string }) {
+function ParcoursCollab({ slug, viserFiche }: { slug: string; viserFiche: (a: Apercu) => void }) {
   const [donnees, setDonnees] = useState<ApercuCollab | null | undefined>();
   useEffect(() => {
     let vivant = true;
@@ -529,7 +556,11 @@ function ParcoursCollab({ slug }: { slug: string }) {
               ? <PhotoElu chambre={employeur.chambre} slug={employeur.slug} nom={employeur.nom} classe="photo-identite" />
               : <span className="vignette" aria-hidden="true">{ICONES.gens}</span>}
             <div className="identite-entite">
-              <strong>{employeur.nom}</strong>
+              {employeur.slug && employeur.chambre ? (
+                <button type="button" className="lien-apercu" onClick={() => viserFiche({ type: "resultat", resultat: { valeur: "elu:" + employeur.slug, libelle: employeur.nom, groupe: "Élus", href: "/parlementaires/" + employeur.slug, chambre: employeur.chambre } })}><strong>{employeur.nom}</strong></button>
+              ) : (
+                <strong>{employeur.nom}</strong>
+              )}
               <small>{employeur.fonction}</small>
               {employeur.debut && <small>Depuis {date(employeur.debut)}</small>}
             </div>
@@ -624,6 +655,7 @@ function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quit
   const cta = (texte: string) => <a className="cta-apercu" href={r.href}>{texte}<span aria-hidden="true"> →</span></a>;
   const chambre = r.chambre ? NOM_CHAMBRE_LONG[r.chambre] ?? r.chambre : null;
   if (r.groupe === "Élus") {
+    const adresseGroupe = r.libelleGroupe && r.chambre ? hrefGroupe(r.chambre, r.libelleGroupe) : null;
     return (
       <>
         <p className="sur-titre">Parlementaire</p>
@@ -631,7 +663,9 @@ function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quit
           <PhotoElu chambre={r.chambre} slug={r.valeur.startsWith("elu:") ? r.valeur.slice(4) : ""} nom={r.libelle} classe="photo-identite" />
           <div className="identite-entite">
             <h3>{r.libelle}</h3>
-            {r.libelleGroupe && <p className="groupe-elu">{r.libelleGroupe}</p>}
+            {r.libelleGroupe && (adresseGroupe
+              ? <button type="button" className="groupe-elu lien-apercu" onClick={() => viserSansDelai({ type: "resultat", resultat: { valeur: "groupe:" + slugCollectif(r.libelleGroupe), libelle: r.libelleGroupe, groupe: "Groupes politiques", href: adresseGroupe, chambre: r.chambre, logo: (r.chambre ? cheminLogoGroupe(r.chambre, r.libelleGroupe) : null) ?? undefined } })}>{r.libelleGroupe}</button>
+              : <p className="groupe-elu">{r.libelleGroupe}</p>)}
             {chambre && <p>{chambre}</p>}
           </div>
         </div>
@@ -652,7 +686,7 @@ function PanneauApercu({ apercu, tendances, periode, choisirPeriode, viser, quit
         <div className="visuel" aria-hidden="true">{ICONES.gens}</div>
         <h3>{r.libelle}</h3>
         {r.detail && <p>{r.detail}</p>}
-        {r.valeur.startsWith("collab:") && <ParcoursCollab slug={r.valeur.slice(7)} />}
+        {r.valeur.startsWith("collab:") && <ParcoursCollab slug={r.valeur.slice(7)} viserFiche={viserSansDelai} />}
         {cta("Consulter la fiche")}
       </>
     );
