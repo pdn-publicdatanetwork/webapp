@@ -109,7 +109,7 @@ async function journaliser(e: EntreeJournal) {
 // pilotés depuis l'admin (table assistant_config) avec un interrupteur
 // « actif ». La config est relue toutes les cinq minutes.
 type ConfigAssistant = { actif: boolean; quotaCompte: number; quotaGlobal: number };
-const cacheConfig: { valeur: ConfigAssistant; expire: number } = { valeur: { actif: true, quotaCompte: 50, quotaGlobal: 2000 }, expire: 0 };
+const cacheConfig: { valeur: ConfigAssistant; expire: number } = { valeur: { actif: true, quotaCompte: 20, quotaGlobal: 2000 }, expire: 0 };
 async function chargerConfig(): Promise<ConfigAssistant> {
   if (cacheConfig.expire > Date.now()) return cacheConfig.valeur;
   try {
@@ -121,6 +121,20 @@ async function chargerConfig(): Promise<ConfigAssistant> {
 }
 
 type MessageMoteur = { role: string; content: string | null; tool_calls?: unknown; tool_call_id?: string; name?: string };
+
+// GET /api/assistant : historique des questions du compte connecté (barre
+// latérale de l'Assistant), 20 dernières sur 30 jours, best effort.
+export async function GET(req: Request) {
+  const compte = await utilisateur(req);
+  if (!compte) return NextResponse.json({ error: "connexion_requise" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  try {
+    const depuis = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    const { data } = await authAdmin().from("assistant_logs").select("question,reponse,cree_le").eq("compte", compte.email ?? "").gte("cree_le", depuis).order("cree_le", { ascending: false }).limit(20);
+    return NextResponse.json({ historique: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ historique: [] }, { headers: { "Cache-Control": "no-store" } });
+  }
+}
 
 export async function POST(req: Request) {
   const cle = secretOptionnel("MISTRAL_API_KEY");

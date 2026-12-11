@@ -115,6 +115,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
   const [assistantErreur, setAssistantErreur] = useState(false);
   const [assistantQuota, setAssistantQuota] = useState(false);
   const [assistantConnecte, setAssistantConnecte] = useState<boolean | null>(null);
+  const [historiqueAssistant, setHistoriqueAssistant] = useState<EntreeHistorique[]>([]);
   const [precedents, setPrecedents] = useState<Resultat[]>([]);
   const [tactile, setTactile] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
@@ -321,6 +322,20 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
     if (!questionAssistant.trim() && saisie.trim()) setQuestionAssistant(saisie.trim());
   }
 
+  // Historique des questions du compte (barre latérale de l'Assistant),
+  // chargé en best effort à chaque entrée chez l'Assistant.
+  useEffect(() => {
+    if (mode !== "assistant" || assistantConnecte === false) return;
+    let mort = false;
+    sessionFirebase().then((s) => fetch("/api/assistant", { headers: s?.it ? { Authorization: "Bearer " + s.it } : undefined }))
+      .then((r) => (r.ok ? r.json() : { historique: [] }))
+      .then((d: { historique?: EntreeHistorique[] }) => {
+        if (!mort) setHistoriqueAssistant(Array.isArray(d.historique) ? d.historique.slice(0, 20) : []);
+      })
+      .catch(() => { /* historique best effort */ });
+    return () => { mort = true; };
+  }, [mode, assistantConnecte]);
+
   async function envoyerAssistant(e: FormEvent) {
     e.preventDefault();
     const q = questionAssistant.trim();
@@ -399,7 +414,7 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
       <p className="sr-only" role="status">{annonce}</p>
       <div className="inner">
         {mode === "assistant" && (
-          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} quota={assistantQuota} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} retour={() => setMode("menu")} />
+          <VueAssistant messages={messagesAssistant} question={questionAssistant} setQuestion={setQuestionAssistant} enCours={assistantEnCours} erreur={assistantErreur} quota={assistantQuota} connecte={assistantConnecte} envoyer={envoyerAssistant} recommencer={recommencerAssistant} historique={historiqueAssistant} />
         )}
         {mode !== "assistant" && (<>
         <form className="menu-recherche" role="search" onSubmit={soumettre}>
@@ -449,7 +464,10 @@ export default function MenuShowcase({ ouvert, versRecherche, onFermer, outil }:
                 {!enCours && !erreur && nombre === 0 && (
                   <>
                     <p className="menu-vide">Aucun résultat pour cette recherche.</p>
-                    <button type="button" className="assistant-proposition" onClick={basculerAssistant}>Demander à DataParl&apos; Assistant</button>
+                    <button type="button" className="assistant-entree-vide" onClick={basculerAssistant}>
+                      <img alt="" aria-hidden="true" src="/media/logos/assistant/sigma.svg" />
+                      <span>Demander à DataParl&apos; Assistant</span>
+                    </button>
                   </>
                 )}
                 {erreur && <p className="menu-erreur">La recherche n&apos;a pas abouti. <button type="button" onClick={() => setRelance((n) => n + 1)}>Réessayer</button></p>}
@@ -575,8 +593,9 @@ function EntreeAssistant({ connecte, surOuvrir }: { connecte: boolean | null; su
 type FicheMessage = { nom: string; chambre: string; groupe?: string | null; slug?: string | null; lien: string };
 type EvenementMessage = { date: string; type: string; collaborateur: string; fonction?: string | null };
 type OrientationMessage = { libelle: string; href: string };
+type EntreeHistorique = { question: string; reponse: string; cree_le: string };
 type MessageAssistant = { role: "user" | "assistant"; content: string; sources?: { libelle: string; href: string }[]; fiche?: FicheMessage; chronologie?: EvenementMessage[]; orientation?: OrientationMessage };
-function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, retour }: {
+function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota, connecte, envoyer, recommencer, historique }: {
   messages: MessageAssistant[];
   question: string;
   setQuestion: (q: string) => void;
@@ -586,21 +605,39 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
   connecte: boolean | null;
   envoyer: (e: FormEvent) => void;
   recommencer: () => void;
-  retour: () => void;
+  historique: EntreeHistorique[];
 }) {
   return (
     <div className="assistant-page">
-      <button type="button" className="assistant-retour" onClick={retour}>← Retour au menu</button>
+      <aside className="assistant-rail">
+        <div className="assistant-rail-marque">
+          <img alt="" aria-hidden="true" src="/media/logos/assistant/sigma.svg" />
+          <strong>DataParl&apos; Assistant</strong>
+        </div>
+        <button type="button" className="assistant-rail-nouveau" onClick={recommencer}>Nouvelle discussion</button>
+        <nav className="assistant-historique" aria-label="Historique de vos questions">
+          <p>Vos dernières questions</p>
+          {historique.length === 0 ? (
+            <span className="assistant-historique-vide">Vos questions apparaîtront ici.</span>
+          ) : (
+            historique.map((h, i) => (
+              <button key={i} type="button" onClick={() => setQuestion(h.question)}>{h.question}</button>
+            ))
+          )}
+        </nav>
+      </aside>
+      <div className="assistant-colonne">
       {messages.length === 0 ? (
         <>
-          <h2 className="assistant-grand-titre">Que souhaitez-vous savoir sur le Parlement ?</h2>
-          <p className="assistant-sous-titre">Interrogez les données de DataParl&apos; sur les parlementaires, leurs collaborateurs et leurs équipes.</p>
+          <img alt="" aria-hidden="true" className="assistant-logo" src="/media/logos/assistant/sigma.svg" />
+          <h2 className="assistant-grand-titre">Explorez les coulisses du Parlement.</h2>
+          <p className="assistant-sous-titre">Parlementaires, collaborateurs, équipes : posez votre question, la réponse s&apos;appuie sur les données de DataParl&apos;.</p>
         </>
       ) : (
         <div className="assistant-fil" role="log" aria-live="polite">
           {messages.map((m, i) => (
             <div key={i} className={"assistant-echange " + (m.role === "user" ? "assistant-question" : "assistant-reponse")}>
-              <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl&apos; Assistant"}</span>
+              <span className="assistant-auteur">{m.role === "user" ? "Vous" : "DataParl' Assistant"}</span>
               {m.role === "assistant" && m.fiche && (
                 <a className="assistant-fiche" href={m.fiche.lien}>
                   {m.fiche.slug ? <PhotoElu chambre={m.fiche.chambre} slug={m.fiche.slug} nom={m.fiche.nom} classe="photo-fiche" /> : <span className="photo-fiche photo-secours" aria-hidden="true">{ICONES.gens}</span>}
@@ -640,7 +677,7 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
         <a className="assistant-connexion" href="/mon-compte">Me connecter pour interroger l&apos;Assistant</a>
       ) : (
         <>
-          <span className="assistant-perimetre"><i aria-hidden="true" />Données parlementaires</span>
+          <span className="assistant-perimetre"><i aria-hidden="true" />Réponses sourcées</span>
           <form className="assistant-formulaire" onSubmit={envoyer}>
             <input type="text" aria-label="Question à DataParl' Assistant" placeholder="Posez votre question sur le Parlement…" autoComplete="off" maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />
             <button type="submit" aria-label="Envoyer la question" disabled={enCours || !question.trim()}>
@@ -663,6 +700,7 @@ function VueAssistant({ messages, question, setQuestion, enCours, erreur, quota,
       {messages.length > 0 && !enCours && (
         <button type="button" className="assistant-nouveau" onClick={recommencer}>Nouvelle recherche</button>
       )}
+      </div>
     </div>
   );
 }

@@ -23,7 +23,7 @@ export default function AssistantSuivi() {
     if (!s || formulaire) return;
     const c = s.config;
     setFormulaire({
-      quota_compte_24h: String(c?.quota_compte_24h ?? 50),
+      quota_compte_24h: String(c?.quota_compte_24h ?? 20),
       quota_global_24h: String(c?.quota_global_24h ?? 2000),
       tarif_entree_million: String(c?.tarif_entree_million ?? 2),
       tarif_sortie_million: String(c?.tarif_sortie_million ?? 6),
