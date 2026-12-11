@@ -50,6 +50,9 @@ export default function ReglageAlertes() {
   const [consent, setConsent] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; t: string } | null>(null);
   const [enCours, setEnCours] = useState(false);
+  // Portée choisie explicitement : « Personnaliser » peut être ouvert sans
+  // aucune entité (le bouton d'enregistrement attend la première).
+  const [perso, setPerso] = useState(false);
 
   useEffect(() => { sessionActuelle().then(setSession); }, []);
   useEffect(() => {
@@ -78,6 +81,7 @@ export default function ReglageAlertes() {
         });
         // Abonné actif : CGU et consentement déjà acceptés, une simple
         // modification ne redemande pas de confirmation.
+        setPerso(!!((a.groupes?.length ?? 0) + (a.elus?.length ?? 0) + (a.partis?.length ?? 0) + (a.commissions?.length ?? 0)));
         if (a.actives) { setCgu(true); setConsent(true); }
       });
   }, [session]);
@@ -113,7 +117,7 @@ export default function ReglageAlertes() {
   }
   if (!r) return <p className="meta">Chargement…</p>;
 
-  const scopePerso = r.groupes.length > 0 || r.elus.length > 0 || r.partis.length > 0 || r.commissions.length > 0;
+  const scopePerso = perso || r.groupes.length > 0 || r.elus.length > 0 || r.partis.length > 0 || r.commissions.length > 0;
   const basculerFreq = (f: "quotidienne" | "hebdomadaire") =>
     setR({ ...r, frequences: r.frequences.includes(f) ? r.frequences.filter((x) => x !== f) : [...r.frequences, f] });
   const basculerType = (v: string) =>
@@ -128,8 +132,12 @@ export default function ReglageAlertes() {
     setR({ ...r, [k]: r[k].filter((x) => x !== v) });
   // « Tous les parlementaires » vide la sélection personnalisée : côté
   // stockage, l'absence d'entité suivie signifie bien « tous ».
-  const choisirPortee = (perso: boolean) => {
-    if (!perso) setR({ ...r, groupes: [], elus: [], partis: [], commissions: [] });
+  // « Personnaliser » ouvre le panneau même vide : sans état explicite,
+  // la case restait inaccessible (impossible d'ajouter une entité tant
+  // que le panneau n'était pas ouvert).
+  const choisirPortee = (veutPerso: boolean) => {
+    if (!veutPerso) { setPerso(false); setR({ ...r, groupes: [], elus: [], partis: [], commissions: [] }); }
+    else setPerso(true);
   };
   const nbEntites = r.groupes.length + r.elus.length + r.partis.length + r.commissions.length;
   const pret = cgu && consent && r.frequences.length > 0 && r.chambres.length > 0 && r.types.length > 0
