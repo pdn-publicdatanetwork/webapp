@@ -101,7 +101,9 @@ async function resoudre(chemin: string, contexte: Contexte): Promise<Resultat | 
       href: "/parlementaires/" + encodeURIComponent(f.slug), chambre: f.chambre, libelleGroupe: f.groupe,
     };
   }
-  const mCollab = c.match(/^\/collab\/([0-9a-z-]{3,120})$/i);
+  // Le slug d'un collaborateur peut contenir des underscores
+  // (suffixe hexa de dédoublonnage : favrot_jacques_elieb116fb26).
+  const mCollab = c.match(/^\/collab\/([0-9a-z_-]{3,120})$/i);
   if (mCollab) {
     const col = await collaborateurDepuisSlug(mCollab[1]).catch(() => null);
     if (!col) return null;
