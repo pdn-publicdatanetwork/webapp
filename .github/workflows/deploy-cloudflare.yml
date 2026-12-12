@@ -13,11 +13,11 @@ name: Deploy Cloudflare Workers
 # Migration Vercel -> Cloudflare Workers (OpenNext). Se déclenche à chaque push
 # sur main : construit les apps puis publie les Workers (www: « dataparl »,
 # jobs: « dataparl-jobs », presse: « dataparl-presse », espace presse en
-# assets statiques sans build). Zéro secret GitHub : le token Cloudflare et les
-# variables de build viennent de la route /api/cron/ci-jeton-cloudflare après
-# validation du jeton OIDC GitHub (audience « dataparl-ci »). Le workflow
-# attend jusqu'à 12 min que la route (servie par Vercel prod) soit prete :
-# jeton OIDC re-minte a CHAQUE essai (validite 5 min) + curl --max-time.
+# assets statiques sans build). Token Cloudflare et variables de build depuis
+# les secrets et variables GitHub natifs du depot (CLOUDFLARE_API_TOKEN_WWW,
+# _JOBS, _PRESSE ; CLOUDFLARE_ACCOUNT_ID ; WWW_*, JOBS_*, PRESSE_*).
+# Aucune dependance a la route ci-jeton ni a Supabase : le deploiement
+# s'execute meme si le site public et les API Supabase sont indisponibles.
 # Build : opennextjs-cloudflare build lance lui-même next build en mode
 # webpack + standalone (compatible Next 16). Echecs postes dans l'issue #174.
 
@@ -38,7 +38,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
   issues: write
 
 concurrency:
@@ -55,28 +54,45 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Identité CI + variables de déploiement
+      - name: Jetons et variables de déploiement (GitHub)
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_WWW }}
+          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          V_DEPLOY_CIBLE: ${{ vars.WWW_DEPLOY_CIBLE }}
+          V_CLARITY: ${{ vars.WWW_NEXT_PUBLIC_CLARITY_ID }}
+          V_LIENS: ${{ vars.WWW_NEXT_PUBLIC_LIENS_BASE }}
+          V_MEDIA: ${{ vars.WWW_NEXT_PUBLIC_MEDIA_BASE }}
+          V_SENTRY: ${{ vars.WWW_NEXT_PUBLIC_SENTRY_DSN }}
+          V_AUTH_FB: ${{ vars.WWW_NEXT_PUBLIC_AUTH_FIREBASE }}
+          V_APPLIXIR: ${{ vars.WWW_NEXT_PUBLIC_APPLIXIR_API_KEY }}
+          V_TURNSTILE: ${{ vars.WWW_NEXT_PUBLIC_TURNSTILE_SITEKEY }}
+          V_STRIPE: ${{ vars.WWW_NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
         run: |
-          rapport=""
-          for i in $(seq 1 48); do
-            oidc=$(curl -fsS --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=dataparl-ci" \
-              | python3 -c "import json,sys; sys.stdout.write(json.load(sys.stdin)['value'])") || continue
-            if curl -fsS --connect-timeout 15 --max-time 30 -H "x-oidc: $oidc" \
-              "https://dataparl.dataparl.workers.dev/api/cron/ci-jeton-cloudflare?app=www" -o rapport.json; then
-              rapport=ok
-              break
-            fi
-            echo "route CI pas prete ou refusessee (essai $i/48), nouvelle tentative dans 15 s"
-            sleep 15
-          done
-          if [ -z "$rapport" ]; then
-            echo "route ci-jeton-cloudflare indisponible apres 12 min" >&2
+          set -euo pipefail
+          if [ -z "$CF_TOKEN" ]; then
+            echo "ERREUR : secret GitHub secrets.CLOUDFLARE_API_TOKEN_WWW absent (settings/secrets/actions du depot)." >&2
             exit 1
           fi
-          jq -r '"CLOUDFLARE_API_TOKEN=" + .token, "CLOUDFLARE_ACCOUNT_ID=" + .account_id, (.build_vars // {} | to_entries[] | .key + "=" + (.value | tostring))' rapport.json > .cf-env
-          cat .cf-env >> "$GITHUB_ENV"
-          rm -f .cf-env rapport.json
+          if [ -z "$CF_ACCOUNT" ]; then
+            echo "ERREUR : variable GitHub vars.CLOUDFLARE_ACCOUNT_ID absente (settings/variables/actions du depot)." >&2
+            exit 1
+          fi
+          pose() {
+            if [ -n "$2" ]; then
+              echo "$1=$2" >> "$GITHUB_ENV"
+            fi
+          }
+          pose CLOUDFLARE_API_TOKEN "$CF_TOKEN"
+          pose CLOUDFLARE_ACCOUNT_ID "$CF_ACCOUNT"
+          pose V_DEPLOY_CIBLE "$V_DEPLOY_CIBLE"
+          pose V_CLARITY "$V_CLARITY"
+          pose V_LIENS "$V_LIENS"
+          pose V_MEDIA "$V_MEDIA"
+          pose V_SENTRY "$V_SENTRY"
+          pose V_AUTH_FB "$V_AUTH_FB"
+          pose V_APPLIXIR "$V_APPLIXIR"
+          pose V_TURNSTILE "$V_TURNSTILE"
+          pose V_STRIPE "$V_STRIPE"
       - run: npm install --no-audit --no-fund
       - run: npm install --no-save --legacy-peer-deps @opennextjs/cloudflare@1.20.17 wrangler
       - name: Build OpenNext (www)
@@ -120,28 +136,31 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Identité CI + variables de déploiement
+      - name: Jetons et variables de déploiement (GitHub)
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_JOBS }}
+          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          V_DEPLOY_CIBLE: ${{ vars.JOBS_DEPLOY_CIBLE }}
+          V_AUTH_FB: ${{ vars.JOBS_NEXT_PUBLIC_AUTH_FIREBASE }}
         run: |
-          rapport=""
-          for i in $(seq 1 48); do
-            oidc=$(curl -fsS --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=dataparl-ci" \
-              | python3 -c "import json,sys; sys.stdout.write(json.load(sys.stdin)['value'])") || continue
-            if curl -fsS --connect-timeout 15 --max-time 30 -H "x-oidc: $oidc" \
-              "https://dataparl.dataparl.workers.dev/api/cron/ci-jeton-cloudflare?app=jobs" -o rapport.json; then
-              rapport=ok
-              break
-            fi
-            echo "route CI pas prete ou refusessee (essai $i/48), nouvelle tentative dans 15 s"
-            sleep 15
-          done
-          if [ -z "$rapport" ]; then
-            echo "route ci-jeton-cloudflare indisponible apres 12 min" >&2
+          set -euo pipefail
+          if [ -z "$CF_TOKEN" ]; then
+            echo "ERREUR : secret GitHub secrets.CLOUDFLARE_API_TOKEN_JOBS absent (settings/secrets/actions du depot)." >&2
             exit 1
           fi
-          jq -r '"CLOUDFLARE_API_TOKEN=" + .token, "CLOUDFLARE_ACCOUNT_ID=" + .account_id, (.build_vars // {} | to_entries[] | .key + "=" + (.value | tostring))' rapport.json > .cf-env
-          cat .cf-env >> "$GITHUB_ENV"
-          rm -f .cf-env rapport.json
+          if [ -z "$CF_ACCOUNT" ]; then
+            echo "ERREUR : variable GitHub vars.CLOUDFLARE_ACCOUNT_ID absente (settings/variables/actions du depot)." >&2
+            exit 1
+          fi
+          pose() {
+            if [ -n "$2" ]; then
+              echo "$1=$2" >> "$GITHUB_ENV"
+            fi
+          }
+          pose CLOUDFLARE_API_TOKEN "$CF_TOKEN"
+          pose CLOUDFLARE_ACCOUNT_ID "$CF_ACCOUNT"
+          pose V_DEPLOY_CIBLE "$V_DEPLOY_CIBLE"
+          pose V_AUTH_FB "$V_AUTH_FB"
       - run: npm install --no-audit --no-fund
       - run: npm install --no-save --legacy-peer-deps @opennextjs/cloudflare@1.20.17 wrangler
       - name: Build OpenNext (jobs)
@@ -181,28 +200,33 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Identité CI + variables de déploiement
+      - name: Jetons et variables de déploiement (GitHub)
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_PRESSE }}
+          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          V_SUPA_URL: ${{ vars.PRESSE_SUPABASE_URL }}
+          V_SUPA_ANON: ${{ vars.PRESSE_SUPABASE_ANON_KEY }}
+          V_RESEND: ${{ secrets.PRESSE_RESEND_API_KEY }}
         run: |
-          rapport=""
-          for i in $(seq 1 48); do
-            oidc=$(curl -fsS --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=dataparl-ci" \
-              | python3 -c "import json,sys; sys.stdout.write(json.load(sys.stdin)['value'])") || continue
-            if curl -fsS --connect-timeout 15 --max-time 30 -H "x-oidc: $oidc" \
-              "https://dataparl.dataparl.workers.dev/api/cron/ci-jeton-cloudflare?app=presse" -o rapport.json; then
-              rapport=ok
-              break
-            fi
-            echo "route CI pas prete ou refusessee (essai $i/48), nouvelle tentative dans 15 s"
-            sleep 15
-          done
-          if [ -z "$rapport" ]; then
-            echo "route ci-jeton-cloudflare indisponible apres 12 min" >&2
+          set -euo pipefail
+          if [ -z "$CF_TOKEN" ]; then
+            echo "ERREUR : secret GitHub secrets.CLOUDFLARE_API_TOKEN_PRESSE absent (settings/secrets/actions du depot)." >&2
             exit 1
           fi
-          jq -r '"CLOUDFLARE_API_TOKEN=" + .token, "CLOUDFLARE_ACCOUNT_ID=" + .account_id, (.build_vars // {} | to_entries[] | .key + "=" + (.value | tostring))' rapport.json > .cf-env
-          cat .cf-env >> "$GITHUB_ENV"
-          rm -f .cf-env rapport.json
+          if [ -z "$CF_ACCOUNT" ]; then
+            echo "ERREUR : variable GitHub vars.CLOUDFLARE_ACCOUNT_ID absente (settings/variables/actions du depot)." >&2
+            exit 1
+          fi
+          pose() {
+            if [ -n "$2" ]; then
+              echo "$1=$2" >> "$GITHUB_ENV"
+            fi
+          }
+          pose CLOUDFLARE_API_TOKEN "$CF_TOKEN"
+          pose CLOUDFLARE_ACCOUNT_ID "$CF_ACCOUNT"
+          pose V_SUPA_URL "$V_SUPA_URL"
+          pose V_SUPA_ANON "$V_SUPA_ANON"
+          pose V_RESEND "$V_RESEND"
       - name: Deploy presse
         run: |
           set -o pipefail
@@ -287,26 +311,16 @@ jobs:
             presse.dataparl.fr) SERVICE="dataparl-presse" ;;
           esac
           echo "hote : $DOMAINE, mode : $MODE, worker : $SERVICE"
-          rapport=""
-          for i in $(seq 1 48); do
-            oidc=$(curl -fsS --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=dataparl-ci" \
-              | python3 -c "import json,sys; sys.stdout.write(json.load(sys.stdin)['value'])") || continue
-            if curl -fsS --connect-timeout 15 --max-time 30 -H "x-oidc: $oidc" \
-              "https://dataparl.dataparl.workers.dev/api/cron/ci-jeton-cloudflare?app=www" -o rapport.json; then
-              rapport=ok
-              break
-            fi
-            echo "route CI pas prete (essai $i/48), nouvelle tentative dans 15 s"
-            sleep 15
-          done
-          if [ -z "$rapport" ]; then
-            echo "route ci-jeton-cloudflare indisponible apres 12 min" >&2
+          TOKEN="${{ secrets.CLOUDFLARE_API_TOKEN_WWW }}"
+          ACC="${{ vars.CLOUDFLARE_ACCOUNT_ID }}"
+          if [ -z "$TOKEN" ]; then
+            echo "secret GitHub CLOUDFLARE_API_TOKEN_WWW absent du depot" >&2
             exit 1
           fi
-          TOKEN=$(jq -r .token rapport.json)
-          ACC=$(jq -r .account_id rapport.json)
-          rm -f rapport.json
+          if [ -z "$ACC" ]; then
+            echo "variable GitHub CLOUDFLARE_ACCOUNT_ID absente du depot" >&2
+            exit 1
+          fi
           ZONE=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" \
             "https://api.cloudflare.com/client/v4/zones?name=dataparl.fr" | jq -r '.result[0].id // empty')
           [ -n "$ZONE" ] || { echo "zone dataparl.fr introuvable" >&2; exit 1; }
