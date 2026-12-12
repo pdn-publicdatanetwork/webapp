@@ -31,6 +31,14 @@
   "r2_buckets": [
     { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "dataparl-next-cache" }
   ],
+
+  // Couche d'accès D1 (programme V5, chantier 4) : cœur parlementaire
+  // dataparl-data (juridiction EU, import vérifié le 12/12/2026). Lue par
+  // lib/d1-requete.ts quand SOURCE_DONNEES=d1 (variable du worker, défaut
+  // supabase : inactif tant que la recette n'est pas passée).
+  "d1_databases": [
+    { "binding": "DATAPARL_DATA", "database_id": "cc0131d5-69c5-4fb1-aeee-78c76a38632a" }
+  ],
   // File de revalidation dédupliquée (Durable Object), migrations appliquées
   // automatiquement au premier wrangler deploy.
   "durable_objects": {

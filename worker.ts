@@ -31,6 +31,11 @@ const CRONS: Record<string, string> = {
 
 export default {
   async fetch(req, env, ctx) {
+    // Expose l'env complet du Worker (bindings, secrets, liaisons de service)
+    // au code applicatif : la couche d'accès D1 (lib/d1-requete.ts, programme
+    // V5) lit globalThis.__DP_ENV__. Posé à chaque requête, avant le handler
+    // OpenNext ; aucun paquet externe nécessaire.
+    (globalThis as unknown as { __DP_ENV__?: Env }).__DP_ENV__ = env;
     // Page de maintenance : servie par le Worker de secours dataparl-maintenance
     // (liaison de service MAINTENANCE, wrangler.jsonc) — actus de maintenance en
     // direct (maintenance_etat) et inscriptions « prévenu du retour ». Si la
@@ -56,6 +61,7 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
+    (globalThis as unknown as { __DP_ENV__?: Env }).__DP_ENV__ = env;
     const chemin = CRONS[event.cron];
     if (!chemin) return;
     const { default: handler } = (await import("./.open-next/worker.js")) as any;

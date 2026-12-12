@@ -4,8 +4,13 @@ import { DATA_SUPABASE_KEY, DATA_SUPABASE_URL } from "./env";
 import { FONCTIONS_SOCIETES, paramExclusionMvts } from "./exclusions";
 import { siglesDe } from "./familles";
 import { anonymiserLignes } from "./publicationCollab";
+import { requeteD1 } from "./d1-requete";
 
-// Lecture des données publiques (base dataparl, RLS : select ouvert).
+// Lecture des données publiques. Source par défaut : base dataparl via
+// PostgREST (RLS : select ouvert). Avec SOURCE_DONNEES=d1 (variable du
+// worker), les mêmes requêtes sont traduites en SQL paramétré et exécutées
+// sur le binding D1 DATAPARL_DATA (programme V5, chantier 4 : sortie de
+// Supabase ; recette progressive, table par table).
 
 export type Mouvement = {
   id: string;
@@ -42,6 +47,11 @@ export const COLONNES_PUBLIQUES =
 // visiteur plusieurs minutes, et la charge n'empile pas.
 const DELAI_REQUETE_MS = 15_000;
 
+// Programme V5 (chantier 4) : source des lectures publiques. Défaut
+// "supabase" (PostgREST, chemin actuel) ; "d1" bascule sur le binding D1
+// DATAPARL_DATA via lib/d1-requete.ts, après recette.
+const SOURCE_DONNEES = (process.env.SOURCE_DONNEES ?? "supabase").trim().toLowerCase();
+
 // Erreur de statut HTTP : réponse saine mais refusée, inutile de retenter.
 class ErreurHttp extends Error {}
 
@@ -51,6 +61,10 @@ class ErreurHttp extends Error {}
 // ci-dessous, qui gare le résultat côté serveur quel que soit le rendu de
 // la page (statique, ISR ou dynamique : page 404, recherche, comptes…).
 async function requeteBrute(table: string, requete: string): Promise<{ rows: unknown[]; total: number | null }> {
+  // Programme V5 (chantier 4) : lectures sur D1 si le flag du worker
+  // l'active (le REST data est en 402 depuis le 11/12 : la bascule se
+  // prépare pendant que le pooler Postgres sert les écritures de transition).
+  if (SOURCE_DONNEES === "d1") return requeteD1(table, requete);
   const url = `${DATA_SUPABASE_URL}/rest/v1/${table}?${requete}`;
   let dernierEchec: unknown = null;
   for (let essai = 1; essai <= 2; essai++) {
