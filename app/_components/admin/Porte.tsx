@@ -123,8 +123,8 @@ async function parCleDAcces(chemin: string, avecSession: boolean): Promise<{ ok:
     if (!o.ok) return { ok: false, error: ((await o.json().catch(() => ({}))) as { error?: string }).error ?? "indisponible" };
     const reponse = await startAuthentication({ optionsJSON: (await o.json()).options });
     const r = await fetch(chemin, { method: "POST", headers: entetes, body: JSON.stringify({ action: "verifier", reponse }) });
-    const j = (await r.json().catch(() => ({}))) as { error?: string; jeton?: string };
-    return r.ok ? { ok: true, jeton: j.jeton } : { ok: false, error: j.error ?? "clé d'accès refusée" };
+    const j = (await r.json().catch(() => ({}))) as { error?: string; session?: SessionFirebase };
+    return r.ok ? { ok: true, session: j.session } : { ok: false, error: j.error ?? "clé d'accès refusée" };
   } catch {
     return { ok: false, error: "Demande annulée ou clé d'accès indisponible sur cet appareil." };
   }
