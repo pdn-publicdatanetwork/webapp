@@ -28,8 +28,13 @@
   ],
   // Cache incrémental OpenNext : bucket R2 à créer AVANT le merge
   // (dashboard Cloudflare > R2 > Create bucket, nom : dataparl-next-cache).
+  // Photos d'eurodéputés (bascule du 13/12/2026) : le workflow « Suivi
+  // Parlement européen » (collaborateurs) téléverse chaque photo dans
+  // media-europarl ; bucket créé dans le dashboard le 13/12, recréé en CI
+  // de façon idempotente.
   "r2_buckets": [
-    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "dataparl-next-cache" }
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "dataparl-next-cache" },
+    { "binding": "MEDIA_EUROPARL", "bucket_name": "media-europarl" }
   ],
   // File de revalidation dédupliquée (Durable Object), migrations appliquées
   // automatiquement au premier wrangler deploy.
