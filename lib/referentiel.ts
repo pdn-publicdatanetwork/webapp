@@ -127,7 +127,7 @@ export async function parlementairesParElu(cles: { chambre: string; elu_id: stri
   const uniques = [...new Map(cles.filter((c) => c.elu_id).map((c) => [`${c.chambre}|${c.elu_id}`, c])).values()];
   const out: Parlementaire[] = [];
   for (let i = 0; i < uniques.length; i += 80) {
-    const or = uniques.slice(i, i + 80).map((c) => `and(chambre.eq.${c.chambre},elu_id.eq.${c.elu_id})`).join(",");
+    const or = uniques.slice(i, i + 40).map((c) => `and(chambre.eq.${c.chambre},elu_id.eq.${c.elu_id})`).join(",");
     out.push(...(await dataQuery<Parlementaire>("parlementaires", new URLSearchParams({ select: COLS_PARL, or: `(${or})` }), 3600)).rows);
   }
   return out;
@@ -138,7 +138,7 @@ export async function appartenancesDe(personneIds: string[]): Promise<Appartenan
   const out: Appartenance[] = [];
   for (let i = 0; i < ids.length; i += 100) {
     out.push(...(await dataQueryTout<Appartenance>("appartenances",
-      new URLSearchParams({ select: "*", personne_id: `in.(${ids.slice(i, i + 100).join(",")})`, type: "neq.groupe" }))));
+      new URLSearchParams({ select: "*", personne_id: `in.(${ids.slice(i, i + 50).join(",")})`, type: "neq.groupe" }))));
   }
   return out;
 }

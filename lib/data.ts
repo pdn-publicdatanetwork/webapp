@@ -4,6 +4,7 @@ import { DATA_SUPABASE_KEY, DATA_SUPABASE_URL } from "./env";
 import { FONCTIONS_SOCIETES, paramExclusionMvts } from "./exclusions";
 import { siglesDe } from "./familles";
 import { anonymiserLignes } from "./publicationCollab";
+import { traduire } from "./d1Requete";
 
 // Lecture des données publiques (base dataparl, RLS : select ouvert).
 
@@ -45,12 +46,42 @@ const DELAI_REQUETE_MS = 15_000;
 // Erreur de statut HTTP : réponse saine mais refusée, inutile de retenter.
 class ErreurHttp extends Error {}
 
+// Liaison D1 minimale : le type complet vit dans @opennextjs/cloudflare
+// (devDependency), ce fragment ne retient que la surface utilisée.
+type LiaisonD1 = {
+  prepare(sql: string): { bind(...params: string[]): { all(): Promise<{ results: Record<string, unknown>[] }> } };
+};
+
+// Lecture D1 (chantier 4 du programme V5) : la chaîne « façon PostgREST » est
+// traduite en SQL paramétré (allowlist de tables, identifiants validés,
+// valeurs liées, total par fenêtre COUNT(*) OVER(), cf. lib/d1Requete.ts).
+// Hors Workers, getCloudflareContext jette : erreur explicite, jamais de
+// repli silencieux vers un autre backend.
+async function requeteD1(table: string, requete: string): Promise<{ rows: unknown[]; total: number | null }> {
+  const { sql, params } = traduire(table, requete);
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: { DATAPARL_DATA?: LiaisonD1 } };
+  const base = env.DATAPARL_DATA;
+  if (!base) throw new Error("dataparl " + table + " : liaison DATAPARL_DATA absente du worker (wrangler.jsonc)");
+  const reponse = await base.prepare(sql).bind(...params).all();
+  const lignes = (reponse.results ?? []) as Record<string, unknown>[];
+  const total = lignes.length ? Number(lignes[0]["__total"] ?? 0) : 0;
+  for (const l of lignes) delete l["__total"];
+  return { rows: lignes, total };
+}
+
 // Requête PostgREST brute. Jamais mise en cache par le fetch lui-même :
 // le Data Cache de fetch ignore les requêtes portant un en-tête Authorization
 // (comportement documenté de Next). Le cache passe par unstable_cache
 // ci-dessous, qui gare le résultat côté serveur quel que soit le rendu de
 // la page (statique, ISR ou dynamique : page 404, recherche, comptes…).
 async function requeteBrute(table: string, requete: string): Promise<{ rows: unknown[]; total: number | null }> {
+  // Chantier 4 (V5) : SOURCE_DONNEES=d1 lit la base D1 dataparl-data via la
+  // liaison DATAPARL_DATA ; toute autre valeur garde le chemin PostgREST
+  // actuel. Le drapeau vit dans wrangler.jsonc (vars) : recette puis bascule
+  // par PR d'une ligne, retour arrière immédiat, pas de repli silencieux.
+  if (process.env.SOURCE_DONNEES === "d1") return requeteD1(table, requete);
+
   const url = `${DATA_SUPABASE_URL}/rest/v1/${table}?${requete}`;
   let dernierEchec: unknown = null;
   for (let essai = 1; essai <= 2; essai++) {
@@ -266,7 +297,9 @@ export async function parametresRecherche(f: Filtres): Promise<URLSearchParams |
   const elus = f.elus?.length ? f.elus : f.elu ? [f.elu] : [];
   if (elus.length) {
     if (!elus.every((e) => TEXTE_OK.test(e))) return null;
-    const liste = elus.map(q_).join(",");
+    // D1 : au plus 90 valeurs liées par requête (lib/d1Requete.ts) ; 20 élus
+    // x 4 colonnes restent sous la limite.
+    const liste = elus.slice(0, 20).map(q_).join(",");
     et.push(`or(elu_cle.in.(${liste}),elu_id.in.(${liste}),elu_origine_cle.in.(${liste}),elu_origine_id.in.(${liste}))`);
   }
   if (f.depuis) { if (!DATE_OK.test(f.depuis)) return null; et.push(`date_event.gte.${f.depuis}`); }
