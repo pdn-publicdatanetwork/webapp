@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { authBrowser, sessionActuelle } from "@/lib/supabaseBrowser";
+import { enregistrerSession, type SessionFirebase } from "@/lib/sessionFirebase";
 
 // Porte d'entrée de l'admin et de la webmail. Connexion (compte d'équipe par
 // email + mot de passe, ou GitHub pour les admins), changement du mot de passe
@@ -114,7 +115,7 @@ function useEnvoiCode(onOk: () => void) {
 
 // Clé d'accès (Touch ID, Face ID, empreinte) : demande les options au serveur,
 // laisse le navigateur afficher la demande biométrique, renvoie la réponse.
-async function parCleDAcces(chemin: string, avecSession: boolean): Promise<{ ok: true; jeton?: string } | { ok: false; error: string }> {
+async function parCleDAcces(chemin: string, avecSession: boolean): Promise<{ ok: true; session?: SessionFirebase } | { ok: false; error: string }> {
   try {
     const t = avecSession ? await jeton() : null;
     const entetes = { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) };
@@ -224,14 +225,13 @@ function ConnexionEquipe({ onOk }: { onOk: () => void }) {
     if (error) return setErr("Adresse ou mot de passe incorrect.");
     onOk();
   }
-  // Sans mot de passe : la clé d'accès désigne le compte, le serveur renvoie un jeton à usage unique.
+  // Sans mot de passe : la clé d'accès désigne le compte, le serveur renvoie la session Firebase à poser.
   async function cle() {
     setEnvoi(true); setErr(null);
     const r = await parCleDAcces("/api/admin/passkeys/connexion", false);
-    if (!r.ok || !r.jeton) { setEnvoi(false); return setErr(r.ok ? "Connexion impossible." : r.error); }
-    const { error } = await authBrowser().auth.verifyOtp({ token_hash: r.jeton, type: "magiclink" });
+    if (!r.ok || !r.session) { setEnvoi(false); return setErr(r.ok ? "Connexion impossible." : r.error); }
+    enregistrerSession(r.session);
     setEnvoi(false);
-    if (error) return setErr("Connexion impossible, utilise ton mot de passe.");
     onOk();
   }
   return (
