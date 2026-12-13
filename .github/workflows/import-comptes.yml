@@ -1,0 +1,58 @@
+# Import one-shot des comptes auth.users (projet Supabase dataparl-auth) vers
+# la base D1 dataparl-accounts (table comptes). Programme V5, phase 5 : la
+# relecture des sessions Firebase passe par D1 (lib/comptesD1.ts).
+#
+# La bascule des sessions (#332) etant deja en prod, le push de ce fichier sur
+# main declenche l'import REEL (APPLIQUER=true) : la table doit etre remplie au
+# plus vite, sinon chaque nouvelle connexion cree un uuid frais qui orpheline
+# les donnees existantes. Le script est idempotent (lignes deja importees
+# sautees, lignes creees pendant la table vide realignees sur l'uuid
+# d'origine). Le declencheur push sera retire apres le premier import reussi.
+#
+# En dispatch manuel : bilan a vide par defaut, cocher apply pour ecrire.
+# Secrets requis : SUPABASE_AUTH_DB_PASSWORD (projet auth, Settings > Database),
+# CLOUDFLARE_D1_TOKEN_ACCOUNTS (jeton restreint D1 en ecriture).
+# Variable requise : CLOUDFLARE_ACCOUNT_ID.
+name: Import comptes vers D1 accounts
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Écrire dans D1 (sinon bilan à vide)"
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "scripts/import_comptes.mjs"
+      - ".github/workflows/import-comptes.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # pg seul, installe hors du lockfile du site (npm init dans un dossier
+      # vierge, le script est copie dedans pour la resolution de modules).
+      - name: Dépendances (pg seul)
+        run: |
+          mkdir -p tmp-import
+          cd tmp-import
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund pg@3 >/dev/null
+          cp ../scripts/import_comptes.mjs .
+      - name: Bilan / import
+        run: node tmp-import/import_comptes.mjs
+        env:
+          SUPABASE_AUTH_DB_PASSWORD: ${{ secrets.SUPABASE_AUTH_DB_PASSWORD }}
+          CLOUDFLARE_D1_TOKEN_ACCOUNTS: ${{ secrets.CLOUDFLARE_D1_TOKEN_ACCOUNTS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          APPLIQUER: ${{ github.event_name == 'push' || inputs.apply }}
