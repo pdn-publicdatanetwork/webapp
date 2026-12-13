@@ -15,8 +15,13 @@
   // supprime jamais les secrets). keep_vars conserve aussi toute variable
   // ajoutée au dashboard qui ne figurait pas encore dans la config.
   "keep_vars": true,
+  // SOURCE_DONNEES : drapeau du chantier 4 (V5). "supabase" = chemin
+  // PostgREST actuel ; "d1" = base D1 dataparl-data via la liaison
+  // DATAPARL_DATA. Bascule par PR d'une ligne après recette (ne pas éditer
+  // dans le dashboard : le prochain deploy écraserait la valeur).
   "vars": {
-    "MISTRAL_AGENT_ID": "ag_01a264bfe010713082aa3366d3ebbc54"
+    "MISTRAL_AGENT_ID": "ag_01a264bfe010713082aa3366d3ebbc54",
+    "SOURCE_DONNEES": "supabase"
   },
 
   // Cache partagé entre isolates (correctif de fond de la panne du 25/11) :
@@ -38,6 +43,12 @@
   ],
   // File de revalidation dédupliquée (Durable Object), migrations appliquées
   // automatiquement au premier wrangler deploy.
+  // Chantier 4 (V5) : lecture de la base parlementaire dataparl-data quand
+  // SOURCE_DONNEES=d1. Le code ne produit que des SELECT (lib/d1Requete.ts
+  // et lib/data.ts) ; les écritures restent aux collecteurs.
+  "d1_databases": [
+    { "binding": "DATAPARL_DATA", "database_name": "dataparl-data", "database_id": "cc0131d5-69c5-4fb1-aeee-78c76a38632a" }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }
