@@ -113,9 +113,19 @@ async function requeteBrute(table: string, requete: string): Promise<{ rows: unk
 // attendre la fin de la fenêtre.
 export async function dataQuery<T>(table: string, params: URLSearchParams, revalidate = 300): Promise<{ rows: T[]; total: number | null }> {
   const requete = params.toString();
-  const r = revalidate <= 0
-    ? await requeteBrute(table, requete)
-    : await unstable_cache(requeteBrute, ["dp", table, requete], { revalidate, tags: [`dp-${table}`] })(table, requete);
+  const lecture: Promise<{ rows: unknown[]; total: number | null }> = revalidate <= 0
+    ? requeteBrute(table, requete)
+    : unstable_cache(requeteBrute, ["dp", table, requete], { revalidate, tags: [`dp-${table}`] })(table, requete);
+  // Prerender du build : next build prérend les pages statiques hors Worker,
+  // sans liaison D1 possible (getCloudflareContext jette hors Workers) ni
+  // PostgREST garanti (le projet Supabase data répond HTTP 402 depuis le
+  // 12/12). Une page prérendue à vide se régénère à la première requête
+  // utile (ISR, fenêtre revalidate ci-dessus) : le build ne dépend d'aucun
+  // backend distant. Repli limité à la phase de build : en production,
+  // requeteBrute garde ses erreurs explicites, pas de repli silencieux.
+  const r = process.env.NEXT_PHASE === "phase-production-build"
+    ? await lecture.catch(() => ({ rows: [] as unknown[], total: 0 }))
+    : await lecture;
   return { rows: r.rows as T[], total: r.total };
 }
 
