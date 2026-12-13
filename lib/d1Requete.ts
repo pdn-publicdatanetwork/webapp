@@ -132,7 +132,7 @@ function condition(brut: string): Fragment {
   }
   if (op === "in") {
     const interne = /^\(([\s\S]*)\)$/.exec(reste.trim());
-    if (!interne) e("Liste in.(…) attendue");
+    if (!interne) return e("Liste in.(…) attendue");
     const items = couperListe(interne[1]);
     if (!items.length) e("Liste in.(…) vide");
     return {
