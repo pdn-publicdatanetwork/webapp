@@ -4,9 +4,14 @@ import { cookieStorage } from "./cookieStorage";
 import { AUTH_FIREBASE_ACTIF, AUTH_SUPABASE_KEY, AUTH_SUPABASE_URL } from "./env";
 import { deconnexionFirebase, sessionFirebaseSynthese } from "./sessionFirebase";
 
-// Client navigateur de dataparl-auth (clé publique). La session est stockée
-// dans des cookies du domaine .dataparl.fr : partagée entre www, api et
-// admin (voir cookieStorage).
+// Session et déconnexion côté navigateur. Depuis la sortie de Supabase
+// (suppression du projet dataparl-auth), la session servie aux composants
+// est celle de Firebase : cookie dp-firebase du domaine .dataparl.fr,
+// synthétisée au format supabase-js pour ne patcher aucun lecteur. Le client
+// GoTrue historique reste monté uniquement derrière le flag d'urgence
+// (AUTH_FIREBASE_ACTIF à faux) : c'est le retour arrière si la porte
+// Firebase devait être coupée.
+
 let client: SupabaseClient | null = null;
 
 export function authBrowser(): SupabaseClient {
@@ -18,36 +23,28 @@ export function authBrowser(): SupabaseClient {
   return client;
 }
 
-// Session avec un jeton à jour. supabase-js rafraîchit le jeton par un
-// minuteur en mémoire, mais les navigateurs suspendent les minuteurs d'un
-// onglet en arrière-plan : après un moment (ou une nuit d'onglet ouvert), le
-// jeton stocké est expiré et la première action échoue avec « non connecté ».
-// On rafraîchit donc explicitement la session quand elle touche à sa fin.
+// Session avec un jeton à jour (jeton() de la Porte, pages du compte). En
+// prod (flag actif), seule la session Firebase existe : plus aucun appel au
+// projet Supabase, supprimé.
 export async function sessionActuelle(): Promise<Session | null> {
-  const a = authBrowser();
-  const { data } = await a.auth.getSession();
+  if (AUTH_FIREBASE_ACTIF) return sessionFirebaseSynthese();
+  const { data } = await authBrowser().auth.getSession();
   const s = data.session;
-  if (!s) {
-    // Bascule Firebase (double-run) : sans session GoTrue, on sert la session
-    // Firebase du cookie dp-firebase (même cookie morcelé, même .dataparl.fr),
-    // synthétisée au format supabase-js. Aucun composant lecteur à patcher.
-    if (AUTH_FIREBASE_ACTIF) return sessionFirebaseSynthese();
-    return null;
-  }
+  if (!s) return null;
   if (s.expires_at && s.expires_at * 1000 < Date.now() + 60_000) {
-    const { data: r } = await a.auth.refreshSession();
+    const { data: r } = await authBrowser().auth.refreshSession();
     return r.session ?? s;
   }
   return s;
 }
 
-// Déconnexion (facade) : supprime la session GoTrue ET la session Firebase.
-// Pendant le double-run, un compte peut avoir les deux cookies (GoTrue pour
-// admin., Firebase pour www) : on nettoie tout, l'utilisateur déconnecté
-// reçoit la porte adaptée à son sous-domaine.
+// Déconnexion : supprime la session Firebase ; avec le GoTrue historique
+// (flag d'urgence), on nettoie aussi l'ancien cookie dp-auth.
 export async function deconnexion(): Promise<void> {
-  try {
-    await authBrowser().auth.signOut();
-  } catch {}
+  if (!AUTH_FIREBASE_ACTIF) {
+    try {
+      await authBrowser().auth.signOut();
+    } catch {}
+  }
   await deconnexionFirebase();
 }

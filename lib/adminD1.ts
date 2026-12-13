@@ -25,17 +25,29 @@ export async function baseEquipe(): Promise<NonNullable<LiaisonEquipe["DATAPARL_
   return d1;
 }
 
-export type StaffD1 = { user_id: string; nom: string; email: string; role: string; actif: number; doit_changer_mdp: number };
+export type StaffD1 = { user_id: string; nom: string; prenom: string | null; nom_famille: string | null; poste: string | null; email: string; role: string; actif: number; doit_changer_mdp: number };
 export type ReglageD1 = { module: string; autorise: number };
 export type TotpD1 = { secret_enc: string; active: number; dernier_pas: number | null };
 
 export async function staffD1ParUserId(userId: string): Promise<StaffD1 | null> {
   const d1 = await baseEquipe();
   const r = await d1
-    .prepare("SELECT user_id, nom, email, role, actif, doit_changer_mdp FROM staff WHERE user_id = ? LIMIT 1")
+    .prepare("SELECT user_id, nom, prenom, nom_famille, poste, email, role, actif, doit_changer_mdp FROM staff WHERE user_id = ? LIMIT 1")
     .bind(userId)
     .all<StaffD1>();
   return (r.results ?? [])[0] ?? null;
+}
+
+// Mise à jour de sa propre fiche équipe (page Profil) : nom affiché, prénom,
+// nom de famille, poste. Seuls les champs fournis sont mis à jour.
+export async function majStaffD1(userId: string, champs: { nom?: string; prenom?: string; nom_famille?: string; poste?: string }): Promise<void> {
+  const cles = Object.keys(champs).filter((c) => (champs as Record<string, string | undefined>)[c] !== undefined);
+  if (cles.length === 0) return;
+  const d1 = await baseEquipe();
+  await d1
+    .prepare("UPDATE staff SET " + cles.map((c) => c + " = ?").join(", ") + " WHERE user_id = ?")
+    .bind(...cles.map((c) => (champs as Record<string, string | undefined>)[c] as string), userId)
+    .all();
 }
 
 // Adresse du compte de connexion (table comptes), distincte de la fiche

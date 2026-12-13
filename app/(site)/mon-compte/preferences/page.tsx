@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import CapsuleV6 from "@/app/_components/CapsuleV6";
-import { authBrowser, sessionActuelle } from "@/lib/supabaseBrowser";
+import { deconnexion, sessionActuelle } from "@/lib/supabaseBrowser";
 
 // Données et confidentialité (v6, page /mon-compte/preferences) : export des
 // données et suppression du compte. La suppression demande une confirmation,
@@ -67,7 +67,7 @@ export default function DonneesConfidentialite() {
       setMessage({ ok: false, texte: "La suppression a échoué, réessaie." });
       return;
     }
-    await authBrowser().auth.signOut();
+    await deconnexion();
     window.location.replace("/?compte=supprime");
   }
 

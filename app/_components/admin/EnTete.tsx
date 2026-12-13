@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { lien, type Espace } from "./liens";
 import { useAdmin, type Role } from "./Porte";
-import { authBrowser } from "@/lib/supabaseBrowser";
+import { deconnexion } from "@/lib/supabaseBrowser";
 
 export const LIBELLE_ROLE: Record<Role, string> = { admin: "Administrateur", editeur: "Éditeur", utilisateur: "Utilisateur" };
 
@@ -68,7 +68,7 @@ export default function EnTete({ espace }: { espace: Espace }) {
           <span className={`badge-role ${role}`}>{LIBELLE_ROLE[role]}</span>
           <span className="qui-nom"><strong>{nom}</strong><span className="meta">{email}</span></span>
           <button className="lien" onClick={verrouiller}>Verrouiller</button>
-          <button className="lien" onClick={async () => { await authBrowser().auth.signOut(); window.location.href = lien(espace, "/connexion"); }}>Déconnexion</button>
+          <button className="lien" onClick={async () => { await deconnexion(); window.location.href = lien(espace, "/connexion"); }}>Déconnexion</button>
         </div>
       </div>
       <nav className="wrap large onglets-admin">
