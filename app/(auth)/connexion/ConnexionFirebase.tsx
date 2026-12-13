@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import Turnstile, { reinitialiserTurnstile } from "./Turnstile";
 import { controleEmail } from "@/lib/antiAbus";
-import { authBrowser, sessionActuelle } from "@/lib/supabaseBrowser";
+import { sessionActuelle } from "@/lib/supabaseBrowser";
 import { connexionParLien, connexionPopup, connexionRedirect, emailLienMemorise, finaliserSession, lienConnexionActif, memoriserEmailLien, oublierEmailLien, resultatRedirect } from "@/lib/sessionFirebase";
 
-// Porte Firebase (projet dataparl-auth), montée par page.tsx derrière le
-// flag NEXT_PUBLIC_AUTH_FIREBASE sur www., api., media. et admin. (l'espace
-// équipe garde son bouton Slack, flux GoTrue conservé au double-run).
+// Porte Firebase (projet dataparl-auth), montée par page.tsx sur www.,
+// api., media. et admin. : porte unique depuis la sortie de Supabase (le flux
+// Slack GoTrue a été retiré avec le projet).
 // Fournisseurs v1 : Google et GitHub en popup, lien magique par e-mail
 // (généré serveur, envoyé depuis bienvenue@dataparl.fr). La session est
 // posée dans le cookie dp-firebase sur .dataparl.fr : la connexion vaut
@@ -26,14 +26,6 @@ function IconeGoogle() {
       <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.3v3.1A12 12 0 0 0 12 24Z" />
       <path fill="#FBBC05" d="M5.29 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.3a12 12 0 0 0 0 10.8l3.99-3.1Z" />
       <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.59 1.8l3.43-3.43A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.3 6.6l3.99 3.1C6.23 6.86 8.88 4.75 12 4.75Z" />
-    </svg>
-  );
-}
-
-function IconeSlack() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" fill="#611f69">
-      <path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313zM8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312zM18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312zM15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313a2.527 2.527 0 0 1 2.522 2.52 2.528 2.528 0 0 1-2.522 2.523h-6.313z" />
     </svg>
   );
 }
@@ -177,25 +169,6 @@ export default function ConnexionFirebase({ surAdmin = false }: { surAdmin?: boo
     } catch {}
   }
 
-  // Espace équipe : Slack reste un flux GoTrue (PKCE). Le retour atterrit
-  // sur /connexion?equipe=1&suite=… : la page GoTrue est alors remontée, elle
-  // échange le code et redirige vers la destination. On ne peut pas ouvrir
-  // Slack dans une popup Firebase : c'est un fournisseur GoTrue.
-  async function slack() {
-    if (bloque) return setMessage(motif);
-    memoriserCgu();
-    setEnCours(true);
-    try {
-      await authBrowser().auth.signInWithOAuth({
-        provider: "slack_oidc",
-        options: { redirectTo: `${window.location.origin}/connexion?equipe=1&suite=${encodeURIComponent(destination())}` },
-      });
-    } catch {
-      setEnCours(false);
-      setMessage("Connexion Slack impossible. Réessaie.");
-    }
-  }
-
   async function popup(fournisseur: "google" | "github") {
     if (bloque) return setMessage(motif);
     memoriserCgu();
@@ -285,16 +258,6 @@ export default function ConnexionFirebase({ surAdmin = false }: { surAdmin?: boo
 
         {etape !== "attente" ? (
           <>
-            {surAdmin && (
-              <>
-                <button className="fournisseur slack" onClick={slack} disabled={enCours || bloque}>
-                  <IconeSlack /> Continuer avec Slack
-                </button>
-                <p className="meta" style={{ margin: "10px 0" }}>
-                  L&apos;espace équipe se connecte avec Slack (ou GitHub pour les comptes historiques).
-                </p>
-              </>
-            )}
             <button className="fournisseur" onClick={() => popup("google")} disabled={enCours || bloque}>
               <IconeGoogle /> Continuer avec Google
             </button>

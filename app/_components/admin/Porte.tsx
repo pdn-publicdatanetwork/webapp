@@ -1,12 +1,12 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
-import { authBrowser, sessionActuelle } from "@/lib/supabaseBrowser";
+import { deconnexion, sessionActuelle } from "@/lib/supabaseBrowser";
 import { enregistrerSession, type SessionFirebase } from "@/lib/sessionFirebase";
 
-// Porte d'entrée de l'admin et de la webmail. Connexion (compte d'équipe par
-// email + mot de passe, ou GitHub pour les admins), changement du mot de passe
-// provisoire, puis code TOTP (ou enrôlement).
+// Porte d'entrée de l'admin et de la webmail. Connexion par la porte unique
+// /connexion (Google, GitHub, lien magique) ou par clé d'accès, puis second
+// facteur : clé d'accès (Touch ID / Face ID) ou code TOTP (ou enrôlement).
 // Fournit à la page un `api()` qui ajoute le jeton de session et renvoie à
 // la porte si l'accès renforcé expire.
 
@@ -24,7 +24,7 @@ export class ErreurApi extends Error {
 
 type Etat =
   | { e: "chargement" } | { e: "anonyme" } | { e: "refuse" } | { e: "erreur" }
-  | ({ e: "mdp" } & Moi) | ({ e: "enrolement" } & Moi) | ({ e: "code"; passkey: boolean; totp: boolean } & Moi) | ({ e: "ok" } & Moi);
+  | ({ e: "enrolement" } & Moi) | ({ e: "code"; passkey: boolean; totp: boolean } & Moi) | ({ e: "ok" } & Moi);
 
 async function jeton(): Promise<string | null> {
   return (await sessionActuelle())?.access_token ?? null;
@@ -40,9 +40,9 @@ export default function Porte({ titre, children }: { titre: string; children: Re
     if (r.status === 401) return setEtat({ e: "anonyme" });
     if (r.status === 403) return setEtat({ e: "refuse" });
     if (!r.ok) return setEtat({ e: "erreur" });
-    const j = (await r.json()) as { nom: string; email: string; role: Role; modules?: string[]; mdp: boolean; otp: "ok" | "requis" | "a_enroler"; passkey?: boolean; totp?: boolean };
+    const j = (await r.json()) as { nom: string; email: string; role: Role; modules?: string[]; otp: "ok" | "requis" | "a_enroler"; passkey?: boolean; totp?: boolean };
     const moi: Moi = { nom: j.nom, email: j.email, role: j.role, modules: j.modules ?? [] };
-    setEtat(j.mdp ? { e: "mdp", ...moi } : j.otp === "ok" ? { e: "ok", ...moi } : j.otp === "a_enroler" ? { e: "enrolement", ...moi } : { e: "code", passkey: !!j.passkey, totp: j.totp !== false, ...moi });
+    setEtat(j.otp === "ok" ? { e: "ok", ...moi } : j.otp === "a_enroler" ? { e: "enrolement", ...moi } : { e: "code", passkey: !!j.passkey, totp: j.totp !== false, ...moi });
   }, []);
 
   useEffect(() => { verifier(); }, [verifier]);
@@ -80,11 +80,10 @@ export default function Porte({ titre, children }: { titre: string; children: Re
       <div className="card">
         {etat.e === "chargement" && <p className="meta">Vérification de l&apos;accès…</p>}
         {etat.e === "anonyme" && <ConnexionEquipe onOk={verifier} />}
-        {etat.e === "mdp" && <NouveauMotDePasse moi={etat} onOk={verifier} />}
-        {etat.e === "refuse" && <AccesRefuse onChanger={async () => { await authBrowser().auth.signOut(); setEtat({ e: "anonyme" }); }} />}
+        {etat.e === "refuse" && <AccesRefuse onChanger={async () => { await deconnexion(); setEtat({ e: "anonyme" }); }} />}
         {etat.e === "erreur" && <p className="erreur">Service indisponible. Réessaie dans un instant.</p>}
-        {etat.e === "enrolement" && <Enrolement github={etat.nom} onOk={verifier} onDeco={async () => { await authBrowser().auth.signOut(); setEtat({ e: "anonyme" }); }} />}
-        {etat.e === "code" && <SaisieCode github={etat.nom} passkey={etat.passkey} totp={etat.totp} onOk={verifier} onDeco={async () => { await authBrowser().auth.signOut(); setEtat({ e: "anonyme" }); }} />}
+        {etat.e === "enrolement" && <Enrolement github={etat.nom} onOk={verifier} onDeco={async () => { await deconnexion(); setEtat({ e: "anonyme" }); }} />}
+        {etat.e === "code" && <SaisieCode github={etat.nom} passkey={etat.passkey} totp={etat.totp} onOk={verifier} onDeco={async () => { await deconnexion(); setEtat({ e: "anonyme" }); }} />}
       </div>
     </div>
   );
@@ -211,21 +210,12 @@ function AccesRefuse({ onChanger }: { onChanger: () => void }) {
   );
 }
 
-// Connexion d'un membre de l'équipe : adresse @dataparl.fr et mot de passe, ou GitHub.
+// Connexion d'un membre de l'équipe : clé d'accès, ou porte unique /connexion
+// (Google, GitHub, lien magique). Le mot de passe GoTrue n'existe plus.
 function ConnexionEquipe({ onOk }: { onOk: () => void }) {
-  const [email, setEmail] = useState("");
-  const [mdp, setMdp] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
-  async function valider(e: React.FormEvent) {
-    e.preventDefault();
-    setEnvoi(true); setErr(null);
-    const { error } = await authBrowser().auth.signInWithPassword({ email: email.trim().toLowerCase(), password: mdp });
-    setEnvoi(false);
-    if (error) return setErr("Adresse ou mot de passe incorrect.");
-    onOk();
-  }
-  // Sans mot de passe : la clé d'accès désigne le compte, le serveur renvoie la session Firebase à poser.
+  // La clé d'accès désigne le compte, le serveur renvoie la session Firebase à poser.
   async function cle() {
     setEnvoi(true); setErr(null);
     const r = await parCleDAcces("/api/admin/passkeys/connexion", false);
@@ -235,47 +225,14 @@ function ConnexionEquipe({ onOk }: { onOk: () => void }) {
     onOk();
   }
   return (
-    <form onSubmit={valider}>
+    <div>
       <h1>Espace équipe</h1>
-      <p>Connecte-toi avec ton adresse DataParl&apos; et ton mot de passe.</p>
-      <label htmlFor="eq-email">Adresse</label>
-      <input id="eq-email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom@dataparl.fr" />
-      <label htmlFor="eq-mdp">Mot de passe</label>
-      <input id="eq-mdp" type="password" autoComplete="current-password" required value={mdp} onChange={(e) => setMdp(e.target.value)} />
+      <p>Déverrouille ton espace avec ta clé d&apos;accès, ou connecte-toi par la porte unique.</p>
+      <button type="button" disabled={envoi} onClick={cle}>{envoi ? "Connexion…" : "Touch ID / Face ID"}</button>
       {err && <p className="erreur">{err}</p>}
-      <button disabled={envoi}>{envoi ? "Connexion…" : "Se connecter"}</button>{" "}
-      <button type="button" className="secondaire" disabled={envoi} onClick={cle}>Touch ID / Face ID</button>
       <p className="meta" style={{ marginTop: 18 }}>
-        Membre de l&apos;équipe ? <a href={`/connexion?suite=${encodeURIComponent(window.location.pathname)}`}>Se connecter avec Slack, Google ou GitHub</a>
+        <a href={`/connexion?suite=${encodeURIComponent(window.location.pathname)}`}>Se connecter avec Google, GitHub ou un lien magique</a>
       </p>
-    </form>
-  );
-}
-
-// Premier accès : le mot de passe provisoire donné par un admin doit être remplacé.
-function NouveauMotDePasse({ moi, onOk }: { moi: Moi; onOk: () => void }) {
-  const [mdp, setMdp] = useState("");
-  const [conf, setConf] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  async function valider(e: React.FormEvent) {
-    e.preventDefault();
-    if (mdp.length < 8) return setErr("Au moins 8 caractères.");
-    if (mdp !== conf) return setErr("Les deux saisies ne correspondent pas.");
-    const t = await jeton();
-    const r = await fetch("/api/admin/moi", { method: "POST", headers: { Authorization: `Bearer ${t ?? ""}`, "Content-Type": "application/json" }, body: JSON.stringify({ mot_de_passe: mdp }) });
-    if (!r.ok) return setErr(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "Erreur, réessaie.");
-    onOk();
-  }
-  return (
-    <form onSubmit={valider}>
-      <h1>Choisis ton mot de passe</h1>
-      <p>Bienvenue {moi.nom} ({moi.email}). Remplace le mot de passe provisoire avant de continuer.</p>
-      <label htmlFor="n-mdp">Nouveau mot de passe</label>
-      <input id="n-mdp" type="password" autoComplete="new-password" value={mdp} onChange={(e) => setMdp(e.target.value)} />
-      <label htmlFor="n-conf">Confirmation</label>
-      <input id="n-conf" type="password" autoComplete="new-password" value={conf} onChange={(e) => setConf(e.target.value)} />
-      {err && <p className="erreur">{err}</p>}
-      <button>Enregistrer</button>
-    </form>
+    </div>
   );
 }
