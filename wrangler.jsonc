@@ -15,13 +15,15 @@
   // supprime jamais les secrets). keep_vars conserve aussi toute variable
   // ajoutée au dashboard qui ne figurait pas encore dans la config.
   "keep_vars": true,
-  // SOURCE_DONNEES : drapeau du chantier 4 (V5). "supabase" = chemin
-  // PostgREST actuel ; "d1" = base D1 dataparl-data via la liaison
-  // DATAPARL_DATA. Bascule par PR d'une ligne après recette (ne pas éditer
-  // dans le dashboard : le prochain deploy écraserait la valeur).
+  // SOURCE_DONNEES : drapeau du chantier 4 (V5). "supabase" = PostgREST ;
+  // "d1" = base D1 dataparl-data via la liaison DATAPARL_DATA. Bascule du
+  // 13/12 : le projet Supabase data répond HTTP 402, la lecture passe en
+  // D1 (les collecteurs y écrivent déjà les données). Retour arrière en
+  // remettant "supabase" (ne pas éditer dans le dashboard : le prochain
+  // deploy écraserait la valeur).
   "vars": {
     "MISTRAL_AGENT_ID": "ag_01a264bfe010713082aa3366d3ebbc54",
-    "SOURCE_DONNEES": "supabase"
+    "SOURCE_DONNEES": "d1"
   },
 
   // Cache partagé entre isolates (correctif de fond de la panne du 25/11) :
