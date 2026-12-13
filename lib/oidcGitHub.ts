@@ -2,8 +2,8 @@ import { createPublicKey, createVerify } from "node:crypto";
 import { authAdmin } from "@/lib/supabaseAdmin";
 
 // Validation des jetons OIDC GitHub Actions (audience « dataparl-ci ») :
-// même architecture zéro-secret GitHub que les routes /api/cron/ci-jeton et
-// /api/cron/heartbeat. Le workflow appelant prouve son identité par un jeton
+// même architecture zéro-secret GitHub que la route /api/cron/ci-jeton.
+// Le workflow appelant prouve son identité par un jeton
 // éphémère minté par GitHub ; ici : JWKS GitHub + signature RS256 + claims.
 // Le claim job_workflow_ref contient le suffixe « @refs/heads/main » :
 // comparer la valeur complète, jamais un préfixe. Le jeton GitHub expire en
@@ -27,8 +27,8 @@ export type VerdictOidc =
   | { ok: false; raison: string; claims: Record<string, unknown> }
   | { ok: true; claims: Record<string, unknown> };
 
-// Journalisation best-effort dans ci_jeton_journal (mêmes colonnes que les
-// routes ci-jeton/heartbeat) : chaque refus ET chaque OIDC réussi laissent
+// Journalisation best-effort dans ci_jeton_journal (mêmes colonnes que la
+// route ci-jeton) : chaque refus ET chaque OIDC réussi laissent
 // une trace. Un appel rejeté ne doit plus jamais être invisible.
 export async function journaliserOidc(etat: string, raison: string, claims: Record<string, unknown>): Promise<void> {
   try {
