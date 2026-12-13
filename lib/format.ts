@@ -19,7 +19,12 @@ export function phrase(m: MouvementAffiche): string {
 }
 
 export function dateLongue(iso: string): string {
-  return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(iso));
+  // Garde-fou : une page prérendue pendant le build lit des données vides
+  // (cf. lib/data.ts) et peut passer une valeur vide ou une date par défaut
+  // invalide ; chaîne vide au lieu de casser le rendu (RangeError). Les
+  // vraies dates en base sont toujours valides.
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
 }
 
 // Identifiant d'URL d'un élu : PA… (AN), slug senat.fr (Sénat), identifiant européen (PE).
