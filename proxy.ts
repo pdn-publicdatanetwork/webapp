@@ -214,9 +214,9 @@ export async function proxy(req: NextRequest) {
   //   - la page de contact et son API (/contact, /api/contact) ;
   //   - le webhook mail (/api/mail/*, réception Resend qui alimente le webmail) ;
   //   - les appels machine-à-machine planifiés (/api/cron/* : alertes Jobs,
-  //     heartbeat) : la collecte GitHub Actions ne doit jamais être coupée
+  //     alertes, ci-jeton) : la collecte GitHub Actions ne doit jamais être coupée
   //     par une maintenance (un 307 vers /maintenance ferait échouer les
-  //     alertes et le heartbeat des runs planifiés) ;
+  //     alertes des runs planifiés) ;
   //   - les assets techniques (_next, icônes) pour un rendu correct de la page.
   const xffMaintenance = req.headers.get("x-forwarded-for") ?? "";
   const ipMaintenance = (xffMaintenance.split(",")[0] || req.headers.get("x-real-ip") || "").trim();
@@ -230,7 +230,7 @@ export async function proxy(req: NextRequest) {
       path === "/robots.txt" || path === "/manifest.webmanifest";
     const autorise = equipe || technique ||
       path === "/contact" || path === "/api/contact" ||
-      // Appels machine-à-machine planifiés (alertes Jobs, heartbeat) : jamais
+      // Appels machine-à-machine planifiés (alertes Jobs, alertes, ci-jeton) : jamais
       // coupés par la maintenance (même logique que /api/mail/*).
       path.startsWith("/api/cron/") ||
       // « Prévenez-moi du retour » : inscription + lien de confirmation.

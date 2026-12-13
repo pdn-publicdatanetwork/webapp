@@ -20,7 +20,7 @@ export const maxDuration = 300;
 //    worker.ts) avec Bearer CRON_SECRET (secret Worker, pas GitHub) ;
 // 2. à la fin de la collecte par le job « briefing » du Suivi quotidien (repo
 //    collaborateurs) : zéro-secret GitHub, l'identité est prouvée par jeton
-//    OIDC (mêmes architectures que /api/cron/heartbeat) ;
+//    OIDC (même architecture que /api/cron/ci-jeton) ;
 // 3. à la main par le workflow « Rattrapage alertes » (repo collaborateurs),
 //    avec le même jeton OIDC.
 // Quotidien : les mouvements d'hier et d'aujourd'hui pas encore envoyés. Le
