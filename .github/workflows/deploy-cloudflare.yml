@@ -67,7 +67,6 @@ jobs:
           V_APPLIXIR: ${{ vars.WWW_NEXT_PUBLIC_APPLIXIR_API_KEY }}
           V_TURNSTILE: ${{ vars.WWW_NEXT_PUBLIC_TURNSTILE_SITEKEY }}
           V_STRIPE: ${{ vars.WWW_NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
-          V_MAINTENANCE: ${{ vars.WWW_MAINTENANCE_ACTIVE }}
         run: |
           set -euo pipefail
           if [ -z "$CF_TOKEN" ]; then
@@ -94,7 +93,6 @@ jobs:
           pose V_APPLIXIR "$V_APPLIXIR"
           pose V_TURNSTILE "$V_TURNSTILE"
           pose V_STRIPE "$V_STRIPE"
-          pose V_MAINTENANCE "$V_MAINTENANCE"
       - run: npm install --no-audit --no-fund
       - run: npm install --no-save --legacy-peer-deps @opennextjs/cloudflare@1.20.17 wrangler
       - name: Build OpenNext (www)
@@ -114,15 +112,16 @@ jobs:
       - name: Deploy www
         run: |
           set -o pipefail
-          # Filet de securite maintenance (programme V5) : quand la table
-          # maintenance_etat est illisible depuis le worker (REST auth en
-          # 402, quota egress organisation depuis le 11/12), la variable
-          # GitHub WWW_MAINTENANCE_ACTIVE=1 force la coupure au deploiement.
-          # Absente ou 0 : maintenance pilotee par la table, comme d'habitude.
-          if [ -z "$V_MAINTENANCE" ]; then
-            echo "::warning::WWW_MAINTENANCE_ACTIVE absente : MAINTENANCE_ACTIVE=0 (maintenance pilotee par la table)."
-          fi
-          npx wrangler deploy --var MAINTENANCE_ACTIVE:"${V_MAINTENANCE:-0}" 2>&1 | tee deploy.log
+          # Filet de securite maintenance (programme V5), revu le 13/12/2026 :
+          # la lecture des donnees passe par D1 (chantier 4) et le site est
+          # fonctionnel meme quand le REST auth reste en 402. La variable
+          # GitHub WWW_MAINTENANCE_ACTIVE, posee a 1 pendant l'incident du
+          # 11-12/12, n'est plus lue ici : la maintenance se pilote par la
+          # table maintenance_etat (admin, Slack) et le drapeau ne vaut plus
+          # que comme filet quand la table est illisible (lib/maintenance.ts).
+          # On repasse explicitement 0 : keep_vars aurait conserve le 1 pose
+          # par le deploy precedent.
+          npx wrangler deploy --var MAINTENANCE_ACTIVE:"0" 2>&1 | tee deploy.log
       - name: Verdict www
         if: always()
         env:
