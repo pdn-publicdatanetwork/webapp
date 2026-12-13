@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { audit, identifierAdmin, poserCookieOtp, refus, tropDEchecs } from "@/lib/adminAuth";
 import { authentifier, contexte, effacerDefi, lireDefi, optionsAuthentification, poserDefi } from "@/lib/passkeys";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import { noterTentativeOtpD1 } from "@/lib/adminD1";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const defi = lireDefi(req, id.userId);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const qui = defi && b?.reponse ? await authentifier(ctx, defi, b.reponse as any, id.userId) : null;
-  await authAdmin().from("admin_otp_attempts").insert({ user_id: id.userId, succes: !!qui });
+  await noterTentativeOtpD1(id.userId, !!qui, new Date().toISOString());
   await audit(id, qui ? "passkey.succes" : "passkey.echec");
   if (!qui) return NextResponse.json({ error: "clé d'accès refusée" }, { status: 401 });
   const res = NextResponse.json({ ok: true, duree_s: 900 }, { headers: { "Cache-Control": "no-store" } });

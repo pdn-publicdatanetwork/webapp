@@ -3,15 +3,15 @@ import { z } from "zod";
 import { audit } from "@/lib/adminAuth";
 import { avecAdmin, corps, EQUIPE, erreur } from "@/lib/adminRoute";
 import { contexte, effacerDefi, enregistrer, lireDefi, optionsEnregistrement, poserDefi } from "@/lib/passkeys";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import { mesPasskeysD1, supprimerPasskeyD1 } from "@/lib/adminD1";
 
 export const dynamic = "force-dynamic";
 
 // Mes clés d'accès (Touch ID, Face ID, empreinte) : liste, ajout, retrait.
 export async function GET(req: Request) {
   return avecAdmin(req, async (a) => {
-    const { data } = await authAdmin().from("passkeys").select("id, nom, cree_le, utilisee_le").eq("user_id", a.userId).order("cree_le");
-    return { cles: data ?? [], disponible: !!contexte(req) };
+    const cles = await mesPasskeysD1(a.userId);
+    return { cles, disponible: !!contexte(req) };
   }, EQUIPE);
 }
 
@@ -48,7 +48,7 @@ export async function DELETE(req: Request) {
   return avecAdmin(req, async (a) => {
     const id = new URL(req.url).searchParams.get("id") ?? "";
     if (!z.string().uuid().safeParse(id).success) return erreur(400, "requête invalide");
-    await authAdmin().from("passkeys").delete().eq("id", id).eq("user_id", a.userId);
+    await supprimerPasskeyD1(id, a.userId);
     await audit(a, "passkey.retrait", id);
     return { ok: true };
   }, EQUIPE);
