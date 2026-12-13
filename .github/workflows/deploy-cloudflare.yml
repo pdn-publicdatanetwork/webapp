@@ -106,6 +106,11 @@ jobs:
         # le deploy (binding NEXT_INC_CACHE_R2_BUCKET). wrangler sort en erreur
         # s'il est deja present : ce n'est pas un echec, le deploy tranche.
         run: npx wrangler r2 bucket create dataparl-next-cache || true
+      - name: Bucket R2 des photos Europarl (idempotent)
+        # media-europarl : liaison MEDIA_EUROPARL (bascule du 13/12/2026).
+        # Bucket déjà créé dans le dashboard le 13/12 ; même logique
+        # idempotente que le cache OpenNext ci-dessus.
+        run: npx wrangler r2 bucket create media-europarl || true
       - name: Deploy www
         run: |
           set -o pipefail
