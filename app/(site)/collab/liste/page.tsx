@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import { CHAMBRE_LONG } from "@/lib/format";
 import { dataQuery } from "@/lib/data";
 
-export const revalidate = 86400;
+// Rendu à chaque requête depuis le 13/12/2026, comme la home (10/12) : la fraîcheur
+// passe par les TTL d'unstable_cache (dataQuery). Les pages ISR ont été mises
+// en cache « en maintenance » pendant la coupure du WE (rewrite du proxy) ;
+// avec une fenêtre de 24 h, la liste restait sur la version en cache jusqu'au
+// lendemain après la réouverture.
+export const dynamic = "force-dynamic";
 type Periode = { collab_id: string; chambre: string; elu_id: string; elu_nom: string; debut: string; fin: string; en_cours: boolean; fonction: string };
 
 export const metadata: Metadata = {
