@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { authBrowser, sessionActuelle } from "@/lib/supabaseBrowser";
+import { sessionActuelle } from "@/lib/supabaseBrowser";
 import { cheminEspace } from "./useHoteMy";
 
 // Invitation au questionnaire survey.dataparl.fr : après 4 minutes sur le site,
@@ -60,9 +60,7 @@ export default function EnqueteInvite() {
     // jeton une fois celle-ci reçue.
     const f = window.open("", "_blank");
     try {
-      const a = authBrowser();
-      const { data } = await a.auth.getSession();
-      const jeton = data.session?.access_token;
+      const jeton = (await sessionActuelle())?.access_token;
       if (!jeton) { f?.close(); fermer("plus-tard"); return; }
       const r = await fetch("/api/enquete/debut", {
         method: "POST",

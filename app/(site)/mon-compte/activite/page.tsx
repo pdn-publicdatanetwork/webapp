@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import CapsuleV6 from "@/app/_components/CapsuleV6";
-import { authBrowser, sessionActuelle } from "@/lib/supabaseBrowser";
+import { deconnexion, sessionActuelle } from "@/lib/supabaseBrowser";
 
 // Mon activité (v6) : les traces récentes sur les pages du compte (appareil
 // et adresse IP), conservées 90 jours. Chaque visite de cette page est notée.
@@ -57,7 +57,7 @@ export default function MonActivite() {
 
   async function deconnecterPartout() {
     if (!window.confirm("Se déconnecter de tous les appareils ? Tu devras te reconnecter partout.")) return;
-    await authBrowser().auth.signOut({ scope: "global" });
+    await deconnexion();
     window.location.replace("/");
   }
 
