@@ -1,15 +1,15 @@
 import "server-only";
-import { authAdmin } from "./supabaseAdmin";
 import { copieSlack, SLACK_MAINTENANCE } from "./slack";
 
 // Bascule du mode maintenance. Source de vérité : table maintenance_etat
-// (dataparl-auth), lue par le proxy (webapp) et dpchat — un changement est
-// appliqué en moins de 30 s, sans redéploiement. La bascule synchronise
-// aussi la page de statut Better Stack (status.dataparl.fr) et envoie une
-// copie d'information sur le canal Slack de maintenance.
+// (base D1 dataparl-services depuis le 14/12/2026, ancien schéma du
+// projet Supabase auth supprimé), lue par le proxy (webapp) et dpchat — un
+// changement est appliqué en moins de 30 s, sans redéploiement. La bascule
+// synchronise aussi la page de statut Better Stack (status.dataparl.fr) et
+// envoie une copie d'information sur le canal Slack de maintenance.
 //
-// Vercel : BETTERSTACK_API_KEY (sans elle, la page de statut n'est pas
-// synchronisée — le site bascule quand même) et, au choix,
+// BETTERSTACK_API_KEY (sans elle, la page de statut n'est pas synchronisée
+// — le site bascule quand même) et, au choix,
 // BETTERSTACK_STATUS_PAGE_ID (sinon la page est retrouvée par son domaine).
 
 export type EtatMaintenance = {
@@ -17,11 +17,32 @@ export type EtatMaintenance = {
   par: string | null; motif: string | null; retour_prevu_le: string | null;
 };
 
+type LiaisonServices = {
+  DATAPARL_SERVICES?: {
+    prepare(sql: string): {
+      bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> };
+    };
+  };
+};
+
+async function base(): Promise<NonNullable<LiaisonServices["DATAPARL_SERVICES"]>> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: LiaisonServices };
+  const d1 = env.DATAPARL_SERVICES;
+  if (!d1) throw new Error("maintenance : liaison DATAPARL_SERVICES absente du worker (wrangler.jsonc)");
+  return d1;
+}
+
+type EtatLigne = { active: number; ouvert_le: string | null; ferme_le: string | null; par: string | null; motif: string | null; retour_prevu_le: string | null };
+
 export async function lireMaintenance(): Promise<EtatMaintenance> {
-  const { data, error } = await authAdmin().from("maintenance_etat")
-    .select("active, ouvert_le, ferme_le, par, motif, retour_prevu_le").eq("id", 1).single();
-  if (error) throw error;
-  return data as EtatMaintenance;
+  const d1 = await base();
+  const reponse = await d1
+    .prepare("SELECT active, ouvert_le, ferme_le, par, motif, retour_prevu_le FROM maintenance_etat WHERE id = 1")
+    .all<EtatLigne>();
+  const l = (reponse.results ?? [])[0];
+  if (!l) throw new Error("maintenance_etat : ligne 1 absente");
+  return { active: l.active === 1, ouvert_le: l.ouvert_le, ferme_le: l.ferme_le, par: l.par, motif: l.motif, retour_prevu_le: l.retour_prevu_le };
 }
 
 // ── Better Stack ────────────────────────────────────────────────────────────
@@ -73,8 +94,8 @@ export async function betterstackMaintenance(active: boolean, motif?: string): P
           title: "Maintenance en cours",
           message: motif?.trim() || "DataParl' est momentanément indisponible : le recensement des élus et de leurs collaborateurs n'a pas bougé, toutes les données sont intactes et le site sera de retour très vite.",
           report_type: "maintenance",
-          // Fin indicative à 24 h : la réouverture depuis l'admin ou Slack
-          // clôt le rapport plus tôt.
+          // Fin indicative à 24 h : la réouverture depuis l'espace équipe ou
+          // Slack clôt le rapport plus tôt.
           ends_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
           affected_resources: affectes,
         }),
@@ -101,18 +122,22 @@ export async function betterstackMaintenance(active: boolean, motif?: string): P
 export async function basculeMaintenance(active: boolean, par: string, motif?: string, retour?: string) {
   const etat = await lireMaintenance();
   const maintenant = new Date().toISOString();
-  const patch: Record<string, unknown> = { active, par, motif: motif?.trim() || null };
-  if (active) patch.ouvert_le = maintenant; else patch.ferme_le = maintenant;
-  // Retour prévu : affiché en direct sur la page de maintenance (Worker).
-  // Effacé à la réouverture (plus pertinent une fois le site de retour).
-  patch.retour_prevu_le = active && retour && !isNaN(Date.parse(retour))
+  const retourPrevu = active && retour && !isNaN(Date.parse(retour))
     ? new Date(retour).toISOString() : null;
-  const { error } = await authAdmin().from("maintenance_etat").update(patch).eq("id", 1);
-  if (error) throw error;
+  const d1 = await base();
+  if (active) {
+    await d1
+      .prepare("UPDATE maintenance_etat SET active = 1, par = ?, motif = ?, ouvert_le = ?, retour_prevu_le = ? WHERE id = 1")
+      .bind(par, motif?.trim() || null, maintenant, retourPrevu).all();
+  } else {
+    await d1
+      .prepare("UPDATE maintenance_etat SET active = 0, par = ?, motif = ?, ferme_le = ?, retour_prevu_le = NULL WHERE id = 1")
+      .bind(par, motif?.trim() || null, maintenant).all();
+  }
 
   const bs = await betterstackMaintenance(active, motif);
   if (bs.rapportId) {
-    await authAdmin().from("maintenance_etat").update({ betterstack_report_id: bs.rapportId }).eq("id", 1);
+    await d1.prepare("UPDATE maintenance_etat SET betterstack_report_id = ? WHERE id = 1").bind(bs.rapportId).all();
   }
 
   // Copie Slack non bloquante (canal de maintenance).
