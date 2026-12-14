@@ -1,18 +1,26 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { contexte, effacerDefi, enregistrer, lireDefi, optionsEnregistrement, poserDefi } from "@/lib/passkeys";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import { baseEquipe } from "@/lib/adminD1";
 import { utilisateur } from "@/lib/userAuth";
 
 export const dynamic = "force-dynamic";
 
 // Clés d'accès du compte (Touch ID, Face ID, empreinte, clé de sécurité) :
 // liste, ajout et retrait, pour les comptes du site (www.dataparl.fr).
+// Depuis la bascule équipe du 13/12, la table passkeys vit dans la base D1
+// dataparl-accounts, seule source de vérité (l'ancien REST Supabase auth
+// est en 402) : liste et retrait passent par la liaison DATAPARL_ACCOUNTS,
+// l'enregistrement (lib/passkeys.ts) y écrit déjà.
 export async function GET(req: Request) {
   const user = await utilisateur(req);
   if (!user) return NextResponse.json({ error: "non connecté" }, { status: 401 });
-  const { data } = await authAdmin().from("passkeys").select("id, nom, cree_le, utilisee_le").eq("user_id", user.id).order("cree_le");
-  return NextResponse.json({ cles: data ?? [], disponible: !!contexte(req) });
+  const d1 = await baseEquipe();
+  const r = await d1
+    .prepare("SELECT id, nom, cree_le, utilisee_le FROM passkeys WHERE user_id = ? ORDER BY cree_le")
+    .bind(user.id)
+    .all();
+  return NextResponse.json({ cles: r.results ?? [], disponible: !!contexte(req) });
 }
 
 const Action = z.discriminatedUnion("action", [
@@ -48,6 +56,7 @@ export async function DELETE(req: Request) {
   if (!user) return NextResponse.json({ error: "non connecté" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id") ?? "";
   if (!z.string().uuid().safeParse(id).success) return NextResponse.json({ error: "requête invalide" }, { status: 400 });
-  await authAdmin().from("passkeys").delete().eq("id", id).eq("user_id", user.id);
+  const d1 = await baseEquipe();
+  await d1.prepare("DELETE FROM passkeys WHERE id = ? AND user_id = ?").bind(id, user.id).all();
   return NextResponse.json({ ok: true });
 }
