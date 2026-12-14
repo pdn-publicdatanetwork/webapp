@@ -1,0 +1,73 @@
+name: Nettoie les variables GitHub
+
+# P1 n° 14 (revue du 14/12/2026) : corriger les variables mal renseignees A LA
+# SOURCE. Des valeurs de variables GitHub ont ete collees avec le prefixe
+# « NOM= » inclus (ex. la valeur de JOBS_DEPLOY_CIBLE etait littéralement
+# « DEPLOY_CIBLE=cloudflare »). La CI contourne deja le prefixe au build
+# (commit c6af148), ce workflow nettoie la source : pour chaque variable du
+# depot dont la valeur commence EXACTEMENT par « <nom-de-la-variable>= », le
+# prefixe est retire et la variable mise a jour. Les autres variables ne sont
+# pas touchees. Verdict poste dans l'issue #174.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/nettoie-variables-trigger"]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  issues: write
+
+concurrency:
+  group: nettoie-variables
+  cancel-in-progress: false
+
+jobs:
+  nettoie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Nettoyage des valeurs avec prefixe NOM=
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "NETTOIE VARIABLES" > etapes.log
+          corrige=0
+          page=1
+          while : ; do
+            rep=$(gh api "repos/pdn-publicdatanetwork/webapp/actions/variables?per_page=100&page=$page") || { echo "ERREUR : lecture des variables impossible (permission actions:write requise)." | tee -a etapes.log >&2; exit 1; }
+            liste=$(echo "$rep" | jq -r '.variables[] | "\(.name)\t\(.value)"')
+            count=$(echo "$rep" | jq '.count')
+            while IFS=$'\t' read -r nom valeur; do
+              [ -z "$nom" ] && continue
+              casse="${nom}="
+              if [ "${valeur#"$casse"}" != "$valeur" ]; then
+                nouvelle="${valeur#"$casse"}"
+                if gh api -X PUT "repos/pdn-publicdatanetwork/webapp/actions/variables/$nom" -f value="$nouvelle"; then
+                  echo "- $nom : prefixe retire, nouvelle valeur posee" | tee -a etapes.log
+                  corrige=$((corrige+1))
+                else
+                  echo "- $nom : ECHEC de la mise a jour" | tee -a etapes.log >&2
+                fi
+              fi
+            done <<< "$liste"
+            [ "$count" -lt $((page*100)) ] && break
+            page=$((page+1))
+          done
+          echo "RESULTAT=$corrige" >> "$GITHUB_ENV"
+      - name: Verdict
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          printf "NETTOIE VARIABLES : " > verdict.txt
+          if [ "$JOB_STATUS" = "success" ]; then
+            echo "OK (${RESULTAT:-0} valeur(s) corrigee(s))" >> verdict.txt
+          else
+            echo "ECHEC" >> verdict.txt
+          fi
+          cat etapes.log 2>/dev/null >> verdict.txt || true
+          gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
