@@ -2,10 +2,17 @@ import "server-only";
 import { headers } from "next/headers";
 import { PRIVACY_VERSION, secret } from "./env";
 import { bouton, expedier, piedObligatoire } from "./mail";
-import { authAdmin } from "./supabaseAdmin";
 import { randomToken, sha256 } from "./tokens";
+import {
+  compterInscriptions, couperCommunications, insererConsentement,
+  lireJeton, poserJeton, purgerJetons,
+} from "./communicationD1";
 
-// Consentement, jetons de préférences et limitation de débit (dataparl-auth).
+// Consentement, jetons de préférences et limitation de débit. Depuis le tour
+// 14 (14/12/2026), l'historique et les jetons vivent dans la base D1
+// dataparl-services (lib/communicationD1.ts) : le REST Supabase auth est
+// resté en 402 du 11/12 à sa suppression et chaque écriture échouait en
+// silence (désinscription en un clic, jetons de préférences, anti-abus).
 
 type Action = "subscribe" | "confirm" | "unsubscribe" | "prefs_update" | "account_delete";
 type Type = "newsletter" | "alertes" | "compte" | "api" | "contact";
@@ -18,11 +25,14 @@ export async function clientFingerprint(): Promise<{ ipHash: string | null; user
 }
 
 export async function logConsent(email: string, action: Action, type: Type): Promise<void> {
-  const { ipHash, userAgent } = await clientFingerprint();
-  const { error } = await authAdmin().from("communication_consents_history").insert({
-    email, action, consent_type: type, privacy_version: PRIVACY_VERSION, ip_hash: ipHash, user_agent: userAgent,
-  });
-  if (error) console.error("consentement", error.message);
+  try {
+    const { ipHash, userAgent } = await clientFingerprint();
+    await insererConsentement({
+      email, action, type, privacyVersion: PRIVACY_VERSION, ipHash, userAgent,
+    });
+  } catch (e) {
+    console.error("consentement", e);
+  }
 }
 
 // Au plus `max` inscriptions par heure et par IP (hachée). Fail-open : une
@@ -32,13 +42,7 @@ export async function tropDeTentatives(max = 5): Promise<boolean> {
     const { ipHash } = await clientFingerprint();
     if (!ipHash) return false;
     const depuis = new Date(Date.now() - 3600_000).toISOString();
-    const { count } = await authAdmin()
-      .from("communication_consents_history")
-      .select("id", { count: "exact", head: true })
-      .eq("ip_hash", ipHash)
-      .eq("action", "subscribe")
-      .gte("created_at", depuis);
-    return (count ?? 0) >= max;
+    return (await compterInscriptions(ipHash, depuis)) >= max;
   } catch {
     return false;
   }
@@ -49,34 +53,20 @@ const TTL_PREFS_JOURS = 60;
 // Un seul jeton actif par email ; régénéré à chaque envoi opt-in.
 export async function nouveauJetonPreferences(email: string): Promise<string> {
   const token = randomToken();
-  const db = authAdmin();
-  await db.from("communication_tokens").delete().eq("email", email);
-  const { error } = await db.from("communication_tokens").insert({
-    email,
-    token_hash: await sha256(token),
-    expires_at: new Date(Date.now() + TTL_PREFS_JOURS * 86400_000).toISOString(),
-  });
-  if (error) throw new Error(error.message);
+  await purgerJetons(email);
+  await poserJeton(email, await sha256(token), new Date(Date.now() + TTL_PREFS_JOURS * 86400_000).toISOString());
   return token;
 }
 
 export async function emailDepuisJeton(token: string | undefined | null): Promise<string | null> {
   if (!token || token.length < 20 || token.length > 100) return null;
-  const { data } = await authAdmin()
-    .from("communication_tokens")
-    .select("email, expires_at")
-    .eq("token_hash", await sha256(token))
-    .maybeSingle();
-  if (!data || new Date(data.expires_at) < new Date()) return null;
-  return data.email as string;
+  const ligne = await lireJeton(await sha256(token));
+  if (!ligne || new Date(ligne.expires_at) < new Date()) return null;
+  return ligne.email;
 }
 
 export async function desinscrire(email: string): Promise<void> {
-  const db = authAdmin();
-  const now = new Date().toISOString();
-  await db.from("communication_preferences").upsert({ email, newsletter_enabled: false, alertes_enabled: false, updated_at: now });
-  await db.from("alert_subscriptions").update({ active: false, updated_at: now }).eq("email", email);
-  await db.from("newsletter_subscribers").update({ unsubscribed_at: now }).eq("email", email);
+  await couperCommunications(email);
   await logConsent(email, "unsubscribe", "alertes");
   // Accusé de réception (comptes@dataparl.fr) : confirme l'action, y compris
   // quand elle vient du lien en un clic des webmails. Une erreur d'envoi ne
