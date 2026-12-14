@@ -92,7 +92,31 @@ jobs:
           pose V_AUTH_FB "$V_AUTH_FB"
           pose V_APPLIXIR "$V_APPLIXIR"
           pose V_TURNSTILE "$V_TURNSTILE"
-          pose V_STRIPE "$V_STRIPE"
+          pose V_STRIPE "$V_STRIKE"
+      - name: Variables publiques du build (V_* vers NEXT_PUBLIC_*)
+        # Régression du 12/12 (sortie ci-jeton) : les variables GitHub
+        # WWW_* étaient posées en V_* mais jamais remappées vers les noms
+        # NEXT_PUBLIC_* lus au moment du build Next. AUTH_FIREBASE_ACTIF
+        # restait donc compilé à faux : la porte connectait (cookie
+        # dp-firebase écrit sur .dataparl.fr) mais la capsule my/mon-compte
+        # ignorait la session (retour immédiat de la porte, jamais
+        # connecté). Ce step remet les vrais noms. DEPLOY_CIBLE=cloudflare
+        # réactive aussi l alias firebase-admin vers le shim Cloudflare.
+        run: |
+          pose() {
+            if [ -n "$2" ]; then
+              echo "$1=$2" >> "$GITHUB_ENV"
+            fi
+          }
+          pose DEPLOY_CIBLE "$V_DEPLOY_CIBLE"
+          pose NEXT_PUBLIC_CLARITY_ID "$V_CLARITY"
+          pose NEXT_PUBLIC_LIENS_BASE "$V_LIENS"
+          pose NEXT_PUBLIC_MEDIA_BASE "$V_MEDIA"
+          pose NEXT_PUBLIC_SENTRY_DSN "$V_SENTRY"
+          pose NEXT_PUBLIC_AUTH_FIREBASE "$V_AUTH_FB"
+          pose NEXT_PUBLIC_APPLIXIR_API_KEY "$V_APPLIXIR"
+          pose NEXT_PUBLIC_TURNSTILE_SITEKEY "$V_TURNSTILE"
+          pose NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY "$V_STRIPE"
       - run: npm install --no-audit --no-fund
       - run: npm install --no-save --legacy-peer-deps @opennextjs/cloudflare@1.20.17 wrangler
       - name: Build OpenNext (www)
@@ -175,6 +199,17 @@ jobs:
           pose CLOUDFLARE_ACCOUNT_ID "$CF_ACCOUNT"
           pose V_DEPLOY_CIBLE "$V_DEPLOY_CIBLE"
           pose V_AUTH_FB "$V_AUTH_FB"
+      - name: Variables publiques du build (V_* vers NEXT_PUBLIC_*)
+        # Même correctif que le job www : remapper les V_* posés
+        # ci-dessus vers les noms attendus par le build Next.
+        run: |
+          pose() {
+            if [ -n "$2" ]; then
+              echo "$1=$2" >> "$GITHUB_ENV"
+            fi
+          }
+          pose DEPLOY_CIBLE "$V_DEPLOY_CIBLE"
+          pose NEXT_PUBLIC_AUTH_FIREBASE "$V_AUTH_FB"
       - run: npm install --no-audit --no-fund
       - run: npm install --no-save --legacy-peer-deps @opennextjs/cloudflare@1.20.17 wrangler
       - name: Build OpenNext (jobs)
