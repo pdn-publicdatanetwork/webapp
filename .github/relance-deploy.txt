@@ -1,1 +1,1 @@
-Relance du 14/12/2026 ~02h50 UTC : les pushs 07ddbf9 (secrets presse facultatifs) et 447a230 (pages_vues sur D1) n'ont pas demarre leurs jobs de deploiement. Ce push relance le workflow deploy avec le contenu de main, qui contient les deux correctifs. Fichier de trace sans autre effet.
+relance 14/12/2026 10h30 UTC : les pushs de 09h43 a 10h17 n'ont pas demarre leurs jobs (cas documente dans l'en-tete du workflow). Ce push deploie main : fix presse (07ddbf9), fix pages-vues (447a230), chantier Mon compte complet sur D1 (1fbc73a, e085a82, 91d2892).
