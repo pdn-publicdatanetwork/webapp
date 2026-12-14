@@ -15,9 +15,11 @@ name: Sauvegarde D1 vers R2
 #   convention que .github/domaine-trigger) ;
 # - workflow_dispatch.
 #
-# Jeton : CLOUDFLARE_API_TOKEN_WWW (celui du deploiement). S'il manque un droit
-# (export D1, creation de la base de test, R2), creer un jeton dedie, le poser
-# en secret CLOUDFLARE_API_TOKEN_BACKUP et remplacer la reference dans env:.
+# Jeton : secret dedie CLOUDFLARE_API_TOKEN_BACKUP (droits Account : D1 Edit
+# + R2 Edit ; l'export D1 via l'API exige D1 Edit, que le jeton du deploiement
+# n'a pas : constate au test initial du 14/12, erreur 10000). Tant que ce
+# secret n'est pas pose, repli sur CLOUDFLARE_API_TOKEN_WWW avec avertissement
+# dans le verdict : l'export echouera tant que le jeton dedie manque.
 #
 # Conservation : 30 jours de versions (cles previsibles <date>/<base>__<date>
 # .sql.gz, purges au-dela de 30 jours). La base de test ne contient jamais de
@@ -45,13 +47,15 @@ jobs:
     timeout-minutes: 50
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_WWW }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP || secrets.CLOUDFLARE_API_TOKEN_WWW }}
       BUCKET: dataparl-sauvegardes-d1
       TEST_DB: dataparl-restauration-test
       BASES: "dataparl-data dataparl-accounts dataparl-services"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Preparation (wrangler isole, bucket R2)
+        env:
+          A_BACKUP: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP != '' }}
         run: |
           set -euo pipefail
           echo "SAUVEGARDE D1" > etapes.log
@@ -60,8 +64,13 @@ jobs:
           else
             echo "declenchement : ${{ github.event_name }} $(date -u '+%F %T UTC')" >> etapes.log
           fi
+          if [ "$A_BACKUP" = "true" ]; then
+            echo "jeton : CLOUDFLARE_API_TOKEN_BACKUP" >> etapes.log
+          else
+            echo "AVERTISSEMENT : secret CLOUDFLARE_API_TOKEN_BACKUP absent, repli sur le jeton du deploiement. L'export D1 exige le droit D1 Edit : creer un jeton dedie (Account : D1 Edit + R2 Edit), le poser en secret CLOUDFLARE_API_TOKEN_BACKUP du depot, puis relancer." | tee -a etapes.log >&2
+          fi
           if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
-            echo "ERREUR : secret CLOUDFLARE_API_TOKEN_WWW ou variable CLOUDFLARE_ACCOUNT_ID absent." | tee -a etapes.log >&2
+            echo "ERREUR : aucun jeton Cloudflare ou variable CLOUDFLARE_ACCOUNT_ID absent." | tee -a etapes.log >&2
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/wr" && cd "$RUNNER_TEMP/wr"
@@ -69,7 +78,7 @@ jobs:
           echo "WR_BIN=$RUNNER_TEMP/wr/node_modules/.bin/wrangler" >> "$GITHUB_ENV"
           cd "$GITHUB_WORKSPACE"
           # Bucket cree une seule fois avec ancrage Europe (idempotent ensuite)
-          "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" r2 bucket create "$BUCKET" --location-hint=eeur 2>&1 | tee -a etapes.log || echo "(bucket deja present)" | tee -a etapes.log
+          "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" r2 bucket create "$BUCKET" --location=eeur 2>&1 | tee -a etapes.log || echo "(bucket deja present)" | tee -a etapes.log
       - name: Export des 3 bases vers R2
         run: |
           set -euo pipefail

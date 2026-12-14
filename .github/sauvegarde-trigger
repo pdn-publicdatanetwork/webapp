@@ -1,1 +1,1 @@
-test initial du 14/12/2026 (tour 12) : export des 3 bases + restauration testee de dataparl-data
+test 2 du 14/12/2026 (tour 12) : apres correction du flag --location ; export attendu en echec tant que le jeton dedie D1 Edit + R2 Edit n'est pas pose en secret CLOUDFLARE_API_TOKEN_BACKUP
