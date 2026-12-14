@@ -1,6 +1,464 @@
-/* Page commission : lignes zébrées du tableau des membres, même gabarit que
-   la fiche parlementaire (la règle est locale à la fiche, on la reprend
-   ici). Le reste (table.stats, écarts, liens) est global. */
+/* Page commission : fiche complète d'un organe parlementaire (maquette du
+   14/12/2026, adaptée à la charte du site : variables et composants globaux,
+   pas de styles embarqués). Les onglets et le badge d'origine reprennent les
+   règles locales de la fiche parlementaire (fiche-elu.css), la page
+   n'importe pas cette feuille. Le reste (table.stats, écarts, liens,
+   .chiffres, .grille-senateurs, .carte-elu) est global. */
+
+/* ── Onglets (copie de fiche-elu.css, locaux à la fiche) ───────────────── */
+nav.onglets-fiche {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 0 26px;
+  padding: 0 0 0;
+  border-bottom: 1px solid var(--line);
+}
+nav.onglets-fiche button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 9px 15px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+nav.onglets-fiche button:hover,
+nav.onglets-fiche button:focus-visible {
+  color: var(--bleu);
+}
+nav.onglets-fiche button.actif {
+  color: var(--ink);
+  font-weight: 500;
+  border-bottom-color: var(--bleu);
+}
+.panneau-onglet[hidden] {
+  display: none;
+}
+.compteur-onglet {
+  color: var(--muted);
+  font-size: 0.8em;
+}
+
+/* ── Badge d'origine (copie de fiche-elu.css) ──────────────────────────── */
+.badge-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.badge-source .sigma-dataparl {
+  font-weight: 700;
+  color: var(--ink);
+}
+.badge-dataparl {
+  background: var(--jaune);
+  border-color: transparent;
+  color: var(--ink);
+}
+.badge-source.compact {
+  padding: 1px 7px;
+  font-size: 0.68rem;
+}
+.badge-institutionnelle.compact {
+  border-style: dashed;
+}
+
+/* ── Hero : identité de la commission, actions, présidence ────────────── */
+.hero-commission {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 26px;
+  margin: 0 0 22px;
+}
+.hero-commission-principal {
+  max-width: 800px;
+  min-width: 0;
+}
+.eyebrow-commission {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.tag-organe {
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--line) 35%, transparent);
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.desc-commission {
+  color: var(--muted);
+  font-size: 1.05rem;
+  max-width: 750px;
+  margin: 0 0 18px;
+}
+.actions-commission {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.actions-commission .btn,
+.actions-commission .btn.secondaire {
+  margin-top: 0;
+}
+.lien-officiel {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.stamp-commission {
+  margin-top: 18px;
+}
+.carte-president {
+  flex: none;
+  width: 280px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 16px 18px;
+  background: var(--card);
+}
+.personne-president {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* ── Cartes et vue d'ensemble ─────────────────────────────────────────── */
+.bloc-commission {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 20px 22px;
+  background: var(--card);
+  margin-bottom: 18px;
+}
+.bloc-commission h2 {
+  margin: 0 0 4px;
+}
+.bloc-commission h3 {
+  margin: 16px 0 8px;
+}
+.grille-vue-commission {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 18px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+.grille-vue-commission > div {
+  min-width: 0;
+}
+
+/* Répartition par groupe : barre empilée + lignes cliquables. */
+.barstack {
+  display: flex;
+  overflow: hidden;
+  height: 13px;
+  border-radius: 4px;
+  margin: 18px 0 12px;
+}
+.barstack span {
+  height: 100%;
+  min-width: 2px;
+}
+.lignes-groupes {
+  display: flex;
+  flex-direction: column;
+}
+.ligne-groupe {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) 1fr 32px 46px;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.8rem;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+.ligne-groupe:last-of-type {
+  border-bottom: 0;
+}
+.ligne-groupe strong {
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.point {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--c, var(--muted));
+  flex: none;
+}
+.jauge {
+  height: 7px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+  overflow: hidden;
+}
+.jauge i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: var(--c, var(--bleu));
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mixité : barre deux segments, légende de part. */
+.barre-mixite {
+  display: flex;
+  overflow: hidden;
+  border-radius: 5px;
+  height: 12px;
+  margin: 16px 0 10px;
+}
+.barre-mixite span:first-child {
+  background: var(--mixi);
+}
+.barre-mixite span:last-child {
+  background: color-mix(in srgb, var(--bleu) 35%, var(--line));
+}
+.legende-mixite {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+.legende-mixite strong {
+  display: block;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bureau : grille de personnes avec fonction. */
+.entete-bureau {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.entete-bureau h2 {
+  margin: 0;
+}
+.grille-bureau {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.case-bureau {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 14px;
+  background: var(--card);
+}
+.case-bureau:first-child {
+  border-top: 3px solid var(--jaune);
+}
+.role-bureau {
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+.personne-bureau {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  min-width: 0;
+}
+
+/* ── Onglet Membres : filtres, vues, pagination ───────────────────────── */
+.bloc-membres h2 {
+  margin: 0;
+}
+.entete-membres {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.entete-membres .btn {
+  margin-top: 0;
+}
+.filtres-membres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.filtres-membres input,
+.filtres-membres select {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  min-width: 130px;
+}
+.filtres-membres input {
+  flex: 1;
+  min-width: 200px;
+}
+.filtres-membres .btn {
+  margin-top: 0;
+}
+.vues-membres {
+  display: flex;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--line) 35%, transparent);
+  padding: 3px;
+  border-radius: 9px;
+}
+.vues-membres button {
+  border: 0;
+  background: transparent;
+  font-size: 0.85rem;
+  padding: 7px 12px;
+  cursor: pointer;
+  color: inherit;
+}
+.vues-membres button[aria-pressed="true"] {
+  background: var(--card);
+  border-radius: 7px;
+}
+.table-defilante {
+  overflow-x: auto;
+}
+.pagination-membres {
+  display: flex;
+  gap: 6px;
+  margin-top: 16px;
+  align-items: center;
+}
+.pagination-membres button {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+  padding: 6px 11px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+}
+.pagination-membres button[aria-current="page"] {
+  border-color: var(--bleu);
+  color: var(--bleu);
+  font-weight: 600;
+}
+.pagination-membres button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── Historique : timeline, notices, listes de liens ──────────────────── */
+.timeline-commission {
+  border-left: 2px solid var(--line);
+  margin: 18px 0 0 7px;
+  padding-left: 22px;
+}
+.evenement-commission {
+  position: relative;
+  padding-bottom: 22px;
+}
+.evenement-commission:last-child {
+  padding-bottom: 0;
+}
+.evenement-commission::before {
+  content: "";
+  position: absolute;
+  left: -29px;
+  top: 5px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--jaune);
+}
+.evenement-commission strong {
+  display: block;
+  margin: 4px 0;
+}
+.notice-commission {
+  border-left: 3px solid var(--jaune);
+  background: color-mix(in srgb, var(--line) 30%, transparent);
+  padding: 14px 18px;
+  font-size: 0.9rem;
+  border-radius: 0 8px 8px 0;
+  margin: 18px 0;
+}
+.linklist-commission a {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.linklist-commission a:last-child {
+  border-bottom: 0;
+}
+
+/* ── Zébrures du tableau des membres (gabarit fiche) ──────────────────── */
 table.stats-zebres tbody tr:nth-child(even) td {
   background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+/* ── Écrans étroits ───────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .hero-commission {
+    display: block;
+  }
+  .carte-president {
+    width: auto;
+    margin-top: 16px;
+  }
+  .grille-vue-commission {
+    grid-template-columns: 1fr;
+  }
+  .grille-bureau {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .filtres-membres select {
+    flex: 1;
+  }
+  .filtres-membres input {
+    min-width: 100%;
+  }
+  .vues-membres {
+    width: 100%;
+  }
+  .vues-membres button {
+    flex: 1;
+  }
+  .ligne-groupe {
+    grid-template-columns: 90px 1fr 22px 42px;
+    gap: 6px;
+  }
 }

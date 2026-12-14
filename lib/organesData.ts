@@ -1,12 +1,14 @@
 import "server-only";
-import { dataQueryTout } from "./data";
+import { dataQuery, dataQueryTout } from "./data";
 import { slugOrgane } from "./collectifs";
 
 // Pages d'organes parlementaires (commissions, commissions d'enquête et
 // spéciales, délégations, offices, missions ; v4 de la fiche parlementaire).
 // Identité d'un organe : le couple (chambre, libellé) ; le code n'est pas
 // stable en base (nouveau code par session au Sénat, deux jeux de codes au
-// Parlement européen), il ne peut pas servir d'identifiant.
+// Parlement européen), il ne peut pas servir d'identifiant. Il sert en
+// revanche d'identifiant institutionnel dans les liens vers les archives de
+// l'Assemblée nationale (www2.assemblee-nationale.fr/instances).
 //
 // La résolution du slug se fait ici, sur le libellé exact : les libellés de
 // la base portent accents, apostrophes et majuscules qu'un LIKE SQL ne sait
@@ -17,7 +19,7 @@ import { slugOrgane } from "./collectifs";
 export type ChambreOrgane = "assemblee" | "senat" | "europarl";
 export type AffectationOrgane = {
   chambre: ChambreOrgane; elu_id: string; personne_id: string;
-  type: string; libelle: string; fonction: string; debut: string; fin: string;
+  type: string; code: string; libelle: string; fonction: string; debut: string; fin: string;
 };
 
 // Libellé long du type d'organe, pour le sous-titre de la page.
@@ -42,13 +44,20 @@ export function rangFonction(f: string): number {
   return 5;
 }
 
+// Membre du bureau de l'organe : président, vice-président ou secrétaire.
+// Les rapporteurs (généraux ou non) ne font pas partie du bureau.
+export function estBureau(fonction: string): boolean {
+  const r = rangFonction(fonction);
+  return r < 9 && r !== 2;
+}
+
 // Toutes les affectations d'organes d'une chambre (hors groupes), toutes
 // périodes confondues. Un seul chargement par chambre et par heure, partagé
 // par toutes les pages de commissions qui la concernent.
 export async function affectationsOrganes(chambre: string): Promise<AffectationOrgane[]> {
   return dataQueryTout<AffectationOrgane>("appartenances",
     new URLSearchParams({
-      select: "chambre,elu_id,personne_id,type,libelle,fonction,debut,fin",
+      select: "chambre,elu_id,personne_id,type,code,libelle,fonction,debut,fin",
       chambre: `eq.${chambre}`,
       type: "neq.groupe",
       order: "personne_id,debut",
@@ -103,7 +112,8 @@ export async function organeDepuisSlug(chambre: string, slug: string): Promise<O
 
 export type ParlementaireOrgane = {
   chambre: string; elu_id: string; personne_id: string; civilite: string;
-  prenom: string; nom: string; groupe: string; slug: string; actif: boolean;
+  prenom: string; nom: string; groupe: string; groupe_libelle: string; slug: string;
+  circonscription: string; departement: string; photo_url: string; actif: boolean;
 };
 
 // Fiches des parlementaires d'une composition, par lots de 80 identifiants.
@@ -114,11 +124,57 @@ export async function parlementairesDesElus(chambre: string, eluIds: string[]): 
     const lot = uniques.slice(i, i + 80);
     const rows = await dataQueryTout<ParlementaireOrgane>("parlementaires",
       new URLSearchParams({
-        select: "chambre,elu_id,personne_id,civilite,prenom,nom,groupe,slug,actif",
+        select: "chambre,elu_id,personne_id,civilite,prenom,nom,groupe,groupe_libelle,slug,circonscription,departement,photo_url,actif",
         chambre: `eq.${chambre}`,
         elu_id: `in.(${lot.join(",")})`,
       }), 3600);
     for (const r of rows) out.set(r.elu_id, r);
   }
   return out;
+}
+
+// Législature en cours d'une chambre (« 17 » à l'Assemblée nationale, « 10 »
+// au Parlement européen ; le Sénat ne numérote pas ses mandats). Vide si la
+// chambre n'en porte pas.
+export async function legislatureEnCours(chambre: string): Promise<string> {
+  try {
+    const { rows } = await dataQuery<{ legislature: string }>("mandats",
+      new URLSearchParams({
+        select: "legislature",
+        chambre: `eq.${chambre}`,
+        fin: "eq.",
+        legislature: "neq.",
+        order: "debut.desc",
+        limit: "1",
+      }), 3600);
+    return rows[0]?.legislature ?? "";
+  } catch {
+    return "";
+  }
+}
+
+// Vagues de composition d'un organe : dates auxquelles au moins `seuil`
+// affectations de ce libellé commencent le même jour (désignation ou
+// renouvellement en masse de la commission, élection du bureau après un
+// renouvellement). Les départs et changements individuels ne créent pas de
+// vague. Le code institutionnel majoritaire de chaque vague sert de lien
+// vers les archives de l'Assemblée nationale.
+export type VagueComposition = { date: string; n: number; code: string };
+
+export function vaguesComposition(affectations: AffectationOrgane[], seuil = 15): VagueComposition[] {
+  const parDate = new Map<string, AffectationOrgane[]>();
+  for (const a of affectations) {
+    if (!a.debut) continue;
+    (parDate.get(a.debut) ?? parDate.set(a.debut, []).get(a.debut)!).push(a);
+  }
+  const out: VagueComposition[] = [];
+  for (const [date, lignes] of parDate) {
+    if (lignes.length < seuil) continue;
+    const codes = new Map<string, number>();
+    for (const l of lignes) if (l.code) codes.set(l.code, (codes.get(l.code) ?? 0) + 1);
+    let code = "", max = 0;
+    for (const [c, n] of codes) if (n > max || (n === max && c < code)) { code = c; max = n; }
+    out.push({ date, n: lignes.length, code });
+  }
+  return out.sort((a, b) => b.date.localeCompare(a.date));
 }

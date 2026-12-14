@@ -1,8 +1,10 @@
 "use client";
 // Onglets de la fiche parlementaire (refonte du 14/12/2026) : Vue d'ensemble,
-// Parcours, Collaborateurs, Contacts. Les quatre panneaux sont rendus par le
-// serveur (données publiques uniquement) et repliés côté client après le
-// montage : sans JavaScript, tout reste visible et lisible.
+// Parcours, Collaborateurs, Contacts, et des pages apparentées (page
+// commission : Vue d'ensemble, Membres, Historique, Collaborateurs,
+// Travaux) via la prop `onglets`. Les panneaux sont rendus par le serveur
+// (données publiques uniquement) et repliés côté client après le montage :
+// sans JavaScript, tout reste visible et lisible.
 //
 // L'onglet actif se mémorise dans le fragment d'URL (#contacts) : un lien
 // direct vers une section ouvre le bon onglet, sans nouvelle requête.
@@ -16,20 +18,28 @@ export const ONGLETS_FICHE = [
   { id: "contacts", libelle: "Contacts" },
 ] as const;
 
-export default function OngletsFiche({ panneaux }: { panneaux: Record<string, ReactNode> }) {
+export type Onglet = { id: string; libelle: ReactNode };
+
+export default function OngletsFiche({
+  panneaux,
+  onglets = ONGLETS_FICHE,
+}: {
+  panneaux: Record<string, ReactNode>;
+  onglets?: readonly Onglet[];
+}) {
   const [actif, setActif] = useState(0);
   const [monte, setMonte] = useState(false);
 
   useEffect(() => {
     const fragment = window.location.hash.replace(/^#/, "");
-    const i = ONGLETS_FICHE.findIndex((o) => o.id === fragment);
+    const i = onglets.findIndex((o) => o.id === fragment);
     if (i >= 0) setActif(i);
     setMonte(true);
     // Liens internes vers un onglet (#parcours, #contacts) : le fragment
     // bascule l'onglet actif et amène la section à l'écran.
     const surHash = () => {
       const f = window.location.hash.replace(/^#/, "");
-      const j = ONGLETS_FICHE.findIndex((o) => o.id === f);
+      const j = onglets.findIndex((o) => o.id === f);
       if (j >= 0) {
         setActif(j);
         document.getElementById(f)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -37,12 +47,13 @@ export default function OngletsFiche({ panneaux }: { panneaux: Record<string, Re
     };
     window.addEventListener("hashchange", surHash);
     return () => window.removeEventListener("hashchange", surHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
     <>
       <nav className="onglets-fiche" aria-label="Sections de la fiche">
-        {ONGLETS_FICHE.map((o, i) => (
+        {onglets.map((o, i) => (
           <button
             key={o.id}
             type="button"
@@ -60,7 +71,7 @@ export default function OngletsFiche({ panneaux }: { panneaux: Record<string, Re
           </button>
         ))}
       </nav>
-      {ONGLETS_FICHE.map((o, i) => (
+      {onglets.map((o, i) => (
         <section key={o.id} id={o.id} hidden={monte && i !== actif} className="panneau-onglet">
           {panneaux[o.id]}
         </section>
