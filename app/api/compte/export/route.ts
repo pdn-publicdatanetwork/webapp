@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { normalizeEmail } from "@/lib/tokens";
 import { fournisseurs, utilisateur } from "@/lib/userAuth";
-import { baseServices } from "@/lib/communicationD1";
 import {
-  abonnementNewsletter, abonnementsAlertesParEmail, historiqueConsentements, prefsParEmail,
+  abonnementNewsletter, abonnementsAlertesParEmail, baseServices,
+  historiqueConsentements, prefsParEmail,
 } from "@/lib/communicationD1";
 
 export const dynamic = "force-dynamic";
