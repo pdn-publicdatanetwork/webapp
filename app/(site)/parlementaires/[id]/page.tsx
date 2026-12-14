@@ -407,15 +407,19 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
   const logosReseaux = (liste: typeof reseaux) => (
     <ul className="logo-reseaux">
       {liste.map((c, i) => {
+        // Plateforme normative d'affichage : la colonne est normalement
+        // renseignée pour un réseau social, le repli évite un « null » dans
+        // les attributs accessibles (title, aria-label) si elle ne l'est pas.
+        const nomPlateforme = c.plateforme ?? "Réseau social";
         const suffixe = liste.findIndex((x) => x.plateforme === c.plateforme) < i
-          ? ` (${typeCompteCourt(c.libelle ?? "") || c.plateforme})`
+          ? ` (${typeCompteCourt(c.libelle ?? "") || nomPlateforme})`
           : "";
         return (
           <li key={c.id}>
             <a className="logo-reseau" href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer"
-              title={c.plateforme + suffixe} aria-label={`${c.plateforme}${suffixe} de ${nom}`}>
-              <LogoOuNom plateforme={c.plateforme} />
-              <span className="sr-only">{c.plateforme}{suffixe}</span>
+              title={nomPlateforme + suffixe} aria-label={`${nomPlateforme}${suffixe} de ${nom}`}>
+              <LogoOuNom plateforme={nomPlateforme} />
+              <span className="sr-only">{nomPlateforme}{suffixe}</span>
             </a>
           </li>
         );
