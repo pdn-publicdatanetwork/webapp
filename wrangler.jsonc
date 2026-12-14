@@ -45,7 +45,10 @@
     // Pièces justificatives d'association (fallback sans adresse parlementaire) :
     // bucket PRIVÉ créé le 14/12/2026 (région EEUR), aucun accès public, la
     // consultation passe par l'admin connecté (api/admin/matchprofile/piece).
-    { "binding": "PIECES_ASSOCIATION", "bucket_name": "pieces-association" }
+    { "binding": "PIECES_ASSOCIATION", "bucket_name": "pieces-association" },
+    // Pièces jointes du formulaire de contact : même modèle, bucket PRIVÉ
+    // créé le 14/12/2026 (région EEUR), consulté seulement par l'équipe.
+    { "binding": "PIECES_CONTACT", "bucket_name": "pieces-contact" }
   ],
   // File de revalidation dédupliquée (Durable Object), migrations appliquées
   // automatiquement au premier wrangler deploy.

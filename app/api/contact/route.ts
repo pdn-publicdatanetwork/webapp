@@ -6,7 +6,21 @@ import { deposerPiecesContact, LIMITE_PIECES, NB_PIECES_MAX, mimePieceAutorise }
 import { CONTACT_INBOX } from "@/lib/env";
 import { esc, expedier } from "@/lib/mail";
 import { copieSlack, SLACK_CONTACT } from "@/lib/slack";
-import { authAdmin } from "@/lib/supabaseAdmin";
+type LiaisonServices = {
+  DATAPARL_SERVICES?: {
+    prepare(sql: string): {
+      bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> };
+    };
+  };
+};
+
+async function baseServices(): Promise<NonNullable<LiaisonServices["DATAPARL_SERVICES"]>> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: LiaisonServices };
+  const d1 = env.DATAPARL_SERVICES;
+  if (!d1) throw new Error("liaison DATAPARL_SERVICES absente du worker (wrangler.jsonc)");
+  return d1;
+}
 import { normalizeEmail } from "@/lib/tokens";
 import { verifierHumain } from "@/lib/turnstile";
 import { accuserReception } from "@/lib/webmail";
@@ -70,23 +84,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Format de pièce jointe non accepté (PDF, JPEG, PNG ou WebP)." }, { status: 400 });
   }
 
-  const db = authAdmin();
+  const db = await baseServices();
   const { ipHash } = await clientFingerprint();
   if (ipHash) {
     const depuis = new Date(Date.now() - 3600_000).toISOString();
-    const { count } = await db.from("contact_messages").select("id", { count: "exact", head: true }).eq("ip_hash", ipHash).gte("created_at", depuis);
-    if ((count ?? 0) >= 5) return NextResponse.json({ error: "Trop de messages envoyés. Réessayez dans une heure." }, { status: 429 });
+    const limiteReponse = await db.prepare("SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND created_at >= ?")
+      .bind(ipHash, depuis).all<{ n: number }>();
+    if (((limiteReponse.results ?? [])[0]?.n ?? 0) >= 5) return NextResponse.json({ error: "Trop de messages envoyés. Réessayez dans une heure." }, { status: 429 });
   }
 
   const email = normalizeEmail(d.email);
-  const { data: row, error } = await db.from("contact_messages").insert({
-    prenom: d.prenom, nom: d.nom, email, sujet: d.sujet, message: d.message, ip_hash: ipHash,
-  }).select("id").single();
-  if (error || !row) return NextResponse.json({ error: "Envoi impossible, réessayez plus tard." }, { status: 500 });
+  const rowId = crypto.randomUUID();
+  const maintenant = new Date().toISOString();
+  try {
+    await db.prepare("INSERT INTO contact_messages (id, prenom, nom, email, sujet, message, ip_hash, statut, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'nouveau', ?)")
+      .bind(rowId, d.prenom, d.nom, email, d.sujet, d.message, ipHash, maintenant).all();
+  } catch {
+    return NextResponse.json({ error: "Envoi impossible, réessayez plus tard." }, { status: 500 });
+  }
 
   // Dépôt des pièces (bucket privé) : silencieux côté visiteur, signalé
   // dans la copie équipe si un fichier n'a pas pu être enregistré.
-  const pieces = brutes.length ? await deposerPiecesContact({ messageId: row.id, fichiers: brutes }) : { deposees: [], echouees: [] };
+  const pieces = brutes.length ? await deposerPiecesContact({ messageId: rowId, fichiers: brutes }) : { deposees: [], echouees: [] };
 
   const libelle = SUJETS.find((s) => s.v === d.sujet)?.l ?? d.sujet;
   const objet = "[Contact · " + libelle + "] " + d.prenom + " " + d.nom;
@@ -102,11 +121,8 @@ export async function POST(req: Request) {
   const boite = d.sujet === "presse" ? "presse@dataparl.fr" : "hello@dataparl.fr";
 
   // 1. Le message arrive dans la webmail (Reçus) ; « Répondre » vise l'expéditeur.
-  await db.from("emails").insert({
-    direction: "in", communication_type: "contact", from_addr: d.prenom + " " + d.nom + " <" + email + ">",
-    to_addr: boite, reply_to: email, subject: objet, body_text: messageEquipe,
-    folder: "inbox", read: false, source: "site",
-  });
+  await db.prepare("INSERT INTO emails (id, direction, communication_type, from_addr, to_addr, reply_to, subject, body_text, folder, read, flagged, archived, deleted, source, attachments, date, created_at) VALUES (?, 'in', 'contact', ?, ?, ?, ?, ?, 'inbox', 0, 0, 0, 0, 'site', '', ?, ?)")
+    .bind(crypto.randomUUID(), d.prenom + " " + d.nom + " <" + email + ">", boite, email, objet, messageEquipe, maintenant, maintenant).all();
 
   // 2. Accusé de réception à l'expéditeur.
   await accuserReception({ to: email, from: boite, objet: libelle, extrait: d.message, prenom: d.prenom, contact: true });
