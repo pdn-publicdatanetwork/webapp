@@ -1,0 +1,1 @@
+Relance du 14/12/2026 ~02h50 UTC : les pushs 07ddbf9 (secrets presse facultatifs) et 447a230 (pages_vues sur D1) n'ont pas demarre leurs jobs de deploiement. Ce push relance le workflow deploy avec le contenu de main, qui contient les deux correctifs. Fichier de trace sans autre effet.
