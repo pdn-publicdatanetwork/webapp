@@ -33,7 +33,7 @@ export const TABLES_D1 = new Set([
   "affectations", "appartenances", "bios", "cabinets_ministeriels",
   "collaborateurs", "equipes_groupes", "fonctions_manuelles", "jorf_releves",
   "mandats", "mandats_manuels", "ministres", "mouvements", "mouvements_par_jour",
-  "parlementaires", "permanences", "periodes", "runs", "suppleances",
+  "parlementaires", "permanences", "periodes", "reseaux_sociaux", "runs", "sites_elus", "suppleances",
   "stats_annuelles", "stats_durees", "stats_elus", "stats_fenetre_12m",
   "stats_mixite_annuelle", "stats_turnover_elus",
 ]);
