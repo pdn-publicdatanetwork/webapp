@@ -307,8 +307,6 @@ jobs:
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_PRESSE }}
           CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          V_SUPA_URL: ${{ vars.PRESSE_SUPABASE_URL }}
-          V_SUPA_ANON: ${{ vars.PRESSE_SUPABASE_ANON_KEY }}
           V_RESEND: ${{ secrets.PRESSE_RESEND_API_KEY }}
         run: |
           set -euo pipefail
@@ -328,23 +326,18 @@ jobs:
           }
           pose CLOUDFLARE_API_TOKEN "$CF_TOKEN"
           pose CLOUDFLARE_ACCOUNT_ID "$CF_ACCOUNT"
-          pose V_SUPA_URL "$V_SUPA_URL"
-          pose V_SUPA_ANON "$V_SUPA_ANON"
           pose V_RESEND "$V_RESEND"
       - name: Deploy presse
         run: |
           set -o pipefail
           npx --yes wrangler deploy 2>&1 | tee deploy.log
-      # Secrets du worker presse poses via l'API Workers depuis les secrets et variables
-      # GitHub natifs du depot. Correctif du 14/12 (fin du verdict rouge permanent, revue
-      # P2) : SUPABASE_URL et SUPABASE_ANON_KEY sont FACULTATIFS tant que la derniere
-      # dependance Storage n'est pas basculee sur R2 (chantier P1 photos de profils) :
-      # absents, le secret existant du worker est conserve (wrangler deploy ne supprime
-      # jamais les secrets). RESEND_API_KEY suit la meme regle : pose si le secret GitHub
-      # PRESSE_RESEND_API_KEY est present (la rotation a venir sera appliquee au worker
-      # au prochain deploiement), conservation du secret existant sinon. Une pose
-      # demandee qui echoue (HTTP != 2xx) reste bloquante. Trace dans secrets.log,
-      # desormais joint aussi au verdict OK.
+      # Secrets du worker presse poses via l'API Workers depuis les secrets GitHub
+      # natifs du depot. Migration du 14/12/2026 (fin des exigences Supabase du verdict,
+      # item P1 n. 14) : le worker presse lit ses donnees dans la base D1
+      # dataparl-services, SUPABASE_URL et SUPABASE_ANON_KEY ne sont plus ni exigees
+      # ni posees. RESEND_API_KEY : pose si le secret GitHub PRESSE_RESEND_API_KEY est
+      # present, conservation du secret existant sinon. Une pose demandee qui echoue
+      # (HTTP != 2xx) reste bloquante. Trace dans secrets.log, jointe au verdict.
       - name: Secrets worker presse
         run: |
           pose() {
@@ -364,8 +357,6 @@ jobs:
             fi
             echo "secret $nom pose sur dataparl-presse" | tee -a secrets.log
           }
-          pose SUPABASE_URL "$SUPABASE_URL"
-          pose SUPABASE_ANON_KEY "$SUPABASE_ANON_KEY"
           pose RESEND_API_KEY "$RESEND_API_KEY"
       - name: Verdict presse
         if: always()
