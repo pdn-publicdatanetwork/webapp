@@ -1,17 +1,20 @@
 import "server-only";
-import { authAdmin, dataAdmin } from "./supabaseAdmin";
 import { boutonSuppression } from "./slackSuppression";
 import { bouton, expedier, hashJeton, piedObligatoire } from "./mail";
 import { randomToken } from "./tokens";
+import { auditD1 } from "./adminD1";
 
-// Données de l'espace admin accessibles depuis Slack (onglet Accueil →
+// Données de l'espace équipe accessibles depuis Slack (onglet Accueil →
 // section Données, et commande /sql en complément) : comptes, fiche compte,
-// abonnés newsletter, clés API, téléchargements Sheets, enquête
-// utilisateurs. Chaque liste permet de supprimer les lignes de test
-// (bouton 🗑, confirmation Slack, DELETE réel, trace admin_audit).
-// Les écritures métier sensibles (révocation de clé avec historique,
-// suppression d'un compte complet GoTrue) restent dans l'admin : ici, la
-// suppression ne vise que le nettoyage de lignes parasites.
+// abonnés newsletter, clés API, enquête utilisateurs. Chaque liste permet
+// de supprimer les lignes de test (bouton 🗑, confirmation Slack, DELETE
+// réel, trace admin_audit).
+// Migration D1 du 14/12/2026 : comptes et journal de connexions dans la
+// base dataparl-accounts (vue comptes_utilisateurs, liaison
+// DATAPARL_ACCOUNTS), le reste dans dataparl-services (liaison
+// DATAPARL_SERVICES), plus aucun appel Supabase. La rubrique
+// « téléchargements » est retirée : la table telechargements n'a pas été
+// reprise dans D1.
 
 type Bloc = Record<string, unknown>;
 
@@ -29,6 +32,42 @@ function dh(iso: string | null | undefined): string {
   });
 }
 
+type LiaisonServices = {
+  DATAPARL_SERVICES?: {
+    prepare(sql: string): {
+      bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> };
+    };
+  };
+};
+
+async function baseServices(): Promise<NonNullable<LiaisonServices["DATAPARL_SERVICES"]>> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: LiaisonServices };
+  const d1 = env.DATAPARL_SERVICES;
+  if (!d1) throw new Error("donnees : liaison DATAPARL_SERVICES absente du worker (wrangler.jsonc)");
+  return d1;
+}
+
+type LiaisonComptes = {
+  DATAPARL_ACCOUNTS?: {
+    prepare(sql: string): {
+      bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> };
+    };
+  };
+};
+
+async function baseComptes(): Promise<NonNullable<LiaisonComptes["DATAPARL_ACCOUNTS"]>> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: LiaisonComptes };
+  const d1 = env.DATAPARL_ACCOUNTS;
+  if (!d1) throw new Error("donnees : liaison DATAPARL_ACCOUNTS absente du worker (wrangler.jsonc)");
+  return d1;
+}
+
+function epuissantes(n: number): string {
+  return "(" + new Array(n).fill("?").join(",") + ")";
+}
+
 // ::: Aide (commande /sql) ::::::::::::::::::::::::::::::::::
 
 function aide(): Bloc[] {
@@ -36,228 +75,218 @@ function aide(): Bloc[] {
     entete("🗃 /sql : requêtes préparées"),
     section(
       "• `/sql users [n° de page]` : comptes utilisateurs (les derniers inscrits d'abord)\n" +
-      "• `/sql user <email ou id>` : fiche complète d'un compte (clés API, connexions, téléchargements, enquête)\n" +
+      "• `/sql user <email ou id>` : fiche complète d'un compte (clés API, connexions, enquête)\n" +
       "• `/sql abonnes [adresse ou n° de page]` : abonnés aux alertes\n" +
       "• `/sql cles` : clés API et consommation\n" +
-      "• `/sql telechargements [feuille]` : exports DataParl' Sheets\n" +
       "• `/sql survey [id]` : enquête utilisateurs (moyennes, ou le détail d'une réponse)",
     ),
     contexte("Les mêmes données sont aussi dans l'onglet Accueil de l'app, section Données. Les listes du Home tab proposent la suppression des lignes de test (bouton 🗑)."),
   ];
 }
 
-// ::: Comptes (/admin/users) :::::::::::::::::::::::::::::::::::
+// ::: Comptes :::::::::::::::::::::::::::::::::::::::::::::::::
 
 type Compte = { id: string; email: string; created_at: string; last_sign_in_at: string | null };
 
 export async function comptes(page: number): Promise<Bloc[]> {
-  const db = authAdmin();
-  const { data, count, error } = await db
-    .from("comptes_utilisateurs")
-    .select("id, email, created_at, last_sign_in_at", { count: "exact" })
-    .order("created_at", { ascending: false })
-    .range(page * PAR_PAGE, page * PAR_PAGE + PAR_PAGE - 1);
-  if (error) throw new Error(`comptes_utilisateurs : ${error.message}`);
-  const lignes = ((data ?? []) as Compte[]).map(
+  const d1 = await baseComptes();
+  const totalReponse = await d1.prepare("SELECT COUNT(*) AS n FROM comptes_utilisateurs").all<{ n: number }>();
+  const count = (totalReponse.results ?? [])[0]?.n ?? 0;
+  const reponse = await d1
+    .prepare("SELECT id, email, created_at, last_sign_in_at FROM comptes_utilisateurs ORDER BY created_at DESC LIMIT ? OFFSET ?")
+    .bind(PAR_PAGE, page * PAR_PAGE).all<Compte>();
+  const lignes = ((reponse.results ?? []) as Compte[]).map(
     (c) => `• ${c.email} : inscrit le ${dh(c.created_at)}, connexion ${dh(c.last_sign_in_at)}, \`${c.id.slice(0, 8)}\``,
   );
-  const pages = Math.max(1, Math.ceil((count ?? 1) / PAR_PAGE));
+  const pages = Math.max(1, Math.ceil(count / PAR_PAGE));
   return [
-    entete(`👥 Comptes : ${count ?? 0} au total`),
+    entete(`👥 Comptes : ${count} au total`),
     section(lignes.join("\n") || "Aucun compte sur cette page."),
-    contexte(`Fiche complète : bouton 🔍 Fiche compte de l'accueil, page ${page + 1}/${pages}, /sql users <n°> pour changer de page. La suppression complète d'un compte (GoTrue, dépendances) passe par l'admin : comptes_utilisateurs est une vue.`),
+    contexte(`Fiche complète : bouton 🔍 Fiche compte de l'accueil, page ${page + 1}/${pages}, /sql users <n°> pour changer de page. La suppression complète d'un compte passe par l'espace équipe : comptes_utilisateurs est une vue.`),
   ];
 }
 
-// ::: Fiche d'un compte (/admin/users/[id]) ::::::::::::::::::::
+// ::: Fiche d'un compte :::::::::::::::::::::::::::::::::::::::
 
 export async function fiche(q: string): Promise<Bloc[]> {
-  const db = authAdmin();
+  const d1c = await baseComptes();
   let id = q;
   if (!UUID.test(q)) {
-    const { data: c, error: errCherche } = await db
-      .from("comptes_utilisateurs").select("id, email").ilike("email", q).limit(1);
-    if (errCherche) throw new Error(`recherche compte : ${errCherche.message}`);
-    if (!c?.length) throw new Error(`Aucun compte pour « ${q} » : vérifie l'adresse ou l'identifiant.`);
-    id = (c[0] as { id: string }).id;
+    const cherche = await d1c
+      .prepare("SELECT id, email FROM comptes_utilisateurs WHERE lower(email) = lower(?) LIMIT 1")
+      .bind(q).all<{ id: string; email: string }>();
+    const c = (cherche.results ?? [])[0];
+    if (!c) throw new Error(`Aucun compte pour « ${q} » : vérifie l'adresse ou l'identifiant.`);
+    id = c.id;
   }
-  const { data: liste } = await db
-    .from("comptes_utilisateurs")
-    .select("id, email, created_at, last_sign_in_at, user_metadata")
-    .eq("id", id).limit(1);
-  const u = (liste ?? [])[0] as
-    | { id: string; email: string; created_at: string; last_sign_in_at: string | null; user_metadata: Record<string, string> | null }
-    | undefined;
+  const liste = await d1c
+    .prepare("SELECT id, email, created_at, last_sign_in_at, user_metadata FROM comptes_utilisateurs WHERE id = ? LIMIT 1")
+    .bind(id).all<{ id: string; email: string; created_at: string; last_sign_in_at: string | null; user_metadata: string | null }>();
+  const u = (liste.results ?? [])[0];
   if (!u) throw new Error("Compte introuvable.");
-  const meta = u.user_metadata ?? {};
+  let meta: Record<string, string> = {};
+  try { meta = JSON.parse(u.user_metadata ?? "{}") as Record<string, string>; } catch { meta = {}; }
   const nom = [meta.prenom, meta.nom].filter(Boolean).join(" ") || meta.full_name || meta.name || "–";
 
-  // Comptage head:true : le total est dans count, pas dans data : déstructuré
-  // hors du Promise.all, sinon TypeScript le type comme un tableau.
-  const { count: nbVues } = await db.from("pages_vues").select("id", { count: "exact", head: true }).eq("user_id", id);
-  const [{ data: cles }, { data: connexions }, { data: enquete }] = await Promise.all([
-    db.from("api_keys").select("id, nom, prefixe, quota_jour, last_used_at, revoked_at")
-      .eq("user_id", id).order("last_used_at", { ascending: false, nullsFirst: false }),
-    db.from("journal_connexions").select("le, ip, appareil, fournisseur")
-      .eq("user_id", id).order("le", { ascending: false }).limit(5),
-    db.from("survey_reponses").select("id, repondu_le, note_global")
-      .eq("user_id", id).order("cree_le", { ascending: false }).limit(3),
+  const d1s = await baseServices();
+  const vuesReponse = await d1s.prepare("SELECT COUNT(*) AS n FROM pages_vues WHERE user_id = ?").bind(id).all<{ n: number }>();
+  const nbVues = (vuesReponse.results ?? [])[0]?.n ?? 0;
+  const [clesReponse, connexionsReponse, enqueteReponse] = await Promise.all([
+    d1s.prepare("SELECT id, nom, prefixe, quota_jour, last_used_at, revoked_at FROM api_keys WHERE user_id = ? ORDER BY last_used_at IS NULL, last_used_at DESC").bind(id)
+      .all<{ id: string; nom: string; prefixe: string; quota_jour: number; last_used_at: string | null; revoked_at: string | null }>(),
+    d1c.prepare("SELECT le, ip, appareil, fournisseur FROM journal_connexions WHERE user_id = ? ORDER BY le DESC LIMIT 5").bind(id)
+      .all<{ le: string; ip: string; appareil: string | null; fournisseur: string | null }>(),
+    d1s.prepare("SELECT id, repondu_le, note_global FROM survey_reponses WHERE user_id = ? ORDER BY cree_le DESC LIMIT 3").bind(id)
+      .all<{ id: string; repondu_le: string | null; note_global: number | null }>(),
   ]);
-  const { data: telechs } = await dataAdmin()
-    .from("telechargements").select("feuille, lignes, cree_le")
-    .eq("user_id", id).order("cree_le", { ascending: false }).limit(5);
+  const cles = clesReponse.results ?? [];
+  const connexions = connexionsReponse.results ?? [];
+  const enquete = enqueteReponse.results ?? [];
 
-  const blocsCles = ((cles ?? []) as { prefixe: string; nom: string; quota_jour: number; last_used_at: string | null; revoked_at: string | null }[])
-    .map((c) => `• \`${c.prefixe}…\` ${c.nom} : quota ${c.quota_jour}/j, dernier appel ${dh(c.last_used_at)}${c.revoked_at ? ", *révoquée*" : ""}`);
-  const blocsConn = ((connexions ?? []) as { le: string; ip: string; appareil: string | null; fournisseur: string | null }[])
-    .map((c) => `• ${dh(c.le)} : \`${c.ip}\` ${c.appareil ?? ""}${c.fournisseur ? ", " + c.fournisseur : ""}`);
-  const blocsTele = ((telechs ?? []) as { feuille: string; lignes: number; cree_le: string }[])
-    .map((t) => `• ${dh(t.cree_le)} : ${t.feuille} (${t.lignes} lignes)`);
-  const blocsEnquete = ((enquete ?? []) as { id: string; repondu_le: string | null; note_global: number | null }[])
-    .map((e) => `• ${e.repondu_le ? `répondue le ${dh(e.repondu_le)}, \`${e.id.slice(0, 8)}\`` : "invitation en attente"}${e.repondu_le && e.note_global !== null ? `, note ${e.note_global}/5` : ""}`);
+  const blocsCles = cles.map((c) => `• \`${c.prefixe}…\` ${c.nom} : quota ${c.quota_jour}/j, dernier appel ${dh(c.last_used_at)}${c.revoked_at ? ", *révoquée*" : ""}`);
+  const blocsConn = connexions.map((c) => `• ${dh(c.le)} : \`${c.ip}\` ${c.appareil ?? ""}${c.fournisseur ? ", " + c.fournisseur : ""}`);
+  const blocsEnquete = enquete.map((e) => `• ${e.repondu_le ? `répondue le ${dh(e.repondu_le)}, \`${e.id.slice(0, 8)}\`` : "invitation en attente"}${e.repondu_le && e.note_global !== null ? `, note ${e.note_global}/5` : ""}`);
 
   const morceaux: Bloc[] = [
     entete(`👤 ${u.email}`),
-    section(`*Nom :* ${nom}\n*Créé le :* ${dh(u.created_at)}\n*Dernière connexion :* ${dh(u.last_sign_in_at)}\n*Pages vues :* ${nbVues ?? 0}\n*Id :* \`${u.id}\``),
+    section(`*Nom :* ${nom}\n*Créé le :* ${dh(u.created_at)}\n*Dernière connexion :* ${dh(u.last_sign_in_at)}\n*Pages vues :* ${nbVues}\n*Id :* \`${u.id}\``),
   ];
   if (blocsCles.length) morceaux.push(section(`*🔑 Clés API*\n${blocsCles.join("\n")}`));
   if (blocsConn.length) morceaux.push(section(`*🖥 Dernières connexions*\n${blocsConn.join("\n")}`));
-  if (blocsTele.length) morceaux.push(section(`*⬇️ Derniers téléchargements Sheets*\n${blocsTele.join("\n")}`));
   if (blocsEnquete.length) morceaux.push(section(`*📋 Enquête*\n${blocsEnquete.join("\n")}`));
-  morceaux.push(contexte("Fiche équivalente à /admin/users/<id>, lecture seule"));
+  morceaux.push(contexte("Fiche équivalente à l'espace équipe, lecture seule"));
   return morceaux;
 }
 
-// ::: Abonnés (/admin/users/abonnes) ::::::::::::::::::::::::::
+// ::: Abonnés ::::::::::::::::::::::::::::::::::::::::::::::::
 
-type Abonne = { id: string; email: string; confirmed: boolean; subscribed_at: string; unsubscribed_at: string | null };
+type Abonne = { id: string; email: string; confirmed: number; subscribed_at: string; unsubscribed_at: string | null };
 
 export async function abonnes(arg: string): Promise<Bloc[]> {
   const page = /^\d+$/.test(arg) ? Number(arg) : 0;
   const q = /^\d+$/.test(arg) ? "" : arg.toLowerCase().replace(/[%,()*]/g, "");
-  const db = authAdmin();
-  let req = db
-    .from("newsletter_subscribers")
-    .select("id, email, confirmed, subscribed_at, unsubscribed_at", { count: "exact" })
-    .order("subscribed_at", { ascending: false })
-    .range(page * PAR_PAGE, page * PAR_PAGE + PAR_PAGE - 1);
-  if (q) req = req.ilike("email", `%${q}%`);
-  const { data, count, error } = await req;
-  if (error) throw new Error(`newsletter_subscribers : ${error.message}`);
-  const emails = ((data ?? []) as Abonne[]).map((x) => x.email);
-  const { data: alertes } = emails.length
-    ? await db.from("alert_subscriptions").select("email, frequence, active").in("email", emails)
-    : { data: [] as { email: string; frequence: string; active: boolean }[] };
-  const al = new Map((alertes ?? []).map((x) => [x.email, x]));
-  const pages = Math.max(1, Math.ceil((count ?? 1) / PAR_PAGE));
+  const d1 = await baseServices();
+  const filtre = q ? " WHERE lower(email) LIKE '%' || ? || '%'" : "";
+  const totalReponse = await d1.prepare("SELECT COUNT(*) AS n FROM newsletter_subscribers" + filtre).bind(...(q ? [q] : [])).all<{ n: number }>();
+  const count = (totalReponse.results ?? [])[0]?.n ?? 0;
+  const reponse = await d1
+    .prepare("SELECT id, email, confirmed, subscribed_at, unsubscribed_at FROM newsletter_subscribers" + filtre + " ORDER BY subscribed_at DESC LIMIT ? OFFSET ?")
+    .bind(...(q ? [q, PAR_PAGE, page * PAR_PAGE] : [PAR_PAGE, page * PAR_PAGE])).all<Abonne>();
+  const liste = (reponse.results ?? []) as Abonne[];
+  const emails = liste.map((x) => x.email);
+  const al = new Map<string, { email: string; frequence: string; active: number }>();
+  if (emails.length) {
+    const alertesReponse = await d1
+      .prepare("SELECT email, frequence, active FROM alert_subscriptions WHERE lower(email) IN " + epuissables(emails.length))
+      .bind(...emails.map((e: string) => e.toLowerCase())).all<{ email: string; frequence: string; active: number }>();
+    (alertesReponse.results ?? []).forEach((x) => al.set(x.email, x));
+  }
+  const pages = Math.max(1, Math.ceil((count || 1) / PAR_PAGE));
   const blocs: Bloc[] = [
-    entete(`📬 Abonnés : ${count ?? 0} au total`),
+    entete(`📬 Abonnés : ${count} au total`),
   ];
-  if (!((data ?? []) as Abonne[]).length) {
+  if (!liste.length) {
     blocs.push(section("Aucun abonné."));
   } else {
-    ((data ?? []) as Abonne[]).slice(0, 10).forEach((a) => {
+    liste.slice(0, 10).forEach((a) => {
       const etat = a.unsubscribed_at ? "désinscrit" : a.confirmed ? "confirmé" : "en attente";
-      const alr = al.get(a.email);
+      const alr = al.get(a.email) ?? al.get(a.email.toLowerCase());
       blocs.push(section(`• ${a.email} : *${etat}*, inscrit le ${dh(a.subscribed_at)}${alr ? `, alerte ${alr.active ? "" : "(inactive) "}${alr.frequence}` : ""}`));
       blocs.push(boutonSuppression("abonne", a.id));
     });
-    if (((data ?? []) as Abonne[]).length > 10) blocs.push(contexte("Boutons de suppression pour les 10 premiers de la page : change de page pour les suivants."));
+    if (liste.length > 10) blocs.push(contexte("Boutons de suppression pour les 10 premiers de la page : change de page pour les suivants."));
   }
   blocs.push(contexte(`Filtre par adresse : /sql abonnes <adresse>, page ${page + 1}/${pages}`));
   return blocs;
 }
 
-// ::: Clés API (/admin/users/api-keys) :::::::::::::::::::::::::
+// ::: Clés API :::::::::::::::::::::::::::::::::::::::::::::::
 
 export async function cles(): Promise<Bloc[]> {
-  const db = authAdmin();
-  const { data, error } = await db
-    .from("api_keys")
-    .select("id, user_id, nom, prefixe, quota_jour, created_at, last_used_at, revoked_at")
-    .order("created_at", { ascending: false }).limit(500);
-  if (error) throw new Error(`api_keys : ${error.message}`);
-  const ids = ((data ?? []) as { id: string }[]).map((c) => c.id);
-  const users = [...new Set(((data ?? []) as { user_id: string }[]).map((c) => c.user_id))];
+  const d1 = await baseServices();
+  const reponse = await d1
+    .prepare("SELECT id, user_id, nom, prefixe, quota_jour, created_at, last_used_at, revoked_at FROM api_keys ORDER BY created_at DESC LIMIT 500")
+    .all<{ id: string; user_id: string; nom: string; prefixe: string; quota_jour: number; created_at: string; last_used_at: string | null; revoked_at: string | null }>();
+  const liste = reponse.results ?? [];
+  const affichees = liste.slice(0, 10);
   const depuis = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
-  const [{ data: usage }, { data: profils }] = await Promise.all([
-    ids.length
-      ? db.from("api_usage").select("key_id, jour, requetes").in("key_id", ids).gte("jour", depuis)
-      : Promise.resolve({ data: [] as { key_id: string; jour: string; requetes: number }[] }),
-    users.length
-      ? db.from("profiles").select("id, email").in("id", users)
-      : Promise.resolve({ data: [] as { id: string; email: string }[] }),
-  ]);
-  const email = new Map((profils ?? []).map((p) => [p.id, p.email]));
-  const blocs: Bloc[] = [entete(`🔑 Clés API : ${((data ?? []) as unknown[]).length}`)];
-  const liste = ((data ?? []) as { id: string; user_id: string; nom: string; prefixe: string; quota_jour: number; last_used_at: string | null; revoked_at: string | null }[]);
+  const usage = new Map<string, { total: number; jour: number }>();
+  const email = new Map<string, string>();
+  if (affichees.length) {
+    const ids = [...new Set(affichees.map((c) => c.id))];
+    const usageReponse = await d1
+      .prepare("SELECT key_id, jour, requetes FROM api_usage WHERE key_id IN " + epuissantes(ids.length) + " AND jour >= ?")
+      .bind(...ids, depuis).all<{ key_id: string; jour: string; requetes: number }>();
+    for (const u of usageReponse.results ?? []) {
+      const e = usage.get(u.key_id) ?? { total: 0, jour: 0 };
+      e.total += u.requetes;
+      usage.set(u.key_id, e);
+    }
+    const aujourdhui = new Date().toISOString().slice(0, 10);
+    const usageJourReponse = await d1
+      .prepare("SELECT key_id, requetes FROM api_usage WHERE key_id IN " + epuissantes(ids.length) + " AND jour = ?")
+      .bind(...ids, aujourdhui).all<{ key_id: string; requetes: number }>();
+    (usageJourReponse.results ?? []).forEach((u) => {
+      const e = usage.get(u.key_id) ?? { total: 0, jour: 0 };
+      e.jour = u.requetes;
+      usage.set(u.key_id, e);
+    });
+    const users = [...new Set(affichees.map((c) => c.user_id))];
+    const d1c = await baseComptes();
+    const profilsReponse = await d1c
+      .prepare("SELECT id, email FROM comptes_utilisateurs WHERE id IN " + epuissantes(users.length))
+      .bind(...users).all<{ id: string; email: string }>();
+    (profilsReponse.results ?? []).forEach((p) => email.set(p.id, p.email));
+  }
+  const blocs: Bloc[] = [entete(`🔑 Clés API : ${liste.length}`)];
   if (!liste.length) {
     blocs.push(section("Aucune clé."));
   } else {
-    liste.slice(0, 10).forEach((c) => {
-      const u = (usage ?? []).filter((x) => x.key_id === c.id);
-      const aujourdhui = new Date().toISOString().slice(0, 10);
-      const n30 = u.reduce((s, x) => s + x.requetes, 0);
-      const nj = u.find((x) => x.jour === aujourdhui)?.requetes ?? 0;
+    affichees.forEach((c) => {
+      const u = usage.get(c.id);
+      const n30 = u?.total ?? 0;
+      const nj = u?.jour ?? 0;
       blocs.push(section(`• \`${c.prefixe}…\` ${c.nom} : ${email.get(c.user_id) ?? "sans compte"}, ${nj} req. aujourd'hui, ${n30} sur 30 j, quota ${c.quota_jour}/j${c.revoked_at ? ", *révoquée*" : ""}`));
       blocs.push(boutonSuppression("cle", c.id));
     });
-    if (liste.length > 10) blocs.push(contexte("Boutons de suppression pour les 10 premières clés : " + liste.length + " au total (révocation durable avec historique : dans l'admin)."));
+    if (liste.length > 10) blocs.push(contexte("Boutons de suppression pour les 10 premières clés : " + liste.length + " au total (révocation durable avec historique : dans l'espace équipe)."));
   }
-  blocs.push(contexte("Supprimer retire définitivement la clé (nettoyage de tests). Révoquer temporairement ou changer un quota : admin → Utilisateurs → Clés API."));
+  blocs.push(contexte("Supprimer retire définitivement la clé (nettoyage de tests). Révoquer temporairement ou changer un quota : espace équipe → Utilisateurs → Clés API."));
   return blocs;
 }
 
-// ::: Téléchargements (/admin/telechargements) :::::::::::::::::
-
-type Tele = { id: number; cree_le: string; feuille: string; lignes: number; email: string | null; ip: string | null; user_agent: string | null };
-
-export async function telechargements(feuille: string): Promise<Bloc[]> {
-  let req = dataAdmin()
-    .from("telechargements")
-    .select("id, cree_le, feuille, lignes, email, ip, user_agent")
-    .order("cree_le", { ascending: false })
-    .limit(PAR_PAGE);
-  if (feuille) req = req.ilike("feuille", `%${feuille}%`);
-  const { data, error } = await req;
-  if (error) throw new Error(`telechargements : ${error.message}`);
-  const liste = (data ?? []) as Tele[];
-  const blocs: Bloc[] = [entete("⬇️ Derniers téléchargements Sheets")];
-  liste.slice(0, 10).forEach((t) => {
-    blocs.push(section(`• ${dh(t.cree_le)} : *${t.feuille}* (${t.lignes} lignes), ${t.email || "visiteur anonyme"}, \`${t.ip || "–"}\``));
-    blocs.push(boutonSuppression("telechargement", String(t.id)));
-  });
-  if (!liste.length) blocs.push(section("Aucun téléchargement."));
-  blocs.push(contexte("Filtre par feuille : /sql telechargements <feuille>, 15 derniers (500 dans l'admin). Suppression définitive, utile pour les téléchargements de test."));
-  return blocs;
-}
-
-// ::: Enquête (/admin/content/survey) ::::::::::::::::::::::::::
+// ::: Enquête ::::::::::::::::::::::::::::::::::::::::::::::::
 
 type Reponse = {
   id: string; email: string; note_experience: number | null; note_contenu: number | null;
   note_global: number | null; commentaire: string | null; cree_le: string; repondu_le: string | null;
 };
 
-// Renvoie l'invitation à l'enquête : même logique que l'admin
-// (POST /api/admin/content/survey) : nouvelle ligne avec un nouveau jeton,
-// puis e-mail depuis enquetes@dataparl.fr. Auditée au nom slack:<pseudo>.
+// Renvoie l'invitation à l'enquête : même logique que l'espace équipe :
+// nouvelle ligne avec un nouveau jeton, puis e-mail depuis
+// enquetes@dataparl.fr. Auditée au nom slack:<pseudo>.
 export async function inviterEnquete(qui: string, id: string): Promise<{ ok: true; message: string } | { ok: false; erreur: string }> {
   if (!id) return { ok: false, erreur: "invitation inconnue" };
-  const db = authAdmin();
+  const d1 = await baseServices();
   let ligneId = id;
   if (!UUID.test(id)) {
-    const { data: cherche } = await db.from("survey_reponses").select("id").ilike("id", id + "%").limit(1);
-    ligneId = ((cherche ?? [])[0] as { id: string } | undefined)?.id ?? "";
+    const cherche = await d1
+      .prepare("SELECT id FROM survey_reponses WHERE replace(id, '-', '') LIKE ? || '%' LIMIT 1")
+      .bind(id.replace(/-/g, "").toLowerCase()).all<{ id: string }>();
+    ligneId = (cherche.results ?? [])[0]?.id ?? "";
     if (!ligneId) return { ok: false, erreur: "invitation introuvable" };
   }
-  const { data: ligne } = await db.from("survey_reponses").select("email, user_id, repondu_le").eq("id", ligneId).limit(1);
-  const r = (ligne ?? [])[0] as { email: string; user_id: string | null; repondu_le: string | null } | undefined;
+  const ligneReponse = await d1
+    .prepare("SELECT email, user_id, repondu_le FROM survey_reponses WHERE id = ? LIMIT 1")
+    .bind(ligneId).all<{ email: string; user_id: string | null; repondu_le: string | null }>();
+  const r = (ligneReponse.results ?? [])[0];
   if (!r) return { ok: false, erreur: "invitation introuvable" };
   if (r.repondu_le) return { ok: false, erreur: "déjà répondue : pas besoin de renvoyer" };
   const jeton = randomToken(24);
-  const { error } = await db.from("survey_reponses").insert({ user_id: r.user_id, email: r.email, jeton_hash: hashJeton(jeton) });
-  if (error) return { ok: false, erreur: "survey_reponses : " + error.message };
+  const maintenant = new Date().toISOString();
+  await d1
+    .prepare("INSERT INTO survey_reponses (id, user_id, email, jeton_hash, cree_le) VALUES (?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), r.user_id, r.email, hashJeton(jeton), maintenant).all();
   const url = "https://forms.dataparl.fr/avis?j=" + jeton;
   const res = await expedier({
     from: "enquetes@dataparl.fr", to: [r.email], subject: "Ton avis sur DataParl'", titre: "Ton avis compte",
@@ -271,25 +300,23 @@ export async function inviterEnquete(qui: string, id: string): Promise<{ ok: tru
     type: "transactionnel", pied: piedObligatoire(),
   });
   if (!res.ok) {
-    await db.from("survey_reponses").delete().eq("jeton_hash", hashJeton(jeton));
+    await d1.prepare("DELETE FROM survey_reponses WHERE jeton_hash = ?").bind(hashJeton(jeton)).all();
     return { ok: false, erreur: "e-mail non envoyé : " + res.error };
   }
   try {
-    await db.from("admin_audit").insert({ github_login: "slack:" + qui, action: "enquete.inviter", cible: r.email });
+    await auditD1("", "slack:" + qui, "enquete.inviter", r.email, {}, maintenant);
   } catch { /* audit best-effort */ }
   return { ok: true, message: "✅ Invitation renvoyée à " + r.email + "." };
 }
 
 export async function enquete(id: string): Promise<Bloc[]> {
-  const db = authAdmin();
+  const d1 = await baseServices();
   if (id) {
-    let req = db.from("survey_reponses")
-      .select("id, email, note_experience, note_contenu, note_global, commentaire, cree_le, repondu_le")
-      .limit(1);
-    req = UUID.test(id) ? req.eq("id", id) : req.ilike("id", `${id}%`);
-    const { data, error } = await req;
-    if (error) throw new Error(`survey_reponses : ${error.message}`);
-    const r = (data ?? [])[0] as Reponse | undefined;
+    const requete = UUID.test(id)
+      ? d1.prepare("SELECT id, email, note_experience, note_contenu, note_global, commentaire, cree_le, repondu_le FROM survey_reponses WHERE id = ? LIMIT 1").bind(id)
+      : d1.prepare("SELECT id, email, note_experience, note_contenu, note_global, commentaire, cree_le, repondu_le FROM survey_reponses WHERE replace(id, '-', '') LIKE ? || '%' LIMIT 1").bind(id.replace(/-/g, "").toLowerCase());
+    const reponse = await requete.all<Reponse>();
+    const r = (reponse.results ?? [])[0];
     if (!r) throw new Error("Réponse introuvable : liste complète via /sql survey ou l'accueil.");
     const NOTE = (n: number | null) => (n === null ? "–" : `${n}/5`);
     const blocs: Bloc[] = [
@@ -307,11 +334,10 @@ export async function enquete(id: string): Promise<Bloc[]> {
     blocs.push(contexte(`Id \`${r.id}\``));
     return blocs;
   }
-  const { data, error } = await db.from("survey_reponses")
-    .select("id, email, note_experience, note_contenu, note_global, commentaire, cree_le, repondu_le")
-    .order("cree_le", { ascending: false }).limit(500);
-  if (error) throw new Error(`survey_reponses : ${error.message}`);
-  const toutes = (data ?? []) as Reponse[];
+  const reponse = await d1
+    .prepare("SELECT id, email, note_experience, note_contenu, note_global, commentaire, cree_le, repondu_le FROM survey_reponses ORDER BY cree_le DESC LIMIT 500")
+    .all<Reponse>();
+  const toutes = (reponse.results ?? []) as Reponse[];
   const repondues = toutes.filter((r) => r.repondu_le);
   const attente = toutes.filter((r) => !r.repondu_le);
   const moyenne = (f: (r: Reponse) => number | null) => {
@@ -376,7 +402,10 @@ export async function executerSql(texte: string): Promise<Bloc[]> {
       return cles();
     case "telechargements":
     case "sheets":
-      return telechargements(arg.slice(0, 80));
+      return [
+        entete("⬇️ Téléchargements Sheets"),
+        section("Les téléchargements Sheets ne sont plus suivis depuis la migration vers D1 : la rubrique a été retirée de la console."),
+      ];
     case "survey":
     case "enquete":
     case "enquête":
