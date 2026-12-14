@@ -78,7 +78,7 @@ export async function compterDossiers(): Promise<CompteDossiers> {
   const d1 = await base();
   const reponse = await d1
     .prepare("SELECT folder, COUNT(*) AS n, SUM(CASE WHEN read = 0 THEN 1 ELSE 0 END) AS non_lus FROM emails WHERE deleted = 0 AND folder IN ('inbox', 'sent', 'trash') GROUP BY folder")
-    .all<{ folder: string; n: number; non_lus: number }>();
+    .bind().all<{ folder: string; n: number; non_lus: number }>();
   const compte: CompteDossiers = { inbox: 0, sent: 0, trash: 0, nonLus: 0 };
   for (const l of reponse.results ?? []) {
     if (l.folder === "inbox") { compte.inbox = l.n; compte.nonLus = l.non_lus; }

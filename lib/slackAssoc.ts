@@ -125,7 +125,7 @@ export async function compteAssoc(): Promise<number> {
   try {
     const d1 = await baseServices();
     const reponse = await d1
-      .prepare("SELECT COUNT(*) AS n FROM associations_fiches WHERE statut IN " + epuissables(EN_COURS.length))
+      .prepare("SELECT COUNT(*) AS n FROM associations_fiches WHERE statut IN " + epuissantes(EN_COURS.length))
       .bind(...EN_COURS).all<{ n: number }>();
     return (reponse.results ?? [])[0]?.n ?? 0;
   } catch { return 0; }
@@ -151,7 +151,7 @@ async function emailsComptes(userIds: string[]): Promise<Map<string, string>> {
     const d1 = await baseComptes();
     for (const tranche of tranches([...new Set(userIds)])) {
       const reponse = await d1
-        .prepare("SELECT id AS user_id, email FROM comptes_utilisateurs WHERE id IN " + epuissables(tranche.length))
+        .prepare("SELECT id AS user_id, email FROM comptes_utilisateurs WHERE id IN " + epuissantes(tranche.length))
         .bind(...tranche).all<{ user_id: string; email: string }>();
       (reponse.results ?? []).forEach((c) => carte.set(c.user_id, c.email));
     }
@@ -166,7 +166,7 @@ async function slugsParId(collabIds: string[]): Promise<Map<string, string>> {
     const d1 = await baseServices();
     for (const tranche of tranches([...new Set(collabIds)])) {
       const reponse = await d1
-        .prepare("SELECT collab_id, collab_slug FROM associations_fiches WHERE collab_id IN " + epuissables(tranche.length) + " LIMIT 100")
+        .prepare("SELECT collab_id, collab_slug FROM associations_fiches WHERE collab_id IN " + epuissantes(tranche.length) + " LIMIT 100")
         .bind(...tranche).all<{ collab_id: string; collab_slug: string }>();
       (reponse.results ?? []).forEach((d) => carte.set(d.collab_id, d.collab_slug));
     }
@@ -181,7 +181,7 @@ async function cvParId(collabIds: string[]): Promise<Map<string, number>> {
     const d1 = await baseServices();
     for (const tranche of tranches([...new Set(collabIds)])) {
       const reponse = await d1
-        .prepare("SELECT collab_id, supprime_le FROM collab_declarations WHERE collab_id IN " + epuissables(tranche.length) + " LIMIT 500")
+        .prepare("SELECT collab_id, supprime_le FROM collab_declarations WHERE collab_id IN " + epuissantes(tranche.length) + " LIMIT 500")
         .bind(...tranche).all<{ collab_id: string; supprime_le: string | null }>();
       (reponse.results ?? []).filter((d) => !d.supprime_le)
         .forEach((d) => carte.set(d.collab_id, (carte.get(d.collab_id) ?? 0) + 1));
@@ -194,7 +194,7 @@ async function cvParId(collabIds: string[]): Promise<Map<string, number>> {
 export async function blocsAssoc(): Promise<Bloc[]> {
   const d1 = await baseServices();
   const reponse = await d1
-    .prepare("SELECT id, user_id, collab_slug, collab_id, statut, echecs, gel_jusqu_a, expire_le, cree_le, email_preuve FROM associations_fiches WHERE statut IN " + epuissables(EN_COURS.length) + " ORDER BY cree_le DESC LIMIT 25")
+    .prepare("SELECT id, user_id, collab_slug, collab_id, statut, echecs, gel_jusqu_a, expire_le, cree_le, email_preuve FROM associations_fiches WHERE statut IN " + epuissantes(EN_COURS.length) + " ORDER BY cree_le DESC LIMIT 25")
     .bind(...EN_COURS).all<Demande>();
   const demandes = (reponse.results ?? []) as Demande[];
   if (!demandes.length) {
@@ -241,7 +241,7 @@ export async function blocsCvAssoc(): Promise<Bloc[]> {
   const d1 = await baseServices();
   const reponse = await d1
     .prepare("SELECT id, user_id, collab_slug, collab_id, verifie_le, verifie_par FROM associations_fiches WHERE statut = 'verifie' ORDER BY verifie_le DESC LIMIT 25")
-    .all<{ id: string; user_id: string; collab_slug: string; collab_id: string; verifie_le: string | null; verifie_par: string | null }>();
+    .bind().all<{ id: string; user_id: string; collab_slug: string; collab_id: string; verifie_le: string | null; verifie_par: string | null }>();
   const verifiees = (reponse.results ?? []) as { id: string; user_id: string; collab_slug: string; collab_id: string; verifie_le: string | null; verifie_par: string | null }[];
   if (!verifiees.length) {
     return [
@@ -286,7 +286,7 @@ export async function blocsJournalAssoc(): Promise<Bloc[]> {
   const d1 = await baseServices();
   const reponse = await d1
     .prepare("SELECT id, user_id, collab_id, evenement, detail, le FROM associations_journal ORDER BY le DESC LIMIT 20")
-    .all<{ id: number; user_id: string; collab_id: string; evenement: string; detail: string; le: string }>();
+    .bind().all<{ id: number; user_id: string; collab_id: string; evenement: string; detail: string; le: string }>();
   const lignes = (reponse.results ?? []).map((l) => ({
     id: l.id, user_id: l.user_id, collab_id: l.collab_id, evenement: l.evenement, le: l.le,
     detail: (() => { try { return JSON.parse(l.detail ?? "{}") as Record<string, unknown>; } catch { return {} as Record<string, unknown>; } })(),

@@ -90,7 +90,7 @@ type Compte = { id: string; email: string; created_at: string; last_sign_in_at: 
 
 export async function comptes(page: number): Promise<Bloc[]> {
   const d1 = await baseComptes();
-  const totalReponse = await d1.prepare("SELECT COUNT(*) AS n FROM comptes_utilisateurs").all<{ n: number }>();
+  const totalReponse = await d1.prepare("SELECT COUNT(*) AS n FROM comptes_utilisateurs").bind().all<{ n: number }>();
   const count = (totalReponse.results ?? [])[0]?.n ?? 0;
   const reponse = await d1
     .prepare("SELECT id, email, created_at, last_sign_in_at FROM comptes_utilisateurs ORDER BY created_at DESC LIMIT ? OFFSET ?")
@@ -177,7 +177,7 @@ export async function abonnes(arg: string): Promise<Bloc[]> {
   const al = new Map<string, { email: string; frequence: string; active: number }>();
   if (emails.length) {
     const alertesReponse = await d1
-      .prepare("SELECT email, frequence, active FROM alert_subscriptions WHERE lower(email) IN " + epuissables(emails.length))
+      .prepare("SELECT email, frequence, active FROM alert_subscriptions WHERE lower(email) IN " + epuissantes(emails.length))
       .bind(...emails.map((e: string) => e.toLowerCase())).all<{ email: string; frequence: string; active: number }>();
     (alertesReponse.results ?? []).forEach((x) => al.set(x.email, x));
   }
@@ -206,7 +206,7 @@ export async function cles(): Promise<Bloc[]> {
   const d1 = await baseServices();
   const reponse = await d1
     .prepare("SELECT id, user_id, nom, prefixe, quota_jour, created_at, last_used_at, revoked_at FROM api_keys ORDER BY created_at DESC LIMIT 500")
-    .all<{ id: string; user_id: string; nom: string; prefixe: string; quota_jour: number; created_at: string; last_used_at: string | null; revoked_at: string | null }>();
+    .bind().all<{ id: string; user_id: string; nom: string; prefixe: string; quota_jour: number; created_at: string; last_used_at: string | null; revoked_at: string | null }>();
   const liste = reponse.results ?? [];
   const affichees = liste.slice(0, 10);
   const depuis = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
@@ -336,7 +336,7 @@ export async function enquete(id: string): Promise<Bloc[]> {
   }
   const reponse = await d1
     .prepare("SELECT id, email, note_experience, note_contenu, note_global, commentaire, cree_le, repondu_le FROM survey_reponses ORDER BY cree_le DESC LIMIT 500")
-    .all<Reponse>();
+    .bind().all<Reponse>();
   const toutes = (reponse.results ?? []) as Reponse[];
   const repondues = toutes.filter((r) => r.repondu_le);
   const attente = toutes.filter((r) => !r.repondu_le);

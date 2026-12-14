@@ -39,7 +39,7 @@ export async function lireMaintenance(): Promise<EtatMaintenance> {
   const d1 = await base();
   const reponse = await d1
     .prepare("SELECT active, ouvert_le, ferme_le, par, motif, retour_prevu_le FROM maintenance_etat WHERE id = 1")
-    .all<EtatLigne>();
+    .bind().all<EtatLigne>();
   const l = (reponse.results ?? [])[0];
   if (!l) throw new Error("maintenance_etat : ligne 1 absente");
   return { active: l.active === 1, ouvert_le: l.ouvert_le, ferme_le: l.ferme_le, par: l.par, motif: l.motif, retour_prevu_le: l.retour_prevu_le };
