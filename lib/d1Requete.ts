@@ -18,9 +18,9 @@
 // convertit l'opérande texte selon l'affinité de la colonne, chaque
 // représentation trouve la sienne.
 //
-// ilike : Postgres ILIKE ignorait la casse pour toutes les lettres ;
-// SQLite LIKE ne l'ignore que pour l'ASCII. Pour les mots accentués, la
-// requête essaie aussi les variantes de casse des lettres accentuées
+// ilike : Postgres ILIKE ignorait la casse pour toutes les lettres ; SQLite
+// LIKE ne l'ignore que pour l'ASCII. Pour les mots accentués, la requête
+// essaie aussi les variantes de casse des lettres accentuées
 // (« PRÉVOT » acceptera « prévot »), comme le jorf-bot. Les jokers de
 // PostgREST et de LIKE sont les mêmes (* mis à part, traduit en %) : les
 // valeurs ne contiennent ni % ni _ à échapper, pas de clause ESCAPE.
@@ -32,8 +32,9 @@
 export const TABLES_D1 = new Set([
   "affectations", "appartenances", "bios", "cabinets_ministeriels",
   "collaborateurs", "equipes_groupes", "fonctions_manuelles", "jorf_releves",
-  "mandats", "mandats_manuels", "ministres", "mouvements", "mouvements_par_jour",
-  "parlementaires", "permanences", "periodes", "reseaux_sociaux", "runs", "sites_elus", "suppleances",
+  "mandats", "mandats_manuels", "meta", "ministres", "mouvements", "mouvements_par_jour",
+  "parlementaires", "permanences", "periodes", "publications_donnees", "reseaux_sociaux", "runs",
+  "sites_elus", "suppleances",
   "stats_annuelles", "stats_durees", "stats_elus", "stats_fenetre_12m",
   "stats_mixite_annuelle", "stats_turnover_elus",
 ]);
