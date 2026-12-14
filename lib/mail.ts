@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { MAIL_FROM, MAIL_WEB_URL, secret, secretOptionnel } from "./env";
 import { gabarit } from "./gabarit";
-import { authAdmin } from "./supabaseAdmin";
+import { insererMailEnvoye } from "./emailsD1";
 
 export { esc, texteVersHtml } from "./gabarit";
 
@@ -149,13 +149,16 @@ export async function expedier(m: Message): Promise<Resultat> {
     if (r.ok) {
       // resend_id : identifiant du message chez le fournisseur qui l'a réellement
       // accepté (Resend ou Cloudflare Email Service) ; source l'indique.
-      const { error } = await authAdmin().from("emails").insert({
-        direction: "out", communication_type: m.type, from_addr: m.from ?? MAIL_FROM, to_addr: m.to.join(", "),
-        cc_addr: m.cc?.length ? m.cc.join(", ") : null, reply_to: m.replyTo ?? null,
-        subject: m.subject, body_text: m.text, body_html: html, in_reply_to: m.inReplyTo ?? null,
-        resend_id: r.id, web_token_hash: hashJeton(jeton), folder: "sent", read: true, source: r.fournisseur,
-      });
-      if (error) console.error("emails insert", error);
+      try {
+        await insererMailEnvoye({
+          communication_type: m.type, from_addr: m.from ?? MAIL_FROM, to_addr: m.to.join(", "),
+          cc_addr: m.cc?.length ? m.cc.join(", ") : null, reply_to: m.replyTo ?? null,
+          subject: m.subject, body_text: m.text, body_html: html, in_reply_to: m.inReplyTo ?? null,
+          resend_id: r.id, web_token_hash: hashJeton(jeton), source: r.fournisseur,
+        });
+      } catch (e) {
+        console.error("emails insert", e);
+      }
       return { ok: true, resendId: r.id };
     }
     console.error("Envoi", r.erreur);
