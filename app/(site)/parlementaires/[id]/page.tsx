@@ -69,6 +69,15 @@ const motifCourt = (m: string | null): string => {
   return s.charAt(0).toLowerCase() + s.slice(1);
 };
 
+// Icônes homogènes (trait fin, currentColor) des lignes de la carte
+// « Contacter » : site et réseaux, courriel et formulaire, adresse.
+const P_GLOBE = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.6 4 5.6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.6-4-9s1.5-6.4 4-9Z";
+const P_MAIL = "M3 5h18v14H3Zm0 2 9 6 9-6";
+const P_PIN = "M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z";
+const Svg = ({ d }: { d: string }) => (
+  <svg className="icone-coord" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
+);
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const id = decodeURIComponent((await params).id);
   const f = await parlementaireDepuisId(id).catch(() => null);
@@ -421,66 +430,128 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
     </>
   );
 
-  // Carte latérale « Contacter » : l'essentiel sous la main, l'exhaustif dans
-  // l'onglet Contacts. Liseré jaune : la couleur de la charte distingue la
-  // collecte complémentaire de DataParl' sans introduire de nouvelle couleur.
-  const carteContacter = courrielPrincipal || telephonePrincipal || sitesWeb.length > 0 || reseaux.length > 0 || permanences.length > 0 || formulaires.length > 0 ? (
+  // Carte latérale « Contacter » (v2) : informations regroupées par
+  // provenance (source institutionnelle, puis collecte DataParl') plutôt que
+  // répétées ligne à ligne ; boutons pleine largeur uniformes ; adresses
+  // postales sur deux lignes. Les explications de protection vivent dans le
+  // parcours de déverrouillage (CoordonneeProtegee), pas dans la carte.
+  const courrielInstitution = courrielPrincipal && courrielPrincipal.source_type === "institutionnelle" ? courrielPrincipal : null;
+  const telephoneInstitution = telephonePrincipal && telephonePrincipal.source_type === "institutionnelle" ? telephonePrincipal : null;
+  const courrielCollecte = courrielPrincipal && !courrielInstitution ? courrielPrincipal : null;
+  const telephoneCollecte = telephonePrincipal && !telephoneInstitution ? telephonePrincipal : null;
+  const libelleTelephone = (telephonePrincipal?.libelle ?? "").startsWith("Permanence") ? "Téléphone de permanence" : "Téléphone";
+  const aContacter = !!(courrielPrincipal || telephonePrincipal || sitesWeb.length > 0 || reseaux.length > 0 || permanences.length > 0 || formulaires.length > 0);
+  const aCollecte = !!(courrielCollecte || telephoneCollecte || sitesWeb.length > 0 || reseaux.length > 0 || permanences.length > 0 || formulaires.length > 0);
+  const carteContacter = aContacter ? (
     <section className="carte-contacter" aria-labelledby="titre-contacter">
       <h2 id="titre-contacter">Contacter {leLa}</h2>
-      {courrielPrincipal && (
-        <CoordonneeProtegee
-          compact
-          contact={{ id: courrielPrincipal.id, type: courrielPrincipal.type, libelle: "Adresse e-mail", sourceNom: courrielPrincipal.source_nom, sourceUrl: courrielPrincipal.source_url }}
-          origine={courrielPrincipal.source_type}
-        />
-      )}
-      {telephonePrincipal && (
-        <CoordonneeProtegee
-          compact
-          contact={{
-            id: telephonePrincipal.id,
-            type: telephonePrincipal.type,
-            libelle: (telephonePrincipal.libelle ?? "").startsWith("Permanence") ? "Téléphone de permanence" : "Téléphone",
-            sourceNom: telephonePrincipal.source_nom,
-            sourceUrl: telephonePrincipal.source_url,
-          }}
-          origine={telephonePrincipal.source_type}
-        />
-      )}
-      {sitesWeb.length > 0 && (
-        <p className="ligne-site">
-          {sitesWeb.slice(0, 2).map((c) => (
-            <span key={c.id}>
-              <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{domaineDe(c.valeur_publique)}</a>{" "}
-            </span>
-          ))}
-        </p>
-      )}
-      {reseaux.length > 0 && (
-        <ul className="puces-reseaux">
-          {reseaux.slice(0, 6).map((c) => (
-            <li key={c.id}>
-              <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{c.plateforme}</a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {permanences.length > 0 && (
-        <p className="permanence-apercu">
-          {permanences[0].adresse}
-          {permanences[0].ville ? `, ${permanences[0].ville}` : ""}
-          {permanences.length > 1 && (
-            <span className="meta">, {permanences.length - 1} autre{permanences.length > 2 ? "s" : ""} adresse{permanences.length > 2 ? "s" : ""}</span>
+      {(courrielInstitution || telephoneInstitution) && (
+        <div className="groupe-source">
+          <p className="etiquette-source">Source institutionnelle</p>
+          {courrielInstitution && (
+            <CoordonneeProtegee
+              compact
+              contact={{ id: courrielInstitution.id, type: courrielInstitution.type, libelle: "Adresse e-mail", sourceNom: courrielInstitution.source_nom, sourceUrl: courrielInstitution.source_url }}
+              origine={courrielInstitution.source_type}
+            />
           )}
-        </p>
+          {telephoneInstitution && (
+            <CoordonneeProtegee
+              compact
+              contact={{ id: telephoneInstitution.id, type: telephoneInstitution.type, libelle: libelleTelephone, sourceNom: telephoneInstitution.source_nom, sourceUrl: telephoneInstitution.source_url }}
+              origine={telephoneInstitution.source_type}
+            />
+          )}
+        </div>
       )}
-      <p className="meta note-protection">
-        E-mails et téléphones protégés : compte gratuit et vérification anti-robot, quotas
-        appliqués. Les numéros restent sur le site qui les publie.
-      </p>
-      <p className="meta pied-contacter">
-        <a href="#contacts">Toutes les coordonnées</a>, <a href="/contact">signaler une erreur</a>
-      </p>
+      {aCollecte && (
+        <div className="groupe-source">
+          <p className="etiquette-source dp">Recensé par DataParl&apos;</p>
+          {courrielCollecte && (
+            <CoordonneeProtegee
+              compact
+              contact={{ id: courrielCollecte.id, type: courrielCollecte.type, libelle: "Adresse e-mail", sourceNom: courrielCollecte.source_nom, sourceUrl: courrielCollecte.source_url }}
+              origine={courrielCollecte.source_type}
+            />
+          )}
+          {telephoneCollecte && (
+            <CoordonneeProtegee
+              compact
+              contact={{ id: telephoneCollecte.id, type: telephoneCollecte.type, libelle: libelleTelephone, sourceNom: telephoneCollecte.source_nom, sourceUrl: telephoneCollecte.source_url }}
+              origine={telephoneCollecte.source_type}
+            />
+          )}
+          {sitesWeb.length > 0 && (
+            <div className="methode-contact">
+              <p className="ligne-methode">
+                <span className="icone-coord-frame" aria-hidden="true"><Svg d={P_GLOBE} /></span>
+                <span className="texte-coordonnee"><strong>Site internet</strong></span>
+              </p>
+              <ul className="domaines-site">
+                {sitesWeb.slice(0, 2).map((c) => (
+                  <li key={c.id}>
+                    <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{domaineDe(c.valeur_publique)}</a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {formulaires.length > 0 && (
+            <div className="methode-contact">
+              <p className="ligne-methode">
+                <span className="icone-coord-frame" aria-hidden="true"><Svg d={P_MAIL} /></span>
+                <span className="texte-coordonnee"><strong>Formulaire de contact</strong></span>
+              </p>
+              <ul className="domaines-site">
+                {formulaires.slice(0, 2).map((c) => (
+                  <li key={c.id}>
+                    <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{domaineDe(c.valeur_publique)}</a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {reseaux.length > 0 && (
+            <div className="methode-contact">
+              <p className="ligne-methode">
+                <span className="icone-coord-frame" aria-hidden="true"><Svg d={P_GLOBE} /></span>
+                <span className="texte-coordonnee"><strong>Réseaux sociaux</strong></span>
+              </p>
+              <ul className="puces-reseaux">
+                {reseaux.slice(0, 6).map((c, i) => {
+                  const suffixe = reseaux.findIndex((x) => x.plateforme === c.plateforme) < i
+                    ? ` (${typeCompteCourt(c.libelle ?? "") || c.plateforme})`
+                    : "";
+                  return (
+                    <li key={c.id}>
+                      <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{c.plateforme}{suffixe}</a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          {permanences.length > 0 && (
+            <div className="methode-contact">
+              <p className="ligne-methode">
+                <span className="icone-coord-frame" aria-hidden="true"><Svg d={P_PIN} /></span>
+                <span className="texte-coordonnee">
+                  <strong>Permanence parlementaire</strong>
+                  <small>
+                    {permanences[0].adresse}
+                    <br />
+                    {[permanences[0].code_postal, permanences[0].ville].filter(Boolean).join(" ")}
+                  </small>
+                  {permanences.length > 1 && (
+                    <small>+ {permanences.length - 1} autre{permanences.length > 2 ? "s" : ""} adresse{permanences.length > 2 ? "s" : ""} dans l&apos;onglet Contacts</small>
+                  )}
+                </span>
+              </p>
+              <a className="lien-carte" href="/parlementaires/map">Carte des permanences parlementaires</a>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   ) : null;
 
@@ -521,6 +592,7 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
             {!sansGroupe(f.groupe) && hrefParti(f.groupe) && <li><a href={hrefParti(f.groupe)!}>Parti {f.groupe}</a></li>}
             {autres.map((x) => <li key={x.chambre}><a href={`/parlementaires/${encodeURIComponent(x.slug)}`}>{CHAMBRE_LONG[x.chambre]}</a></li>)}
             <li><a href={`/parlementaires/${encodeURIComponent(f.slug)}/bio`}>Biographie</a></li>
+            {(contacts.length > 0 || permanences.length > 0) && <li><a href="#contacts">Contacter {leLa}</a></li>}
           </ul>
           <Partage compact url={`https://www.dataparl.fr/parlementaires/${encodeURIComponent(f.slug)}`} titre={nom}
             texte={`${nom} : son équipe de collaborateurs, ses arrivées et ses départs, sur DataParl'`} />
@@ -543,26 +615,30 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
                   <div className="chiffres fiche">
           {stats && <>
             {f.chambre === "europarl" && !stats.premier_depart ? (
-              <div>
+              <a className="kpi" href="/vigiparl">
+                <span>VigiParl&apos;</span>
                 <strong>–</strong>
-                <span><a href="/vigiparl">VigiParl&apos;</a>, renouvellement : suivi repris le 8 octobre 2026, taux disponible avec 12 mois de recul</span>
-              </div>
+                <small>renouvellement : suivi repris le 8 octobre 2026, taux disponible avec 12 mois de recul</small>
+              </a>
             ) : (
-              <div>
-                <strong style={{ color: "var(--vigi)" }}>{pct(tauxTurnover(stats))}</strong>
-                <span><a href="/vigiparl">VigiParl&apos;</a>, renouvellement sur 12 mois ({stats.departs_12m} départ{stats.departs_12m > 1 ? "s" : ""})</span>
-              </div>
+              <a className="kpi" href="/vigiparl">
+                <span>VigiParl&apos;</span>
+                <strong>{pct(tauxTurnover(stats))}</strong>
+                <small>renouvellement sur 12 mois{stats.departs_12m > 0 ? `, ${stats.departs_12m} départ${stats.departs_12m > 1 ? "s" : ""}` : ""}</small>
+              </a>
             )}
-            <div>
-              <strong style={{ color: "var(--mixi)" }}>{pct(partFemmes(stats))}</strong>
-              <span><a href="/mixiparl">MixiParl&apos;</a>, de femmes ({stats.femmes} F, {stats.hommes} H{indetermines > 0 ? `, ${indetermines} ind.` : ""})</span>
-            </div>
+            <a className="kpi" href="/mixiparl">
+              <span>MixiParl&apos;</span>
+              <strong>{pct(partFemmes(stats))}</strong>
+              <small>de femmes ({stats.femmes} F, {stats.hommes} H{indetermines > 0 ? `, ${indetermines} ind.` : ""})</small>
+            </a>
           </>}
           {nbCollabs > 0 && (
-            <div>
+            <a className="kpi" href={`/parlementaires/${encodeURIComponent(f.slug)}/historique`}>
+              <span>Collaborateurs</span>
               <strong>{nbCollabs}</strong>
-              <span><a href={`/parlementaires/${encodeURIComponent(f.slug)}/historique`}>collaborateurs{depuis ? ` depuis ${depuis.slice(0, 4)}` : ""}</a>, toutes chambres</span>
-            </div>
+              <small>toutes chambres{depuis ? `, depuis ${depuis.slice(0, 4)}` : ""}</small>
+            </a>
           )}
         </div>
 
