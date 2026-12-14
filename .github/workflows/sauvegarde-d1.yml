@@ -11,6 +11,10 @@ name: Sauvegarde D1 vers R2
 # Declencheurs :
 # - cron 10h00 UTC (apres les collectes du matin : AN/Senat 03h47, JORF 06h30,
 #   Parlement europeen 07h17, gouvernement 08h30 UTC) ;
+# - cron de secours 11h30 UTC : GitHub omet regulierement les schedules de
+#   decembre (manque constate le 14/12/2026 : aucun run ni verdict a 10h00) ;
+#   le workflow est idempotent (cles datees, base de test recreee), un second
+#   passage le meme jour est sans effet de bord ;
 # - push touchant le marqueur .github/sauvegarde-trigger (test manuel, meme
 #   convention que .github/domaine-trigger) ;
 # - workflow_dispatch.
@@ -36,6 +40,7 @@ name: Sauvegarde D1 vers R2
 on:
   schedule:
     - cron: "0 10 * * *"
+    - cron: "30 11 * * *"   # cron de secours (omissions GitHub de decembre)
   push:
     branches: [main]
     paths: [".github/sauvegarde-trigger"]
