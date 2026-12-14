@@ -1,6 +1,20 @@
 import { NextResponse } from "next/server";
 import { audit, checkAdmin, refus } from "@/lib/adminAuth";
-import { authAdmin } from "@/lib/supabaseAdmin";
+type LiaisonServices = {
+  DATAPARL_SERVICES?: {
+    prepare(sql: string): {
+      bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> };
+    };
+  };
+};
+
+async function baseServices(): Promise<NonNullable<LiaisonServices["DATAPARL_SERVICES"]>> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: LiaisonServices };
+  const d1 = env.DATAPARL_SERVICES;
+  if (!d1) throw new Error("liaison DATAPARL_SERVICES absente du worker (wrangler.jsonc)");
+  return d1;
+}
 import { contenuPiece, deposerPiece, mimePieceAutorise, TAILLE_PIECE_MAX } from "@/lib/associationPieces";
 import { prevenirAssociation } from "@/lib/association";
 
@@ -37,9 +51,10 @@ export async function POST(req: Request) {
   if (!form || !demandeId || !(fichier instanceof File) || !fichier.size || fichier.size > TAILLE_PIECE_MAX || !mimePieceAutorise(fichier.type)) {
     return NextResponse.json({ error: "paramètres invalides (PDF, JPEG ou PNG, 5 Mo maximum)" }, { status: 400 });
   }
-  const db = authAdmin();
-  const { data: demande } = await db.from("associations_fiches")
-    .select("id, user_id, collab_id, collab_slug, statut").eq("id", demandeId).maybeSingle();
+  const db = await baseServices();
+  const demandeReponse = await db.prepare("SELECT id, user_id, collab_id, collab_slug, statut FROM associations_fiches WHERE id = ? LIMIT 1").bind(demandeId)
+    .all<{ id: string; user_id: string; collab_id: string; collab_slug: string; statut: string }>();
+  const demande = demandeReponse.results?.[0];
   if (!demande) return NextResponse.json({ error: "demande introuvable" }, { status: 404 });
 
   const r = await deposerPiece({
@@ -47,13 +62,12 @@ export async function POST(req: Request) {
     nom: fichier.name || "piece", mime: fichier.type, bytes: await fichier.arrayBuffer(), deposePar: "admin",
   });
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 500 });
+  const maintenant = new Date().toISOString();
   if (demande.statut !== "verifie") {
-    await db.from("associations_fiches")
-      .update({ statut: "piece_jointe", maj_le: new Date().toISOString() })
-      .eq("id", demande.id);
+    await db.prepare("UPDATE associations_fiches SET statut = 'piece_jointe', maj_le = ? WHERE id = ?").bind(maintenant, demande.id).all();
   }
-  await db.from("associations_journal")
-    .insert({ user_id: demande.user_id, collab_id: demande.collab_id, evenement: "piece_admin", detail: { piece_id: r.id } });
+  await db.prepare("INSERT INTO associations_journal (user_id, collab_id, evenement, detail, le) VALUES (?, ?, 'piece_admin', ?, ?)")
+    .bind(demande.user_id, demande.collab_id, JSON.stringify({ piece_id: r.id }), maintenant).all();
   await prevenirAssociation("piece_admin", demande.collab_slug).catch(() => {});
   await audit(a, "association.piece_admin", demande.id);
   return NextResponse.json({ ok: true });

@@ -41,7 +41,11 @@
   // de façon idempotente.
   "r2_buckets": [
     { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "dataparl-next-cache" },
-    { "binding": "MEDIA_EUROPARL", "bucket_name": "media-europarl" }
+    { "binding": "MEDIA_EUROPARL", "bucket_name": "media-europarl" },
+    // Pièces justificatives d'association (fallback sans adresse parlementaire) :
+    // bucket PRIVÉ créé le 14/12/2026 (région EEUR), aucun accès public, la
+    // consultation passe par l'admin connecté (api/admin/matchprofile/piece).
+    { "binding": "PIECES_ASSOCIATION", "bucket_name": "pieces-association" }
   ],
   // File de revalidation dédupliquée (Durable Object), migrations appliquées
   // automatiquement au premier wrangler deploy.
