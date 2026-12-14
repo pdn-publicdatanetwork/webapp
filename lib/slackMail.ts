@@ -128,7 +128,7 @@ export async function envoyerDepuisSlack(qui: string, b: { from: string; a: stri
     method: "POST",
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: '"DataParl\'" <' + from + ">',
+      from: "\"DataParl'\" <" + from + ">",
       to: b.a, cc: cc.length ? cc : undefined, subject: b.sujet,
       html: gabarit({ titre: b.sujet, corpsHtml: texteVersHtml(b.texte) }), text: b.texte,
     }),

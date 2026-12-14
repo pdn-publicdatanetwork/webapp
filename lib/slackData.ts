@@ -414,3 +414,12 @@ export async function executerSql(texte: string): Promise<Bloc[]> {
       throw new Error(`Requête inconnue « ${morceaux[0]} » : tape \`/sql\` pour la liste.`);
   }
 }
+
+// Rubrique « Téléchargements » conservée comme entrée explicative : la
+// table telechargements n'a pas été reprise dans D1 (voir l'en-tête du fichier).
+export async function telechargements(_q = ""): Promise<Bloc[]> {
+  return [
+    entete("⬇️ Téléchargements Sheets"),
+    section("Les téléchargements Sheets ne sont plus suivis depuis la migration vers D1 : la rubrique a été retirée de la console."),
+  ];
+}
