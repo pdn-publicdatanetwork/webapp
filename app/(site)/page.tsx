@@ -13,7 +13,13 @@ import { Ic, IC_ALERTES, IC_ENVELOPPE, IC_GOUVERNEMENT, IC_MOUVEMENTS, IC_PARLEM
 // fraicheur des donnees reste assuree par les TTL unstable_cache de
 // dataQuery (5 min pour les mouvements, 1 h pour les compteurs).
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+// Balise de vérification du profil entreprise (Google Business Profile) :
+// <meta name="business-profile-verification"> exigée sur la page d'accueil
+// uniquement, générée par Next.js via metadata.other.
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  other: { "business-profile-verification": "lP0RpTntomHiFqWzwX1lYbap7EmBZLS6SvxSu1DTd90" },
+};
 
 // Données structurées schema.org (SEO et réponses des assistants IA) :
 // le site avec sa recherche interne, et l'organisation éditrice.
