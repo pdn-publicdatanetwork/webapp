@@ -1,6 +1,8 @@
-// Pages collectives : groupes parlementaires, départements et partis.
+// Pages collectives : groupes parlementaires, départements, partis et
+// commissions.
 // Adresses :
 //   /groupe/{chambre}-{slug du sigle}/  ex. /groupe/senat-rn/, /groupe/an-lfi-nfp/
+//   /commission/{chambre}-{slug du libellé}/ ex. /commission/an-commission-des-affaires-etrangeres/
 //   /departement/{slug du département}/ ex. /departement/gironde/
 //   /parti/{slug du sigle}/              ex. /parti/rn/ (toutes chambres)
 // Logique pure, sans « server-only », pour être testée hors Next.
@@ -21,6 +23,29 @@ export function hrefGroupe(chambre: string, sigle: string): string | null {
   const s = slugCollectif(sigle);
   if (!c || !s) return null;
   return `/groupe/${c}-${s}/`;
+}
+
+// Slug du libellé d'un organe (commission, délégation, mission, office) :
+// même règle que slugCollectif, sans troncature : chaque libellé distinct
+// par chambre donne un slug distinct (vérifié sur les libellés en base).
+export function slugOrgane(libelle: string): string {
+  return slugCollectif(libelle);
+}
+
+// Adresse de la fiche d'un organe (chambre + libellé). Le préfixe de chambre
+// désambiguïse un même nom de commission présent dans plusieurs chambres.
+export function hrefCommission(chambre: string, libelle: string): string | null {
+  const c = CHAMBRE_COURTE[chambre];
+  const s = slugOrgane(libelle);
+  if (!c || !s) return null;
+  return `/commission/${c}-${s}`;
+}
+
+// Décompose un slug de commission « an-commission-des-affaires-etrangeres »
+// en { chambre, slugLibelle } (le préfixe de chambre est testé en premier).
+export function decomposerSlugOrgane(slug: string): { chambre: string; slugLibelle: string } | null {
+  const d = decomposerSlugGroupe(slug);
+  return d ? { chambre: d.chambre, slugLibelle: d.slugSigle } : null;
 }
 
 // Adresse de la fiche des élus d'un département.
