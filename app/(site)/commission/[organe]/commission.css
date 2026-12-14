@@ -1,0 +1,6 @@
+/* Page commission : lignes zébrées du tableau des membres, même gabarit que
+   la fiche parlementaire (la règle est locale à la fiche, on la reprend
+   ici). Le reste (table.stats, écarts, liens) est global. */
+table.stats-zebres tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}

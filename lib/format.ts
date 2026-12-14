@@ -81,20 +81,70 @@ export function prenomNom(prenom: string, nom: string): string {
   return [prenomPropre(prenom ?? ""), majuscules(nom ?? "")].filter(Boolean).join(" ");
 }
 
-// Nom complet en une chaîne (« François Ruffin », « Corinne NARASSIGUIN »,
-// « de LEGGE Dominique ») -> « Prénom NOM ».
-export function nomAffiche(complet: string): string {
+// Nom de famille en casse usuelle (« PANOT » -> « Panot », « DE LEGGE » ->
+// « de Legge ») : majuscules() met les particules en minuscules, casseUsuelle
+// n'y touche plus, seule la casse du nom change (charte v4 : plus de
+// majuscules forcées sur les noms de famille des onglets Parcours et
+// Collaborateurs).
+// Première lettre de chaque mot et de chaque élément après un tiret en
+// majuscule, le reste en minuscules (« SAINT-CRICQ » -> « Saint-Cricq »).
+const capitaliser = (mot: string) =>
+  mot.toLocaleLowerCase("fr-FR").replace(/(^|[-])(\p{L})/gu, (_t, sep: string, l: string) => sep + l.toLocaleUpperCase("fr-FR"));
+
+function casseUsuelle(nom: string): string {
+  return nom.split(/(\s+)/).map((part) => {
+    if (!part.trim()) return part;
+    if (PARTICULES.has(part.toLowerCase())) return part.toLowerCase();
+    // Précision entre parenthèses (homonymes de l'AN) : casse d'origine.
+    if (part.startsWith("(")) return part;
+    // Apostrophe : « d'AILLON » -> « d'Aillon » (particule en minuscules),
+    // mais « N'DIAYE » -> « N'Diaye » (l'apostrophe d'un nom propre n'est
+    // pas une particule, la lettre initiale reste une majuscule).
+    const m = part.match(/^([dDnNsSlL]['’])(.*)$/);
+    if (m) {
+      const prefixe = PARTICULES.has(m[1].toLowerCase())
+        ? m[1].toLocaleLowerCase("fr-FR")
+        : m[1].charAt(0).toLocaleUpperCase("fr-FR") + m[1].slice(1).toLocaleLowerCase("fr-FR");
+      return prefixe + capitaliser(m[2]);
+    }
+    return capitaliser(part);
+  }).join("");
+}
+
+// « Prénom Nom » sans majuscules forcées sur le nom de famille.
+export function prenomNomUsuel(prenom: string, nom: string): string {
+  return [prenomPropre(prenom ?? ""), casseUsuelle(majuscules(nom ?? ""))].filter(Boolean).join(" ");
+}
+
+// Sépare prénom et nom de famille d'un nom complet en une chaîne, quelle que
+// soit la casse source (« François Ruffin », « Corinne NARASSIGUIN »,
+// « de LEGGE Dominique ») : le NOM en majuscules, en tête (format Sénat) ou
+// après le prénom, porte le nom de famille.
+function separerNoms(complet: string): { prenom: string; nom: string } | null {
   const toks = (complet ?? "").trim().split(/\s+/).filter(Boolean);
-  if (toks.length < 2) return complet ?? "";
+  if (toks.length < 2) return null;
   const estMaj = (t: string) => /\p{L}/u.test(t) && t === t.toLocaleUpperCase("fr-FR") && t.replace(/[^\p{L}]/gu, "").length >= 2;
   const iMaj = toks.findIndex(estMaj);
-  if (iMaj === -1) return prenomNom(toks[0], toks.slice(1).join(" "));
-  // NOM en tête (format Sénat « de LEGGE Dominique ») ou après le prénom.
+  if (iMaj === -1) return { prenom: toks[0], nom: toks.slice(1).join(" ") };
   let debut = iMaj;
   while (debut > 0 && PARTICULES.has(toks[debut - 1].toLowerCase())) debut--;
   let fin = iMaj;
   while (fin + 1 < toks.length && (estMaj(toks[fin + 1]) || PARTICULES.has(toks[fin + 1].toLowerCase()))) fin++;
-  const nom = toks.slice(debut, fin + 1).join(" ");
-  const prenom = [...toks.slice(0, debut), ...toks.slice(fin + 1)].join(" ");
-  return prenom ? prenomNom(prenom, nom) : majuscules(nom);
+  return { prenom: [...toks.slice(0, debut), ...toks.slice(fin + 1)].join(" "), nom: toks.slice(debut, fin + 1).join(" ") };
+}
+
+// Nom complet en une chaîne -> « Prénom NOM » (convention historique du site).
+export function nomAffiche(complet: string): string {
+  const sep = separerNoms(complet);
+  if (!sep) return complet ?? "";
+  return sep.prenom ? prenomNom(sep.prenom, sep.nom) : majuscules(sep.nom);
+}
+
+// Nom complet en une chaîne -> « Prénom Nom », sans majuscules forcées sur
+// le nom de famille (charte v4, onglets Parcours et Collaborateurs de la
+// fiche parlementaire).
+export function nomUsuel(complet: string): string {
+  const sep = separerNoms(complet);
+  if (!sep) return complet ?? "";
+  return sep.prenom ? prenomNomUsuel(sep.prenom, sep.nom) : casseUsuelle(majuscules(sep.nom));
 }

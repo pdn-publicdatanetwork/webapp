@@ -22,9 +22,6 @@ import { useEffect, useState } from "react";
 import { sessionFirebase } from "@/lib/sessionFirebase";
 import { abonnerDevoilement, devoilementActif, publierDevoilement } from "@/lib/devoilement";
 import Turnstile, { reinitialiserTurnstile } from "@/app/(forms)/contact/Turnstile";
-import BadgeSource from "@/app/_components/BadgeSource";
-
-export type Origine = "institutionnelle" | "dataparl";
 
 export type ContactProtegeProps = {
   id: string;
@@ -46,9 +43,8 @@ const Ic = ({ nom }: { nom: keyof typeof ICONE }) => (
   </svg>
 );
 
-export default function CoordonneeProtegee({ contact, origine, compact = false }: {
+export default function CoordonneeProtegee({ contact, compact = false }: {
   contact: ContactProtegeProps;
-  origine: Origine;
   compact?: boolean;
 }) {
   const [etat, setEtat] = useState<"masque" | "verification" | "devoile">("masque");
@@ -157,10 +153,7 @@ export default function CoordonneeProtegee({ contact, origine, compact = false }
           <Ic nom={estEmail ? "mail" : "phone"} />
         </span>
         <span className="texte-coordonnee">
-          <strong>
-            {contact.libelle}
-            {!compact && <> <BadgeSource origine={origine} compact /></>}
-          </strong>
+          <strong>{contact.libelle}</strong>
           {contact.sourceNom && <small>{contact.sourceNom}</small>}
         </span>
         {etat !== "devoile" && (

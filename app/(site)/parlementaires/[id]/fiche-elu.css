@@ -213,52 +213,6 @@ ol.parcours-notice .notice-suite {
   }
 }
 
-/* Encadré Repères : vraie carte de synthèse sobre, lignes dt/dd zébrées.
-   v2 : bordure fine, sans ombre prononcée. */
-.fiche-repere {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  padding: 20px 22px;
-}
-.fiche-repere h2 {
-  font-size: 1.05rem;
-  margin: 0 0 8px;
-}
-.fiche-repere .resume-repere {
-  font-size: 0.82rem;
-  line-height: 1.5;
-  margin: 0 0 4px;
-}
-.fiche-repere dl {
-  margin: 10px 0 0;
-}
-.fiche-repere .ligne-repere {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 20px;
-  padding: 11px 16px;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.82rem;
-  line-height: 1.4;
-}
-.fiche-repere .ligne-repere:nth-child(even) {
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
-}
-.fiche-repere .ligne-repere:last-child {
-  border-bottom: 0;
-}
-.fiche-repere dt {
-  color: var(--muted);
-  font-weight: 400;
-}
-.fiche-repere dd {
-  margin: 0;
-  font-weight: 500;
-  color: var(--ink);
-  text-align: right;
-}
 
 /* Adresses de permanences confirmées : une par ligne, filets discrets comme
    le parcours, sans carte ni fond (gabarit « notice »). */
