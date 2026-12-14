@@ -230,3 +230,299 @@ ul.adresses-permanences > li {
 ul.adresses-permanences > li:last-child {
   border-bottom: 0;
 }
+
+/* ── Refonte du 14/12/2026 : onglets, carte Contacter, sources ─────────── */
+
+/* Onglets de la fiche : filet bas, actif souligné du bleu d'interaction. */
+nav.onglets-fiche {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 0 26px;
+  padding: 0 0 0;
+  border-bottom: 1px solid var(--line);
+}
+nav.onglets-fiche button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 9px 15px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+nav.onglets-fiche button:hover,
+nav.onglets-fiche button:focus-visible {
+  color: var(--bleu);
+}
+nav.onglets-fiche button.actif {
+  color: var(--ink);
+  font-weight: 500;
+  border-bottom-color: var(--bleu);
+}
+.panneau-onglet[hidden] {
+  display: none;
+}
+
+/* Colonne latérale : carte Contacter au-dessus des Repères, empilées. */
+.col-laterale {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+
+/* Carte « Contacter » : liseré jaune (signature de la collecte DataParl',
+   sans introduire de nouvelle couleur : jaune de la charte). */
+.carte-contacter {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--jaune);
+  border-radius: var(--radius-card);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-sm);
+}
+.carte-contacter h2 {
+  font-size: 1.05rem;
+  margin: 0 0 10px;
+}
+.carte-contacter .ligne-site {
+  margin: 10px 0 0;
+  font-size: 0.88rem;
+}
+.carte-contacter .permanence-apercu {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.carte-contacter .note-protection {
+  margin: 14px 0 0;
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+.carte-contacter .pied-contacter {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+}
+
+/* Ligne de coordonnée protégée : intitulé, valeur masquée ou révélée, actions. */
+.ligne-coordonnee {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ligne-coordonnee:first-of-type {
+  padding-top: 4px;
+}
+.ligne-coordonnee:last-of-type {
+  border-bottom: 0;
+}
+.intitule-coordonnee {
+  margin: 0 0 5px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+.intitule-coordonnee .meta {
+  font-weight: 400;
+}
+.valeur-masquee {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  letter-spacing: 1px;
+}
+.valeur-devoilee {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+.actions-coordonnee {
+  margin: 0;
+  font-size: 0.82rem;
+}
+.actions-coordonnee .btn.petit {
+  padding: 3px 11px;
+  font-size: 0.78rem;
+}
+.actions-coordonnee .source-coordonnee {
+  color: var(--muted);
+  text-decoration: none;
+}
+.actions-coordonnee .source-coordonnee:hover,
+.actions-coordonnee .source-coordonnee:focus-visible {
+  color: var(--bleu);
+  text-decoration: underline;
+}
+.verification-turnstile {
+  margin: 6px 0 4px;
+}
+.verification-turnstile .meta {
+  margin: 8px 0 0;
+  font-size: 0.76rem;
+}
+.connexion-requise {
+  color: var(--ink);
+  font-size: 0.82rem;
+}
+.erreur-coordonnee {
+  color: var(--alerte);
+  font-size: 0.8rem;
+}
+
+/* Pastilles réseaux (carte et onglet Contacts), même patron que les
+   liens-secondaires de l'en-tête. */
+ul.puces-reseaux {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+ul.puces-reseaux a {
+  display: inline-block;
+  padding: 3px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.78rem;
+  text-decoration: none;
+}
+ul.puces-reseaux a:hover,
+ul.puces-reseaux a:focus-visible {
+  border-color: var(--bleu);
+  color: var(--bleu);
+}
+
+/* Listes de liens (formulaires, sites) de l'onglet Contacts. */
+ul.liens-coordonnees {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+ul.liens-coordonnees > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+ul.liens-coordonnees > li:last-child {
+  border-bottom: 0;
+}
+ul.liens-coordonnees .meta {
+  font-size: 0.8rem;
+}
+
+/* Badge d'origine (refonte) : Σ sur jaune pour la collecte DataParl',
+   libellé discret pour l'institutionnel. Compact : une marque courte. */
+.badge-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.badge-source .sigma-dataparl {
+  font-weight: 700;
+  color: var(--ink);
+}
+.badge-dataparl {
+  background: var(--jaune);
+  border-color: transparent;
+  color: var(--ink);
+}
+.badge-source.compact {
+  padding: 1px 7px;
+  font-size: 0.68rem;
+}
+.badge-institutionnelle.compact {
+  border-style: dashed;
+}
+
+/* Carte Informations institutionnelles (Vue d'ensemble). */
+.info-institutionnelles {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 20px 22px;
+  margin: 0 0 28px;
+  box-shadow: var(--shadow-sm);
+}
+.info-institutionnelles h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 1.05rem;
+  margin: 0 0 6px;
+}
+.info-institutionnelles dl {
+  margin: 0;
+}
+.info-institutionnelles .ligne-repere {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 20px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+.info-institutionnelles .ligne-repere:nth-child(even) {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.info-institutionnelles .ligne-repere:last-child {
+  border-bottom: 0;
+}
+.info-institutionnelles dt {
+  color: var(--muted);
+  font-weight: 400;
+  flex: none;
+}
+.info-institutionnelles dd {
+  margin: 0;
+  font-weight: 500;
+  color: var(--ink);
+  text-align: right;
+}
+.info-institutionnelles .ligne-organes dd {
+  text-align: right;
+}
+.info-institutionnelles .ligne-organes dd ul.organes {
+  margin: 0;
+  text-align: right;
+}
+.info-institutionnelles > .meta {
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+}
+
+/* Fenêtre « À propos de ces informations » (transparence des sources). */
+details.a-propos-sources {
+  margin: 26px 0 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+details.a-propos-sources summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--ink);
+  font-weight: 500;
+}
+details.a-propos-sources .meta {
+  margin: 10px 0 0;
+  line-height: 1.55;
+}

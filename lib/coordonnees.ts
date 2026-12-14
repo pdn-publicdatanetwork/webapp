@@ -1,46 +1,71 @@
 import "server-only";
 import { dataQuery } from "./data";
 
-// Coordonnées publiques confirmées d'un parlementaire : comptes réseaux
-// sociaux, site internet et permanences, lues dans la base D1 (tables
-// reseaux_sociaux, sites_elus et permanences, importées depuis l'annuaire
-// des parlementaires du 11/12/2026 ; cf. scripts/annuaire-coordonnees.sql).
-// Seules les valeurs confirmées (attribution officielle ou sources
-// concordantes) y sont importées : les pistes à vérifier de l'annuaire ne
-// sont jamais publiées, le bot ne tranche jamais seul.
+// Référentiel unifié des coordonnées des parlementaires (refonte de la fiche
+// du 14/12/2026) : table D1 parlementaires_contacts, importée depuis l'annuaire
+// du 11/12/2026 (cf. scripts/coordonnees-parlementaires.sql).
+//
+// Séparation structurelle : cette table ne contient QUE des métadonnées
+// publiques (jamais un e-mail ni un téléphone). Les valeurs protégées vivent
+// dans parlementaires_contacts_valeurs, hors allowlist de d1Requete : la fiche
+// ne peut pas les lire, seule /api/coordonnees y accède, après connexion +
+// Turnstile + quotas (lib/coordonneesProtegees.ts).
+//
+// Doctrine inchangée : seules les valeurs confirme_officiel et confirme_croise
+// de l'annuaire y sont importées ; les pistes probable / a_verifier ne sont
+// jamais publiées (le bot ne tranche jamais seul).
 
-export type ReseauPublic = { plateforme: string; identifiant: string; url: string; type_compte: string };
-export type SitePublic = { domaine: string; url: string; type_site: string };
-export type PermanencePublique = { intitule: string | null; adresse: string; code_postal: string | null; ville: string | null };
+export type TypeContact = "email" | "telephone" | "fax" | "formulaire" | "site_web" | "reseau_social";
+export type OrigineContact = "institutionnelle" | "dataparl";
+export type VisibiliteContact = "public" | "protege" | "redirection";
 
-export async function reseauxElu(chambre: string, eluId: string): Promise<ReseauPublic[]> {
+export type ContactPublic = {
+  id: string;
+  type: TypeContact;
+  plateforme: string | null;
+  libelle: string | null;
+  valeur_publique: string | null;
+  source_type: OrigineContact;
+  source_nom: string | null;
+  source_url: string | null;
+  verifie_le: string | null;
+  visibilite: VisibiliteContact;
+};
+
+// Coordonnées d'un parlementaire : métadonnées publiques uniquement. Les
+// fiches de groupe ne sont pas des sites de l'élu (la fiche lie déjà son
+// groupe par ailleurs).
+export async function contactsElu(chambre: string, eluId: string): Promise<ContactPublic[]> {
   const p = new URLSearchParams({
-    select: "plateforme,identifiant,url,type_compte",
+    select: "id,type,plateforme,libelle,valeur_publique,source_type,source_nom,source_url,verifie_le,visibilite",
     chambre: `eq.${chambre}`,
     elu_id: `eq.${eluId}`,
-    order: "plateforme",
+    actif: "eq.1",
+    order: "type.asc,libelle.asc",
   });
-  const { rows } = await dataQuery<ReseauPublic>("reseaux_sociaux", p, 3600);
-  return rows;
+  const { rows } = await dataQuery<ContactPublic>("parlementaires_contacts", p, 3600);
+  return rows.filter((c) => c.type !== "site_web" || c.libelle !== "Fiche de groupe");
 }
 
-// Sites personnels, de mandat ou blogs : les fiches de groupe (site du groupe
-// parlementaire) ne sont pas des sites de l'élu, la fiche le lie déjà par
-// son groupe.
-export async function sitesElu(chambre: string, eluId: string): Promise<SitePublic[]> {
+// Métadonnées d'une coordonnée par son identifiant, sans cache : /api/coordonnees
+// doit voir immédiatement une désactivation (actif = 0) ou un passage
+// a_verifier / obsolete décidé dans le back-office.
+export type ContactComplet = ContactPublic & { statut: string; actif: number };
+
+export async function contactParId(id: string): Promise<ContactComplet | null> {
   const p = new URLSearchParams({
-    select: "domaine,url,type_site",
-    chambre: `eq.${chambre}`,
-    elu_id: `eq.${eluId}`,
-    order: "domaine",
+    select: "id,type,plateforme,libelle,valeur_publique,source_type,source_nom,source_url,verifie_le,visibilite,statut,actif",
+    id: `eq.${id}`,
   });
-  const { rows } = await dataQuery<SitePublic>("sites_elus", p, 3600);
-  return rows.filter((s) => s.type_site !== "Fiche de groupe");
+  const { rows } = await dataQuery<ContactComplet>("parlementaires_contacts", p, 0);
+  return rows[0] ?? null;
 }
 
 // Permanences affichées sur la fiche : adresses de terrain (permanence
 // parlementaire, adresse postale). Les courriers et bureaux institutionnels,
 // identiques pour toute une chambre, n'apportent rien à la fiche.
+export type PermanencePublique = { intitule: string | null; adresse: string; code_postal: string | null; ville: string | null };
+
 export async function permanencesElu(chambre: string, eluId: string): Promise<PermanencePublique[]> {
   const p = new URLSearchParams({
     select: "intitule,adresse,code_postal,ville",
