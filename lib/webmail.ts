@@ -4,7 +4,7 @@ import { traiterEmailAssociation } from "./association";
 import { adresseNue, doitRepondre, entetes, estRapportDmarc } from "./autoReponse";
 import { EXPEDITEURS, secret } from "./env";
 import { esc, expedier, texteVersHtml } from "./mail";
-import { authAdmin } from "./supabaseAdmin";
+import { compterAccusesAuto, enregistrerEvenementD1, insererMailRecu, majCorpsMail, suiviDesactive } from "./emailsD1";
 
 // Webmail : envoi via Resend depuis les adresses autorisées, réception par le
 // webhook Resend (email.received), tout est rangé dans la table emails.
@@ -79,25 +79,25 @@ export async function importerRecu(emailId: string, apercu: ApercuRecu = {}): Pr
   };
   const h = entetes(m.headers);
   const dmarc = estRapportDmarc({ from: m.from, subject: m.subject ?? "", headers: h });
-  const { data, error } = await authAdmin().from("emails").upsert({
-    direction: "in", communication_type: "webmail", from_addr: m.from, to_addr: (m.to ?? []).join(", "),
-    cc_addr: m.cc?.length ? m.cc.join(", ") : null, reply_to: m.reply_to?.length ? m.reply_to.join(", ") : null,
-    subject: m.subject ?? "", body_html: m.html ?? null, body_text: m.text ?? null,
-    message_id: m.message_id ?? h["message-id"] ?? null, in_reply_to: h["in-reply-to"] ?? null,
-    resend_id: m.id, attachments: (m.attachments ?? []).map((p) => ({ id: p.id, filename: p.filename, content_type: p.content_type, size: p.size ?? null })),
-    folder: dmarc ? "dmarc" : "inbox", read: false, date: m.created_at, source: "resend",
-  }, { onConflict: "resend_id", ignoreDuplicates: true }).select("id");
-  // Même Message-ID déjà rangé (un email adressé à deux de nos adresses) : déjà là.
-  if (error && (error as { code?: string }).code === "23505") return { corps: !!complet, erreur };
-  if (error) throw error;
-  if (!data?.length) return { corps: !!complet, erreur }; // déjà importé : pas de second accusé
+  const range = await insererMailRecu({
+    from: m.from, to: (m.to ?? []).join(", "),
+    cc: m.cc?.length ? m.cc.join(", ") : null, replyTo: m.reply_to?.length ? m.reply_to.join(", ") : null,
+    sujet: m.subject ?? "", html: m.html ?? null, texte: m.text ?? null,
+    messageId: m.message_id ?? h["message-id"] ?? null, inReplyTo: h["in-reply-to"] ?? null,
+    resendId: m.id,
+    attachments: JSON.stringify((m.attachments ?? []).map((p) => ({ id: p.id, filename: p.filename, content_type: p.content_type, size: p.size ?? null }))),
+    dossier: dmarc ? "dmarc" : "inbox", date: m.created_at,
+  });
+  // Déjà rangé (retry du webhook, ou même Message-ID adressé à deux de nos
+  // adresses) : pas de second accusé.
+  if (!range.id) return { corps: !!complet, erreur }; // déjà importé : pas de second accusé
   // Rapport DMARC : rangé dans son dossier, rien de plus (pas de notification
   // Slack, pas de parcours d'association, pas d'accusé : mail machine).
   if (dmarc) return { corps: !!complet, erreur };
   // Notification Slack (canal #mail) : best-effort, jamais bloquante.
   try {
     const { notifierRecu } = await import("./slackNotify");
-    await notifierRecu({ id: String(data[0].id), from: m.from, sujet: m.subject ?? "", texte: m.text ?? null, pour: (m.to ?? []).join(", ") });
+    await notifierRecu({ id: range.id, from: m.from, sujet: m.subject ?? "", texte: m.text ?? null, pour: (m.to ?? []).join(", ") });
   } catch { /* panne Slack : l'e-mail reste traité */ }
 
   // Association de fiche : les e-mails reçus sur associer@ ne passent pas par
@@ -128,16 +128,13 @@ export async function completerCorps<T extends { id: string; direction: string; 
   const { m, erreur } = await lireRecu(row.resend_id);
   if (!m) return { ...row, corps_indisponible: erreur ?? "illisible" };
   const maj = { body_html: m.html ?? null, body_text: m.text ?? null, reply_to: m.reply_to?.length ? m.reply_to.join(", ") : null };
-  await authAdmin().from("emails").update(maj).eq("id", row.id);
+  await majCorpsMail(row.id, maj);
   return { ...row, ...maj };
 }
 
 // Une seule réponse automatique par expéditeur et par 24 h.
 async function dejaRepondu(to: string): Promise<boolean> {
-  const depuis = new Date(Date.now() - 86400_000).toISOString();
-  const { count } = await authAdmin().from("emails").select("id", { count: "exact", head: true })
-    .eq("communication_type", "auto").eq("to_addr", to).gte("date", depuis);
-  return (count ?? 0) > 0;
+  return compterAccusesAuto(to, new Date(Date.now() - 86400_000).toISOString());
 }
 
 export async function accuserReception(p: {
@@ -185,25 +182,15 @@ export async function lienPieceJointe(emailId: string, pieceId: string): Promise
   return j.download_url ?? null;
 }
 
-const CHAMP_EVENEMENT: Record<string, string> = {
-  "email.opened": "opened_at", "email.clicked": "clicked_at", "email.bounced": "bounced_at", "email.complained": "bounced_at",
-};
+
 
 // Opt-out du suivi : si le destinataire a refusé le suivi dans ses
 // préférences, ses ouvertures et ses clics ne sont ni mesurés ni conservés.
 async function sansSuivi(emailId: string): Promise<boolean> {
-  const db = authAdmin();
-  const { data } = await db.from("emails").select("to_addr").eq("resend_id", emailId).maybeSingle();
-  const destinataire = ((data?.to_addr ?? "").split(",")[0] ?? "").trim().toLowerCase();
-  if (!destinataire) return false;
-  const { data: pref } = await db.from("communication_preferences").select("tracking_optout").eq("email", destinataire).maybeSingle();
-  return pref?.tracking_optout === true;
+  return suiviDesactive(emailId);
 }
 
 export async function enregistrerEvenement(type: string, emailId: string, payload: unknown): Promise<void> {
-  const db = authAdmin();
   if ((type === "email.opened" || type === "email.clicked") && (await sansSuivi(emailId))) return;
-  await db.from("email_events").insert({ message_id: emailId, type, payload: payload ?? {} });
-  const champ = CHAMP_EVENEMENT[type];
-  if (champ) await db.from("emails").update({ [champ]: new Date().toISOString() }).eq("resend_id", emailId).is(champ, null);
+  await enregistrerEvenementD1(type, emailId, payload);
 }

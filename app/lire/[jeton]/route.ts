@@ -1,5 +1,5 @@
 import { hashJeton } from "@/lib/mail";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import { lireHtmlParJeton } from "@/lib/emailsD1";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ const introuvable = `<!doctype html><html lang="fr"><head><meta charset="utf-8">
 export async function GET(_req: Request, { params }: { params: Promise<{ jeton: string }> }) {
   const { jeton } = await params;
   if (!/^[a-f0-9]{40}$/.test(jeton)) return new Response(introuvable, { status: 404, headers: ENTETES });
-  const { data } = await authAdmin().from("emails").select("body_html").eq("web_token_hash", hashJeton(jeton)).maybeSingle();
-  if (!data?.body_html) return new Response(introuvable, { status: 404, headers: ENTETES });
-  return new Response(data.body_html as string, { headers: ENTETES });
+  const html = await lireHtmlParJeton(hashJeton(jeton));
+  if (!html) return new Response(introuvable, { status: 404, headers: ENTETES });
+  return new Response(html, { headers: ENTETES });
 }

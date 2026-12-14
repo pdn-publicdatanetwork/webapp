@@ -53,7 +53,8 @@
   // la table comptes seule).
   "d1_databases": [
     { "binding": "DATAPARL_DATA", "database_name": "dataparl-data", "database_id": "cc0131d5-69c5-4fb1-aeee-78c76a38632a" },
-    { "binding": "DATAPARL_ACCOUNTS", "database_name": "dataparl-accounts", "database_id": "ebf9d03c-4dfe-4607-bf89-aeec0330e962" }
+    { "binding": "DATAPARL_ACCOUNTS", "database_name": "dataparl-accounts", "database_id": "ebf9d03c-4dfe-4607-bf89-aeec0330e962" },
+    { "binding": "DATAPARL_SERVICES", "database_name": "dataparl-services", "database_id": "96cc6c7e-ce29-4aba-809f-724f4f7c1ddf" }
   ],
   "durable_objects": {
     "bindings": [

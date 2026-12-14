@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { secret } from "@/lib/env";
 import { abonnesAlerte, ecrireEtatAlerte, lireEtatAlerte, offresDepuisAlerte, type Offre } from "@/lib/jobsFirestore";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import { insererMailEnvoye } from "@/lib/emailsD1";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -109,14 +109,13 @@ const carteOffre = (o: Offre) => {
 // l'accepte.
 async function archiverEnvoi(email: string, sujet: string, html: string, texte: string, resendId: string): Promise<void> {
   try {
-    const { error } = await authAdmin().from("emails").insert({
-      direction: "out", communication_type: "alerte", from_addr: "alerte-job@dataparl.fr",
+    await insererMailEnvoye({
+      communication_type: "alerte", from_addr: "alerte-job@dataparl.fr",
       to_addr: email, cc_addr: null, reply_to: null, subject: sujet, body_text: texte, body_html: html,
       in_reply_to: null, resend_id: resendId,
       web_token_hash: createHash("sha256").update(randomBytes(20).toString("hex")).digest("hex"),
-      folder: "sent", read: true, source: "resend",
+      source: "resend",
     });
-    if (error) console.error("emails insert", error);
   } catch (e) {
     console.error("emails insert", e);
   }
