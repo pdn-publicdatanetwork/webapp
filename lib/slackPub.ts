@@ -1,5 +1,9 @@
 import "server-only";
-import { authAdmin } from "./supabaseAdmin";
+import { auditD1 } from "./adminD1";
+
+// Migration du 14/12/2026 : deblocages et pub_saisies dans la base D1
+// dataparl-services (liaison DATAPARL_SERVICES), audit dans dataparl-accounts
+// (lib/adminD1 auditD1), plus aucun appel Supabase.
 
 // Console Slack « Publication » : chiffres publicitaires. Les vidéos
 // AppLixir (déblocages de fiches) sont comptées en base (webhook signé).
@@ -15,13 +19,28 @@ const hier = (n: number) => new Date(Date.now() - n * JOUR).toISOString().slice(
 
 export const eur = (n: number | null): string => n === null ? "–" : n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 
+type LiaisonServices = {
+  DATAPARL_SERVICES?: {
+    prepare(sql: string): {
+      bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> };
+    };
+  };
+};
+
+async function baseServices(): Promise<NonNullable<LiaisonServices["DATAPARL_SERVICES"]>> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: LiaisonServices };
+  const d1 = env.DATAPARL_SERVICES;
+  if (!d1) throw new Error("liaison DATAPARL_SERVICES absente du worker (wrangler.jsonc)");
+  return d1;
+}
 async function compterDeblocages(heures: number | null): Promise<number | null> {
   try {
-    let q = authAdmin().from("deblocages").select("id", { count: "exact", head: true });
-    if (heures !== null) q = q.gte("cree_le", new Date(Date.now() - heures * 3600_000).toISOString());
-    const { count, error } = await q;
-    if (error) throw error;
-    return count ?? 0;
+    const d1 = await baseServices();
+    const r = heures !== null
+      ? await d1.prepare("SELECT COUNT(*) AS n FROM deblocages WHERE cree_le >= ?").bind(new Date(Date.now() - heures * 3600_000).toISOString()).all<{ n: number }>()
+      : await d1.prepare("SELECT COUNT(*) AS n FROM deblocages").bind().all<{ n: number }>();
+    return (r.results ?? [])[0]?.n ?? 0;
   } catch { return null; }
 }
 
@@ -68,10 +87,9 @@ async function adsense7j(): Promise<Pub["adsense"]> {
 
 async function lireSaisies() {
   try {
-    const { data } = await authAdmin().from("pub_saisies")
-      .select("jour, applixir_eur, adsense_eur, videos, impressions")
-      .order("jour", { ascending: false }).limit(30);
-    return (data ?? []) as Pub["saisies"];
+    const r = await (await baseServices()).prepare("SELECT jour, applixir_eur, adsense_eur, videos, impressions FROM pub_saisies ORDER BY jour DESC LIMIT 30")
+      .bind().all<Pub["saisies"][number]>();
+    return (r.results ?? []) as Pub["saisies"];
   } catch { return [] as Pub["saisies"]; }
 }
 
@@ -140,11 +158,19 @@ export async function saisirPub(qui: string, jourBrut: string, applixir: string,
   const s = nombre(adsense); if (s === null) return { ok: false, erreur: "revenus AdSense : nombre attendu (ex. 0,85)" }; if (s !== undefined) champs.adsense_eur = s;
   const v = nombre(videos); if (v === null) return { ok: false, erreur: "vidéos : nombre entier attendu" }; if (v !== undefined) champs.videos = Math.round(v);
   const i = nombre(impressions); if (i === null) return { ok: false, erreur: "impressions : nombre entier attendu" }; if (i !== undefined) champs.impressions = Math.round(i);
-  const valeurs = { jour, maj_le: new Date().toISOString(), maj_par: "slack:" + qui, ...champs };
-  const { error } = await authAdmin().from("pub_saisies").upsert(valeurs);
-  if (error) return { ok: false, erreur: "pub_saisies : " + error.message };
+  const maintenant = new Date().toISOString();
   try {
-    await authAdmin().from("admin_audit").insert({ github_login: "slack:" + qui, action: "pub.saisie", cible: jour, details: champs });
+    await (await baseServices()).prepare(
+      "INSERT INTO pub_saisies (jour, applixir_eur, adsense_eur, videos, impressions, maj_le, maj_par) VALUES (?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(jour) DO UPDATE SET applixir_eur = COALESCE(excluded.applixir_eur, pub_saisies.applixir_eur), " +
+      "adsense_eur = COALESCE(excluded.adsense_eur, pub_saisies.adsense_eur), videos = COALESCE(excluded.videos, pub_saisies.videos), " +
+      "impressions = COALESCE(excluded.impressions, pub_saisies.impressions), maj_le = excluded.maj_le, maj_par = excluded.maj_par")
+      .bind(jour, champs.applixir_eur ?? null, champs.adsense_eur ?? null, champs.videos ?? null, champs.impressions ?? null, maintenant, "slack:" + qui).all();
+  } catch (e) {
+    return { ok: false, erreur: "pub_saisies : " + (e instanceof Error ? e.message : "erreur inconnue") };
+  }
+  try {
+    await auditD1("", "slack:" + qui, "pub.saisie", jour, champs as Record<string, unknown>, maintenant);
   } catch { /* audit best-effort */ }
   return { ok: true, message: "✅ Chiffres enregistrés pour le " + jour + "." };
 }

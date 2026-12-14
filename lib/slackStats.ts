@@ -1,6 +1,13 @@
 import "server-only";
-import { authAdmin, dataAdmin } from "./supabaseAdmin";
 import { lireMaintenance } from "./maintenanceAdmin";
+
+// Migration du 14/12/2026 : compteurs D1, plus aucun appel Supabase. Comptes
+// dans dataparl-accounts (vue comptes_utilisateurs), le reste dans
+// dataparl-services (liaisons DATAPARL_ACCOUNTS / DATAPARL_SERVICES). Les
+// exports Sheets restent non disponibles (table telechargements non reprise
+// dans D1, rubrique retirée : indicateur à venir avec dataparl-analytics).
+// Le compteur de déblocages utilise cree_le (la colonne created_at utilisée
+// par erreur côté Supabase n'existait pas : le chiffre était silently null).
 
 // Console Slack de DataParl' : collecte des statistiques du site (usage,
 // comptes, exports, chat, qualité), des fiches collaborateurs associées
@@ -12,23 +19,30 @@ import { lireMaintenance } from "./maintenanceAdmin";
 const HEURE = 3600_000;
 const depuis = (h: number) => new Date(Date.now() - h * HEURE).toISOString();
 
-type Db = ReturnType<typeof authAdmin>;
+type BaseD1 = { prepare(sql: string): { bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> } } };
 
-async function compterSur(db: Db, table: string, colonne: string, heures: number): Promise<number | null> {
-  try {
-    const { count, error } = await db.from(table).select("*", { count: "exact", head: true }).gte(colonne, depuis(heures));
-    if (error) throw error;
-    return count ?? 0;
-  } catch { return null; }
+type Liaisons = {
+  DATAPARL_SERVICES?: BaseD1;
+  DATAPARL_ACCOUNTS?: BaseD1;
+};
+
+async function liaisons(): Promise<{ services: BaseD1; comptes: BaseD1 }> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: Liaisons };
+  const services = env.DATAPARL_SERVICES;
+  const comptes = env.DATAPARL_ACCOUNTS;
+  if (!services) throw new Error("liaison DATAPARL_SERVICES absente du worker (wrangler.jsonc)");
+  if (!comptes) throw new Error("liaison DATAPARL_ACCOUNTS absente du worker (wrangler.jsonc)");
+  return { services, comptes };
 }
 
-async function compterFiltre(db: Db, table: string, filtre: Record<string, unknown>): Promise<number | null> {
+async function baseServices(): Promise<BaseD1> { return (await liaisons()).services; }
+async function baseComptes(): Promise<BaseD1> { return (await liaisons()).comptes; }
+
+async function compter(base: Promise<BaseD1>, sql: string, params: unknown[]): Promise<number | null> {
   try {
-    let q = db.from(table).select("*", { count: "exact", head: true });
-    for (const [c, v] of Object.entries(filtre)) q = q.eq(c, v);
-    const { count, error } = await q;
-    if (error) throw error;
-    return count ?? 0;
+    const r = await (await base).prepare(sql).bind(...params).all<{ n: number }>();
+    return (r.results ?? [])[0]?.n ?? 0;
   } catch { return null; }
 }
 
@@ -97,28 +111,28 @@ async function xAbonnes(): Promise<number | null> {
 export type Stats = Awaited<ReturnType<typeof collecterStats>>;
 
 export async function collecterStats() {
-  const auth = authAdmin();
-  const data = dataAdmin() as unknown as Db;
+  const services = baseServices();
+  const comptes = baseComptes();
 
   const [pagesJour, pagesVeille, pagesSemaine, dlJour, dlSemaine, chatJour, chatErreurs, nouveauxJour, nouveauxSemaine, actifsJour, contactJour, deblocJour, newsletterConf, alertesActives, oppositions, waActifs, assocEnCours, assocVerifiees, telegram, bsky1, bsky2, x, buffer, etat] = await Promise.all([
-    compterSur(auth, "pages_vues", "le", 24),
-    (async () => { try { const { count } = await auth.from("pages_vues").select("*", { count: "exact", head: true }).gte("le", depuis(48)).lt("le", depuis(24)); return count ?? null; } catch { return null; } })(),
-    compterSur(auth, "pages_vues", "le", 7 * 24),
-    compterSur(data, "telechargements", "cree_le", 24),
-    compterSur(data, "telechargements", "cree_le", 7 * 24),
-    compterSur(data, "chat_logs", "created_at", 24),
-    compterFiltre(data, "chat_logs", { statut: "erreur_moteur" }),
-    compterSur(auth, "comptes_utilisateurs", "created_at", 24),
-    compterSur(auth, "comptes_utilisateurs", "created_at", 7 * 24),
-    (async () => { try { const { count } = await auth.from("comptes_utilisateurs").select("*", { count: "exact", head: true }).gte("last_sign_in_at", depuis(24)); return count ?? null; } catch { return null; } })(),
-    compterSur(auth, "contact_messages", "created_at", 24),
-    compterSur(auth, "deblocages", "created_at", 24),
-    compterFiltre(auth, "newsletter_subscribers", { confirmed: true }),
-    compterFiltre(auth, "alert_subscriptions", { active: true }),
-    compterFiltre(auth, "opposition_emails", {}),
-    compterFiltre(auth, "wa_abonnes", { actif: true }),
-    (async () => { try { const { count, error } = await auth.from("associations_fiches").select("*", { count: "exact", head: true }).in("statut", ["attente_email", "a_traiter", "piece_jointe", "gele"]); if (error) throw error; return count ?? null; } catch { return null; } })(),
-    (async () => { try { const { count, error } = await auth.from("associations_fiches").select("*", { count: "exact", head: true }).eq("statut", "verifie"); if (error) throw error; return count ?? null; } catch { return null; } })(),
+    compter(services, "SELECT COUNT(*) AS n FROM pages_vues WHERE le >= ?", [depuis(24)]),
+    compter(services, "SELECT COUNT(*) AS n FROM pages_vues WHERE le >= ? AND le < ?", [depuis(48), depuis(24)]),
+    compter(services, "SELECT COUNT(*) AS n FROM pages_vues WHERE le >= ?", [depuis(7 * 24)]),
+    Promise.resolve(null),
+    Promise.resolve(null),
+    compter(services, "SELECT COUNT(*) AS n FROM assistant_logs WHERE cree_le >= ?", [depuis(24)]),
+    compter(services, "SELECT COUNT(*) AS n FROM assistant_logs WHERE statut = 'erreur'", []),
+    compter(comptes, "SELECT COUNT(*) AS n FROM comptes_utilisateurs WHERE created_at >= ?", [depuis(24)]),
+    compter(comptes, "SELECT COUNT(*) AS n FROM comptes_utilisateurs WHERE created_at >= ?", [depuis(7 * 24)]),
+    compter(comptes, "SELECT COUNT(*) AS n FROM comptes_utilisateurs WHERE last_sign_in_at >= ?", [depuis(24)]),
+    compter(services, "SELECT COUNT(*) AS n FROM contact_messages WHERE created_at >= ?", [depuis(24)]),
+    compter(services, "SELECT COUNT(*) AS n FROM deblocages WHERE cree_le >= ?", [depuis(24)]),
+    compter(services, "SELECT COUNT(*) AS n FROM newsletter_subscribers WHERE confirmed = 1", []),
+    compter(services, "SELECT COUNT(*) AS n FROM alert_subscriptions WHERE active = 1", []),
+    compter(services, "SELECT COUNT(*) AS n FROM opposition_emails", []),
+    compter(services, "SELECT COUNT(*) AS n FROM wa_abonnes WHERE actif = 1", []),
+    compter(services, "SELECT COUNT(*) AS n FROM associations_fiches WHERE statut IN ('attente_email', 'a_traiter', 'piece_jointe', 'gele')", []),
+    compter(services, "SELECT COUNT(*) AS n FROM associations_fiches WHERE statut = 'verifie'", []),
     telegramAbonnes(),
     bluesky("dataparl.fr"),
     bluesky("jobs.dataparl.fr"),
@@ -130,9 +144,9 @@ export async function collecterStats() {
   // Top pages 24 h (échantillon de 2000 vues maximum, suffisant pour un jour).
   let top: { chemin: string; vues: number }[] = [];
   try {
-    const { data: lignes } = await auth.from("pages_vues").select("chemin").gte("le", depuis(24)).limit(2000);
+    const r = await (await services).prepare("SELECT chemin FROM pages_vues WHERE le >= ? LIMIT 2000").bind(depuis(24)).all<{ chemin: string }>();
     const compte = new Map<string, number>();
-    for (const l of (lignes ?? []) as { chemin: string }[]) compte.set(l.chemin, (compte.get(l.chemin) ?? 0) + 1);
+    for (const l of r.results ?? []) compte.set(l.chemin, (compte.get(l.chemin) ?? 0) + 1);
     top = [...compte.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([chemin, vues]) => ({ chemin, vues }));
   } catch { top = []; }
 
