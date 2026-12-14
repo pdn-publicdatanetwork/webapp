@@ -1,0 +1,462 @@
+[
+  {
+    "nom": "activite_connexions",
+    "tranches": 1,
+    "lignes": 1245
+  },
+  {
+    "nom": "admin_audit",
+    "tranches": 1,
+    "lignes": 610
+  },
+  {
+    "nom": "admin_otp_attempts",
+    "tranches": 1,
+    "lignes": 296
+  },
+  {
+    "nom": "admin_totp_secrets",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "admin_users",
+    "tranches": 1,
+    "lignes": 1
+  },
+  {
+    "nom": "alert_sends",
+    "tranches": 1,
+    "lignes": 172
+  },
+  {
+    "nom": "alert_subscriptions",
+    "tranches": 1,
+    "lignes": 7
+  },
+  {
+    "nom": "api_ip_usage",
+    "tranches": 1,
+    "lignes": 2
+  },
+  {
+    "nom": "api_journal",
+    "tranches": 1,
+    "lignes": 98
+  },
+  {
+    "nom": "api_keys",
+    "tranches": 1,
+    "lignes": 7
+  },
+  {
+    "nom": "api_usage",
+    "tranches": 1,
+    "lignes": 6
+  },
+  {
+    "nom": "assistant_config",
+    "tranches": 1,
+    "lignes": 1
+  },
+  {
+    "nom": "assistant_logs",
+    "tranches": 1,
+    "lignes": 16
+  },
+  {
+    "nom": "associations_fiches",
+    "tranches": 1,
+    "lignes": 7
+  },
+  {
+    "nom": "associations_journal",
+    "tranches": 1,
+    "lignes": 36
+  },
+  {
+    "nom": "associations_pieces",
+    "tranches": 1,
+    "lignes": 3
+  },
+  {
+    "nom": "audit_comptes",
+    "tranches": 1,
+    "lignes": 215
+  },
+  {
+    "nom": "auth.identities",
+    "tranches": 2,
+    "lignes": 180
+  },
+  {
+    "nom": "auth.users",
+    "tranches": 4,
+    "lignes": 191
+  },
+  {
+    "nom": "bienvenues_envoyees",
+    "tranches": 1,
+    "lignes": 18
+  },
+  {
+    "nom": "campaign_sends",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "cgu_acceptees",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "chaine_sends",
+    "tranches": 1,
+    "lignes": 51
+  },
+  {
+    "nom": "ci_jeton_journal",
+    "tranches": 5,
+    "lignes": 718
+  },
+  {
+    "nom": "ci_secrets",
+    "tranches": 1,
+    "lignes": 16
+  },
+  {
+    "nom": "collab_declarations",
+    "tranches": 1,
+    "lignes": 23
+  },
+  {
+    "nom": "communication_consents_history",
+    "tranches": 1,
+    "lignes": 80
+  },
+  {
+    "nom": "communication_preferences",
+    "tranches": 1,
+    "lignes": 8
+  },
+  {
+    "nom": "communication_tokens",
+    "tranches": 1,
+    "lignes": 8
+  },
+  {
+    "nom": "communiques",
+    "tranches": 1,
+    "lignes": 1
+  },
+  {
+    "nom": "comptes_suspects",
+    "tranches": 1,
+    "lignes": 2
+  },
+  {
+    "nom": "contact_macros",
+    "tranches": 1,
+    "lignes": 5
+  },
+  {
+    "nom": "contact_messages",
+    "tranches": 1,
+    "lignes": 4
+  },
+  {
+    "nom": "contact_pieces",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "contact_tickets",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "crm_contacts",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "data.chat_logs",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "data.comptes_utilisateurs",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "data.contenu_pages",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "data.cv_imports",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "data.debug_logs",
+    "tranches": 1,
+    "lignes": 3
+  },
+  {
+    "nom": "data.depots_fichiers",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "data.mouvements_par_jour",
+    "tranches": 2,
+    "lignes": 3633
+  },
+  {
+    "nom": "data.presse_abonnements",
+    "tranches": 1,
+    "lignes": 1
+  },
+  {
+    "nom": "data.presse_communiques",
+    "tranches": 1,
+    "lignes": 3
+  },
+  {
+    "nom": "data.presse_consultations",
+    "tranches": 1,
+    "lignes": 31
+  },
+  {
+    "nom": "data.presse_envois",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "data.presse_reprises",
+    "tranches": 1,
+    "lignes": 1
+  },
+  {
+    "nom": "data.sheets_publication",
+    "tranches": 1,
+    "lignes": 3
+  },
+  {
+    "nom": "data.stats_annuelles",
+    "tranches": 1,
+    "lignes": 20
+  },
+  {
+    "nom": "data.stats_durees",
+    "tranches": 1,
+    "lignes": 3
+  },
+  {
+    "nom": "data.stats_elus",
+    "tranches": 1,
+    "lignes": 999
+  },
+  {
+    "nom": "data.stats_fenetre_12m",
+    "tranches": 1,
+    "lignes": 3
+  },
+  {
+    "nom": "data.stats_mixite_annuelle",
+    "tranches": 1,
+    "lignes": 20
+  },
+  {
+    "nom": "data.stats_turnover_elus",
+    "tranches": 1,
+    "lignes": 999
+  },
+  {
+    "nom": "data.survey_reponses",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "data.telechargements",
+    "tranches": 1,
+    "lignes": 5
+  },
+  {
+    "nom": "dataform_evenements",
+    "tranches": 1,
+    "lignes": 130
+  },
+  {
+    "nom": "deblocages",
+    "tranches": 1,
+    "lignes": 1504
+  },
+  {
+    "nom": "email_events",
+    "tranches": 4,
+    "lignes": 637
+  },
+  {
+    "nom": "emails",
+    "tranches": 41,
+    "lignes": 43
+  },
+  {
+    "nom": "emails_secondaires",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "envois",
+    "tranches": 1,
+    "lignes": 1
+  },
+  {
+    "nom": "envois_destinataires",
+    "tranches": 1,
+    "lignes": 4
+  },
+  {
+    "nom": "job_offers",
+    "tranches": 1,
+    "lignes": 14
+  },
+  {
+    "nom": "journal_connexions",
+    "tranches": 1,
+    "lignes": 1473
+  },
+  {
+    "nom": "journal_liens_connexion",
+    "tranches": 1,
+    "lignes": 67
+  },
+  {
+    "nom": "liens",
+    "tranches": 1,
+    "lignes": 8
+  },
+  {
+    "nom": "mail_campaigns",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "maintenance_etat",
+    "tranches": 1,
+    "lignes": 1
+  },
+  {
+    "nom": "maintenance_prevenus",
+    "tranches": 1,
+    "lignes": 10
+  },
+  {
+    "nom": "newsletter_subscribers",
+    "tranches": 1,
+    "lignes": 8
+  },
+  {
+    "nom": "opposition_emails",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "pages_etat",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "pages_vues",
+    "tranches": 9,
+    "lignes": 10162
+  },
+  {
+    "nom": "passkey_defis",
+    "tranches": 1,
+    "lignes": 1
+  },
+  {
+    "nom": "passkeys",
+    "tranches": 1,
+    "lignes": 3
+  },
+  {
+    "nom": "presse_contacts",
+    "tranches": 1,
+    "lignes": 21
+  },
+  {
+    "nom": "previsions_snapshots",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "profiles",
+    "tranches": 1,
+    "lignes": 27
+  },
+  {
+    "nom": "pub_demandes",
+    "tranches": 1,
+    "lignes": 1641
+  },
+  {
+    "nom": "pub_rappels",
+    "tranches": 1,
+    "lignes": 1511
+  },
+  {
+    "nom": "pub_saisies",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "recherches_logs",
+    "tranches": 1,
+    "lignes": 120
+  },
+  {
+    "nom": "site_parametres",
+    "tranches": 1,
+    "lignes": 1
+  },
+  {
+    "nom": "staff",
+    "tranches": 1,
+    "lignes": 3
+  },
+  {
+    "nom": "staff_permissions",
+    "tranches": 1,
+    "lignes": 0
+  },
+  {
+    "nom": "survey_reponses",
+    "tranches": 1,
+    "lignes": 82
+  },
+  {
+    "nom": "tendances_pins",
+    "tranches": 1,
+    "lignes": 4
+  },
+  {
+    "nom": "vues_anonymes",
+    "tranches": 51,
+    "lignes": 38231
+  },
+  {
+    "nom": "vues_reseaux",
+    "tranches": 29,
+    "lignes": 27604
+  },
+  {
+    "nom": "wa_abonnes",
+    "tranches": 1,
+    "lignes": 0
+  }
+]
