@@ -1,3 +1,4 @@
+successfully downloaded text file (SHA: 25381d1dbe7f5f4b859bb5c1015beeda8410dc40)
 name: Deploy Cloudflare Workers
 
 # Mode « domaine » one-shot : workflow_dispatch avec l'input « domaine », ou
@@ -329,16 +330,23 @@ jobs:
         run: |
           set -o pipefail
           npx --yes wrangler deploy 2>&1 | tee deploy.log
-      # Secrets du worker presse (SUPABASE_URL, SUPABASE_ANON_KEY, RESEND_API_KEY) posés via l'API Workers,
-      # depuis les variables de build cloudflare_build_vars_presse (ci_secrets via la route ci-jeton).
-      # Aucune valeur dans le repo. Les secrets persistent d'un déploiement à l'autre.
+      # Secrets du worker presse poses via l'API Workers depuis les secrets et variables
+      # GitHub natifs du depot. Correctif du 14/12 (fin du verdict rouge permanent, revue
+      # P2) : SUPABASE_URL et SUPABASE_ANON_KEY sont FACULTATIFS tant que la derniere
+      # dependance Storage n'est pas basculee sur R2 (chantier P1 photos de profils) :
+      # absents, le secret existant du worker est conserve (wrangler deploy ne supprime
+      # jamais les secrets). RESEND_API_KEY suit la meme regle : pose si le secret GitHub
+      # PRESSE_RESEND_API_KEY est present (la rotation a venir sera appliquee au worker
+      # au prochain deploiement), conservation du secret existant sinon. Une pose
+      # demandee qui echoue (HTTP != 2xx) reste bloquante. Trace dans secrets.log,
+      # desormais joint aussi au verdict OK.
       - name: Secrets worker presse
         run: |
           pose() {
             nom="$1"; valeur="$2"
             if [ -z "$valeur" ]; then
-              echo "variable $nom absente cote ci_secrets" | tee -a secrets.log >&2
-              exit 1
+              echo "variable $nom absente cote GitHub : secret existant du worker conserve" | tee -a secrets.log
+              return 0
             fi
             code=$(curl -sS -o /tmp/secret.json -w '%{http_code}' -X PUT \
               "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/dataparl-presse/secrets" \
@@ -349,7 +357,7 @@ jobs:
               cat /tmp/secret.json 2>/dev/null | tee -a secrets.log >&2 || true
               exit 1
             fi
-            echo "secret $nom pose sur dataparl-presse"
+            echo "secret $nom pose sur dataparl-presse" | tee -a secrets.log
           }
           pose SUPABASE_URL "$SUPABASE_URL"
           pose SUPABASE_ANON_KEY "$SUPABASE_ANON_KEY"
@@ -363,6 +371,7 @@ jobs:
           printf "DEPLOY PRESSE : " > verdict.txt
           if [ "$JOB_STATUS" = "success" ]; then
             echo "OK" >> verdict.txt
+            cat secrets.log 2>/dev/null >> verdict.txt || true
           else
             echo "ECHEC" >> verdict.txt
             cat deploy.log 2>/dev/null >> verdict.txt || echo "(log illisible)" >> verdict.txt
