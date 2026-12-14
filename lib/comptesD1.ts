@@ -55,6 +55,17 @@ export async function compteD1ParEmail(email: string): Promise<CompteD1 | null> 
   return (reponse.results ?? [])[0] ?? null;
 }
 
+// Lecture par identifiant (les notifications de sécurité reçoivent le
+// user_id de la session, pas l'adresse).
+export async function compteD1ParId(id: string): Promise<CompteD1 | null> {
+  const d1 = await base();
+  const reponse = await d1
+    .prepare("SELECT " + CHAMPS + " FROM comptes WHERE id = ? LIMIT 1")
+    .bind(id)
+    .all<CompteD1>();
+  return (reponse.results ?? [])[0] ?? null;
+}
+
 // Création d'un compte (nouvel arrivant) : uuid frais, les uuids historiques
 // étant importés à l'identique. La course concurrentielle (double soumission
 // de la porte) se résout par ON CONFLICT DO NOTHING puis relecture : la

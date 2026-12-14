@@ -2,7 +2,8 @@ import "server-only";
 import { IP_QUOTA_JOUR } from "./apiKeys";
 import { SITE_URL } from "./env";
 import { expedier, esc } from "./mail";
-import { authAdmin } from "./supabaseAdmin";
+import { baseServices } from "./communicationD1";
+import { compteD1ParId } from "./comptesD1";
 
 // Notifications de sécurité : chaque changement sensible du compte déclenche
 // un e-mail à la personne, depuis securite@dataparl.fr (les clés API depuis
@@ -43,15 +44,20 @@ type MessageSecurite = {
 // 24 h, habille du gabarit et n'envoie jamais de lien de saisie d'identifiants.
 export async function notifierSecurite(userId: string, m: MessageSecurite): Promise<void> {
   try {
-    const { data } = await authAdmin().auth.admin.getUserById(userId);
-    const email = data?.user?.email;
+    const compte = await compteD1ParId(userId);
+    const email = compte?.email;
     if (!email) return;
-    const db = authAdmin();
-    const { count } = await db.from("emails").select("id", { count: "exact", head: true })
-      .eq("to_addr", email).eq("subject", m.sujet)
-      .gte("created_at", new Date(Date.now() - 86400_000).toISOString());
-    if ((count ?? 0) > 0) return;
-    const prenom = (((data?.user?.user_metadata ?? {}) as { prenom?: string }).prenom ?? "").trim();
+    // Anti-doublon 24 h : même objet jamais renvoyé à la même adresse (les
+    // lignes récentes de « emails » sont au format ISO UTC de emailsD1, les
+    // historiques en format Postgres +00:00 : le préfixe de date domine la
+    // comparaison lexicographique dans les deux cas).
+    const d1 = await baseServices();
+    const dejaVu = await d1
+      .prepare("SELECT COUNT(*) AS n FROM emails WHERE to_addr = ? AND subject = ? AND created_at >= ?")
+      .bind(email, m.sujet, new Date(Date.now() - 86400_000).toISOString())
+      .all<{ n: number }>();
+    if (Number((dejaVu.results ?? [])[0]?.n ?? 0) > 0) return;
+    const prenom = (compte?.prenom ?? "").trim();
     const p = prenom ? prenom.charAt(0).toUpperCase() + prenom.slice(1) : "";
     const bonjourHtml = p ? `<p style="margin:0 0 16px">Bonjour ${esc(p)},</p>` : "<p style=\"margin:0 0 16px\">Bonjour,</p>";
     await expedier({
