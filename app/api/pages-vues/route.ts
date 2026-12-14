@@ -1,15 +1,35 @@
 import { NextResponse } from "next/server";
 import { utilisateur } from "@/lib/userAuth";
-import { authAdmin } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
 
 // Enregistre une page vue d'un compte connecté (appelé par PageTrace).
-// Route seule ; l'IP et la page d'origine (page précédente interne ou
-// referer externe) sont enregistrées ; purge automatique au-delà de 90 jours.
+// P0 du 14/12/2026 : l'écriture passait par le REST du projet Supabase auth
+// (402 depuis le 11/12) : plus aucune page vue n'était enregistrée depuis le
+// 11/12. Écrit maintenant dans la table pages_vues de la base D1
+// dataparl-services (liaison DATAPARL_SERVICES, mêmes conventions que
+// lib/emailsD1.ts). Route seule ; l'IP et la page d'origine (page précédente
+// interne ou referer externe) sont enregistrées ; purge automatique
+// au-delà de 90 jours.
 
 const CHEMIN = /^\/[a-z0-9/_-]*$/i;
 const ORIGINE = /^(https?:\/\/[a-z0-9:./?=&%#_-]{1,300}|\/[a-z0-9/_-]{0,299})$/i;
+
+type LiaisonServices = {
+  DATAPARL_SERVICES?: {
+    prepare(sql: string): {
+      bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> };
+    };
+  };
+};
+
+async function base(): Promise<NonNullable<LiaisonServices["DATAPARL_SERVICES"]>> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: LiaisonServices };
+  const d1 = env.DATAPARL_SERVICES;
+  if (!d1) throw new Error("pages-vues : liaison DATAPARL_SERVICES absente du worker (wrangler.jsonc)");
+  return d1;
+}
 
 export async function POST(req: Request) {
   const user = await utilisateur(req);
@@ -26,12 +46,17 @@ export async function POST(req: Request) {
   const origine = corps.origine && ORIGINE.test(corps.origine) ? corps.origine.slice(0, 300) : null;
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
 
-  const db = authAdmin();
-  const { error } = await db.from("pages_vues").insert({ user_id: user.id, chemin, origine, ip });
-  if (error) return NextResponse.json({ error: "insertion_impossible" }, { status: 500 });
+  const d1 = await base();
+  await d1
+    .prepare("INSERT INTO pages_vues (user_id, chemin, le, ip, origine) VALUES (?, ?, ?, ?, ?)")
+    .bind(user.id, chemin, new Date().toISOString(), ip, origine)
+    .all();
 
   // Purge : au-delà de 90 jours, effacé (peu coûteux, exécuté à chaque page vue).
-  await db.from("pages_vues").delete().lt("le", new Date(Date.now() - 90 * 86400_000).toISOString());
+  await d1
+    .prepare("DELETE FROM pages_vues WHERE le < ?")
+    .bind(new Date(Date.now() - 90 * 86400_000).toISOString())
+    .all();
 
   return NextResponse.json({ ok: true });
 }
