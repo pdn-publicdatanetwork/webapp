@@ -568,25 +568,6 @@ header.site.entete-principale .logo, header.site.entete-principale .logo-marque 
   .entete-principale .barre-header .recherche-globale .raccourci { display: none; }
 }
 
-/* Crayon d'édition directe sur le site public (équipe connectée) */
-.crayon { position: fixed; left: 16px; bottom: 16px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-size: 1.1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(7, 26, 65, .18); z-index: 70; }
-.crayon:hover { border-color: var(--bleu); box-shadow: 0 4px 16px rgba(7, 26, 65, .28); }
-.crayon-voile { position: fixed; inset: 0; background: rgba(7, 26, 65, .45); z-index: 80; display: flex; align-items: flex-start; justify-content: center; padding: 5vh 16px 16px; overflow-y: auto; }
-.crayon-fenetre { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: 100%; max-width: 720px; box-shadow: 0 20px 50px rgba(7, 26, 65, .3); }
-.crayon-titre { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.crayon-code { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; }
-.crayon-code input { font-size: 1.3rem; letter-spacing: .3em; width: 150px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
-.crayon-barre { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
-.crayon-barre button { min-width: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; font-size: .95rem; }
-.crayon-barre button:hover { border-color: var(--bleu); color: var(--bleu); }
-.crayon-editeur { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 14px 16px; min-height: 220px; max-height: 46vh; overflow-y: auto; }
-.crayon-editeur:focus { outline: 2px solid var(--bleu); outline-offset: 1px; }
-.crayon-editeur h3 { margin: .6em 0 .3em; }
-.crayon-editeur ul { padding-left: 1.3em; }
-.crayon-options { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 12px 0 0; }
-.crayon-source input { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin-left: 6px; }
-.crayon-actions { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
-
 /* Bouton « revenir en haut » : flèche fixe sur le côté, après défilement */
 .retour-haut { position: fixed; right: 16px; bottom: 16px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--bleu); font-size: 1.2rem; line-height: 1; cursor: pointer; display: none; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(7, 26, 65, .18); z-index: 70; }
 .retour-haut[data-visible] { display: inline-flex; }

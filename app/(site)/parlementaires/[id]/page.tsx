@@ -5,7 +5,6 @@ import ListeMouvements from "@/app/_components/ListeMouvements";
 import Partage from "@/app/_components/Partage";
 import Photo from "@/app/_components/Photo";
 import PubGoogle from "@/app/_components/PubGoogle";
-import CrayonEdition from "@/app/_components/CrayonEdition";
 import { eluDepuisFiche, eluDepuisId, equipe, lienOfficiel, mouvementsElu, statsElu } from "@/lib/elus";
 import { contactsElu, permanencesElu } from "@/lib/coordonnees";
 import OngletsFiche from "@/app/_components/OngletsFiche";
@@ -699,7 +698,6 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
             texte={`${nom} : son équipe de collaborateurs, ses arrivées et ses départs, sur DataParl'`} />
         </div>
       </div>
-      <CrayonEdition personneId={f.personne_id} nom={nom} />
 
       <div className="grille-fiche">
         <div className="col-principale">

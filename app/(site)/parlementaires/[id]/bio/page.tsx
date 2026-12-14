@@ -10,7 +10,6 @@ import { assainirHtml, estHtml } from "@/lib/htmlBio";
 import { editionsManuelles } from "@/lib/editionsManuelles";
 import { pubActive } from "@/lib/deblocage";
 import BioComplete from "./BioComplete";
-import CrayonEdition from "@/app/_components/CrayonEdition";
 import BlocRetenir from "@/app/_components/BlocRetenir";
 
 export const revalidate = 86400;
@@ -157,7 +156,6 @@ export default async function Bio({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(fil).replace(/</g, "\\u003c") }} />
       <p className="meta" style={{ marginTop: 0 }}><a href={ficheUrl}>← Fiche de {nom}</a></p>
-      <CrayonEdition personneId={f.personne_id} nom={nom} />
       <div className="entete-elu">
         <Photo chambre={f.chambre} slug={f.slug} src={f.photo_url} nom={nom} />
         <div>
