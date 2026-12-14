@@ -210,7 +210,7 @@ export async function majCrm(
   if (!EMAIL_RE.test(e)) return { ok: false, erreur: "adresse e-mail invalide" };
   if (statut && !CRM_STATUTS.includes(statut)) return { ok: false, erreur: "statut inconnu" };
   const d1 = (await liaisons()).services;
-  const existanteR = await sel<{ statut: string; tags: string | null; note: string | null }>(Promise.resolve(d1), "SELECT statut, tags, note FROM crm_contacts WHERE email = ? LIMIT 1", [e]);
+  const existanteR = await sel<{ statut: string; tags: string | null; note: string | null; cree_le: string }>(Promise.resolve(d1), "SELECT statut, tags, note, cree_le FROM crm_contacts WHERE email = ? LIMIT 1", [e]);
   const existante = existanteR[0];
   const nouveauStatut = statut !== undefined ? statut : existante?.statut ?? "nouveau";
   const nouveauxTags = tags !== undefined
