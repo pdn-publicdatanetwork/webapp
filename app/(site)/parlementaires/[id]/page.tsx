@@ -7,7 +7,10 @@ import Photo from "@/app/_components/Photo";
 import PubGoogle from "@/app/_components/PubGoogle";
 import CrayonEdition from "@/app/_components/CrayonEdition";
 import { eluDepuisFiche, eluDepuisId, equipe, lienOfficiel, mouvementsElu, statsElu } from "@/lib/elus";
-import { permanencesElu, reseauxElu, sitesElu } from "@/lib/coordonnees";
+import { contactsElu, permanencesElu } from "@/lib/coordonnees";
+import OngletsFiche from "@/app/_components/OngletsFiche";
+import CoordonneeProtegee from "@/app/_components/CoordonneeProtegee";
+import BadgeSource from "@/app/_components/BadgeSource";
 import { NOTES_COLLAB, SourcesNoteCollab } from "@/lib/notesCollab";
 import { FONCTIONS_SOCIETES } from "@/lib/exclusions";
 import { CODE_CHAMBRE, CREDIT, photoAbsolue, urlLicence } from "@/lib/media";
@@ -132,15 +135,40 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
     // Table ministres absente ou vide tant que la migration n'est pas passée : fiche intacte.
     fonctionsGouvernement(f.personne_id).catch(() => []),
   ]);
-  // Coordonnées publiques confirmées (annuaire du 11/12/2026) : comptes
-  // réseaux sociaux, site internet et permanences de terrain. Tables
-  // absentes ou vides : mêmes garde-fous que fonctionsGouvernement, la
-  // fiche reste intacte.
-  const [reseaux, sites, permanences] = await Promise.all([
-    reseauxElu(f.chambre, f.elu_id).catch(() => []),
-    sitesElu(f.chambre, f.elu_id).catch(() => []),
+  // Coordonnées publiques confirmées (référentiel unifié du 14/12/2026,
+  // annuaire du 11/12/2026) : courriels, téléphones, formulaires, sites,
+  // réseaux sociaux et permanences. Tables absentes ou vides : mêmes
+  // garde-fous que fonctionsGouvernement, la fiche reste intacte. Les
+  // valeurs protégées (e-mails, téléphones) ne transitent jamais par ici :
+  // elles vivent dans parlementaires_contacts_valeurs, hors de la couche de
+  // lecture publique, et ne sont servies que par /api/coordonnees.
+  const [contacts, permanences] = await Promise.all([
+    contactsElu(f.chambre, f.elu_id).catch(() => []),
     permanencesElu(f.chambre, f.elu_id).catch(() => []),
   ]);
+
+  // Groupes de coordonnées pour la fiche. Les courriels institutionnels
+  // (publiés par la chambre) priment dans la carte de contact ; à défaut,
+  // le premier courriel recensé. Même logique pour le téléphone de permanence.
+  const courriels = contacts.filter((c) => c.type === "email");
+  const telephones = contacts.filter((c) => c.type === "telephone" || c.type === "fax");
+  const formulaires = contacts.filter((c) => c.type === "formulaire");
+  const sitesWeb = contacts.filter((c) => c.type === "site_web");
+  const reseaux = contacts.filter((c) => c.type === "reseau_social");
+  const courrielPrincipal = courriels.find((c) => c.source_type === "institutionnelle") ?? courriels[0] ?? null;
+  const telephonePrincipal = telephones.find((c) => (c.libelle ?? "").startsWith("Permanence")) ?? telephones[0] ?? null;
+  // Domaine affiché d'une URL (https://www.mathildepanot.fr -> mathildepanot.fr).
+  const domaineDe = (u: string | null): string => {
+    try {
+      return new URL(u ?? "").hostname.replace(/^www\./, "");
+    } catch {
+      return u ?? "";
+    }
+  };
+  // Commissions et délégations en cours : informations institutionnelles.
+  const organesEnCours = f.actif
+    ? fusionner(appartenances.filter((a) => a.chambre === f.chambre && a.type !== "groupe" && !a.fin))
+    : [];
   // Plusieurs comptes sur une même plateforme (mandat, campagne) : la
   // plateforme suffit pour le premier, les suivants portent le type de
   // compte en précision pour rester distinguables.
@@ -228,10 +256,17 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
     ...gouvernement.map((g) => ({ mandat: null, gouvern: g })),
   ].sort((a, b) => (b.mandat?.debut ?? b.gouvern!.debut ?? "").localeCompare(a.mandat?.debut ?? a.gouvern?.debut ?? ""));
 
+  // sameAs enrichi (SEO) : fiche officielle, sites et réseaux sociaux confirmés.
+  const liensSameAs = [
+    f.url_officielle,
+    ...sitesWeb.map((s) => s.valeur_publique),
+    ...reseaux.map((r) => r.valeur_publique),
+  ].filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, 10);
+
   const jsonLd = {
     "@context": "https://schema.org", "@type": "Person", name: nom, givenName: f.prenom, familyName: f.nom,
     image: (f.photo_url && photoAbsolue(f.chambre, f.slug, 400)) || undefined, url: `https://www.dataparl.fr/parlementaires/${f.slug}`,
-    jobTitle: f.actif ? titre(f) : undefined, sameAs: f.url_officielle ? [f.url_officielle] : undefined,
+    jobTitle: f.actif ? titre(f) : undefined, sameAs: liensSameAs.length > 0 ? liensSameAs : undefined,
     memberOf: f.actif ? { "@type": "GovernmentOrganization", name: CHAMBRE_LONG[f.chambre] } : undefined,
   };
   const filAriane = {
@@ -258,13 +293,204 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
   // affiché sous la photo plutôt qu'en pleine zone de texte.
   const imgCredit = `${codePhoto}/${f.slug}_${codePhoto}_200.png`;
 
+
+  // ── Panneaux de la fiche (onglets, refonte du 14/12/2026) ────────────────
+  // Les données publiques restent rendues par le serveur pour les quatre
+  // onglets ; sans JavaScript tout reste visible. Les valeurs protégées ne
+  // passent jamais ici : CoordonneeProtegee va les chercher via l'API.
+
+  const leLa = f.civilite === "Mme" ? "l'élue" : "l'élu";
+
+  const panneauContacts = contacts.length === 0 && permanences.length === 0 ? (
+    <>
+      <h2>Contacter {leLa}</h2>
+      <p className="meta">Aucune coordonnée publique confirmée n'est recensée pour ce mandat.</p>
+    </>
+  ) : (
+    <>
+      <h2>Contacter {leLa}</h2>
+      <p className="lead">
+        Coordonnées professionnelles publiques associées au mandat de {nom}. Seules les coordonnées
+        confirmées (institutionnelles ou sources concordantes) sont affichées ; les e-mails et les
+        téléphones sont protégés par un compte gratuit et une vérification anti-robot.
+      </p>
+
+      {courriels.length > 0 && (
+        <section aria-labelledby="titre-courriels">
+          <h3 id="titre-courriels">Adresse{courriels.length > 1 ? "s" : ""} e-mail</h3>
+          {courriels.map((c) => (
+            <CoordonneeProtegee
+              key={c.id}
+              contact={{ id: c.id, type: c.type, libelle: c.libelle || "Adresse e-mail", sourceNom: c.source_nom, sourceUrl: c.source_url }}
+              origine={c.source_type}
+            />
+          ))}
+        </section>
+      )}
+
+      {telephones.length > 0 && (
+        <section aria-labelledby="titre-telephones">
+          <h3 id="titre-telephones">Téléphone{telephones.length > 1 ? "s" : ""}</h3>
+          <p className="meta">
+            Les numéros ne sont jamais affichés sur DataParl&apos; : la vérification ouvre la page
+            qui publie la coordonnée.
+          </p>
+          {telephones.map((c) => (
+            <CoordonneeProtegee
+              key={c.id}
+              contact={{ id: c.id, type: c.type, libelle: c.libelle || "Téléphone", sourceNom: c.source_nom, sourceUrl: c.source_url }}
+              origine={c.source_type}
+            />
+          ))}
+        </section>
+      )}
+
+      {formulaires.length > 0 && (
+        <section>
+          <h3>Formulaires de contact</h3>
+          <ul className="liens-coordonnees">
+            {formulaires.map((c) => (
+              <li key={c.id}>
+                <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{domaineDe(c.valeur_publique)}</a>
+                <BadgeSource origine={c.source_type} compact />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {sitesWeb.length > 0 && (
+        <section>
+          <h3>Sites internet</h3>
+          <ul className="liens-coordonnees">
+            {sitesWeb.map((c) => (
+              <li key={c.id}>
+                <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{domaineDe(c.valeur_publique)}</a>
+                {c.libelle && <span className="meta">, {c.libelle.toLowerCase()}</span>}
+                <BadgeSource origine={c.source_type} compact />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {reseaux.length > 0 && (
+        <section>
+          <h3>Réseaux sociaux</h3>
+          <ul className="puces-reseaux">
+            {reseaux.map((c, i) => {
+              const suffixe = reseaux.findIndex((x) => x.plateforme === c.plateforme) < i
+                ? ` (${typeCompteCourt(c.libelle ?? "") || c.plateforme})`
+                : "";
+              return (
+                <li key={c.id}>
+                  <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{c.plateforme}{suffixe}</a>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {permanences.length > 0 && (
+        <section>
+          <h3>Permanences parlementaires</h3>
+          <ul className="adresses-permanences">
+            {permanences.map((m, i) => (
+              <li key={i}>
+                {m.adresse}{m.code_postal || m.ville ? `, ${m.code_postal ?? ""} ${m.ville ?? ""}`.replace("  ", " ").trimEnd() : ""}
+                {m.intitule === "Adresse postale" && <span className="meta">, adresse postale</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="meta"><a href="/parlementaires/map">Carte des permanences parlementaires</a></p>
+        </section>
+      )}
+
+      <details className="a-propos-sources">
+        <summary>À propos de ces informations</summary>
+        <p className="meta">
+          Les informations institutionnelles (mandats, commissions, groupes, coordonnées officielles)
+          sont publiées par l&apos;Assemblée nationale, le Sénat ou le Parlement européen. Celles
+          marquées Σ sont recensées par DataParl&apos; dans des sources publiques distinctes, avec
+          leur origine indiquée sur chaque ligne. Les analyses VigiParl&apos;, MixiParl&apos; et les
+          mouvements de collaborateurs sont calculées par DataParl&apos;.
+        </p>
+      </details>
+      <p className="meta"><a href="/contact">Signaler une information incorrecte ou obsolète</a></p>
+    </>
+  );
+
+  // Carte latérale « Contacter » : l'essentiel sous la main, l'exhaustif dans
+  // l'onglet Contacts. Liseré jaune : la couleur de la charte distingue la
+  // collecte complémentaire de DataParl' sans introduire de nouvelle couleur.
+  const carteContacter = courrielPrincipal || telephonePrincipal || sitesWeb.length > 0 || reseaux.length > 0 || permanences.length > 0 || formulaires.length > 0 ? (
+    <section className="carte-contacter" aria-labelledby="titre-contacter">
+      <h2 id="titre-contacter">Contacter {leLa}</h2>
+      {courrielPrincipal && (
+        <CoordonneeProtegee
+          compact
+          contact={{ id: courrielPrincipal.id, type: courrielPrincipal.type, libelle: "Adresse e-mail", sourceNom: courrielPrincipal.source_nom, sourceUrl: courrielPrincipal.source_url }}
+          origine={courrielPrincipal.source_type}
+        />
+      )}
+      {telephonePrincipal && (
+        <CoordonneeProtegee
+          compact
+          contact={{
+            id: telephonePrincipal.id,
+            type: telephonePrincipal.type,
+            libelle: (telephonePrincipal.libelle ?? "").startsWith("Permanence") ? "Téléphone de permanence" : "Téléphone",
+            sourceNom: telephonePrincipal.source_nom,
+            sourceUrl: telephonePrincipal.source_url,
+          }}
+          origine={telephonePrincipal.source_type}
+        />
+      )}
+      {sitesWeb.length > 0 && (
+        <p className="ligne-site">
+          {sitesWeb.slice(0, 2).map((c) => (
+            <span key={c.id}>
+              <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{domaineDe(c.valeur_publique)}</a>{" "}
+            </span>
+          ))}
+        </p>
+      )}
+      {reseaux.length > 0 && (
+        <ul className="puces-reseaux">
+          {reseaux.slice(0, 6).map((c) => (
+            <li key={c.id}>
+              <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{c.plateforme}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {permanences.length > 0 && (
+        <p className="permanence-apercu">
+          {permanences[0].adresse}
+          {permanences[0].ville ? `, ${permanences[0].ville}` : ""}
+          {permanences.length > 1 && (
+            <span className="meta">, {permanences.length - 1} autre{permanences.length > 2 ? "s" : ""} adresse{permanences.length > 2 ? "s" : ""}</span>
+          )}
+        </p>
+      )}
+      <p className="meta note-protection">
+        E-mails et téléphones protégés : compte gratuit et vérification anti-robot, quotas
+        appliqués. Les numéros restent sur le site qui les publie.
+      </p>
+      <p className="meta pied-contacter">
+        <a href="#contacts">Toutes les coordonnées</a>, <a href="/contact">signaler une erreur</a>
+      </p>
+    </section>
+  ) : null;
+
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(filAriane).replace(/</g, "\\u003c") }} />
       {jsonLdPhoto && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdPhoto).replace(/</g, "\\u003c") }} />}
-      <div className="entete-elu">
-        <figure className="photo-col">
+            <div className="entete-elu">
+<figure className="photo-col">
           <Photo chambre={f.chambre} slug={f.slug} src={f.photo_url} nom={nom} />
           {photoPourLicence && (
             <figcaption>
@@ -288,13 +514,6 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
           )}
           <ul className="liens-secondaires">
             {f.url_officielle && <li><a href={f.url_officielle}>Fiche officielle</a></li>}
-            {sites.map((s) => <li key={`site-${s.domaine}`}><a href={s.url}>{s.domaine}</a></li>)}
-            {reseaux.map((r, i) => {
-              const suffixe = reseaux.findIndex((x) => x.plateforme === r.plateforme) < i
-                ? ` (${typeCompteCourt(r.type_compte) || r.identifiant})`
-                : "";
-              return <li key={`reseau-${i}`}><a href={r.url}>{r.plateforme}{suffixe}</a></li>;
-            })}
             {hrefDepartement(f.departement || f.circonscription, slugDepartement) && (
               <li><a href={hrefDepartement(f.departement || f.circonscription, slugDepartement)!}>Élus de {f.departement || f.circonscription}</a></li>
             )}
@@ -311,14 +530,17 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
 
       <div className="grille-fiche">
         <div className="col-principale">
-        <p className="lead" style={{ marginBottom: 0 }}>
+          <OngletsFiche
+            panneaux={{
+              vue: (
+                <>
+                  <p className="lead" style={{ marginBottom: 0 }}>
           {nom}, {f.actif ? titre(f).toLowerCase() : `${ancien(f).toLowerCase()} ${titre(f).toLowerCase()}`}
           {f.circonscription && f.chambre !== "europarl" ? ` pour ${ordinaux(f.circonscription)}` : ""}
           {f.actif && f.groupe ? ` (groupe ${f.groupe})` : ""} : ici se trouvent son équipe de collaborateurs
           parlementaires, ses mandats et commissions et les mouvements de son cabinet.
         </p>
-
-        <div className="chiffres fiche">
+                  <div className="chiffres fiche">
           {stats && <>
             {f.chambre === "europarl" && !stats.premier_depart ? (
               <div>
@@ -344,7 +566,51 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
           )}
         </div>
 
-        <h2>Parcours parlementaire et gouvernemental</h2>
+                  <section className="info-institutionnelles" aria-labelledby="titre-informations">
+                    <h2 id="titre-informations">Informations institutionnelles <BadgeSource origine="institutionnelle" /></h2>
+                    <dl>
+                      <div className="ligne-repere"><dt>Chambre</dt><dd>{CHAMBRE_LONG[f.chambre]}</dd></div>
+                      {periodeAffichee && <div className="ligne-repere"><dt>Mandat</dt><dd>{periodeAffichee}</dd></div>}
+                      {dernierGroupe && (
+                        <div className="ligne-repere">
+                          <dt>{f.actif ? "Groupe" : "Dernier groupe"}</dt>
+                          <dd>{dernierGroupe.sigle || dernierGroupe.libelle}</dd>
+                        </div>
+                      )}
+                      {organesEnCours.length > 0 && (
+                        <div className="ligne-repere ligne-organes">
+                          <dt>Commission{organesEnCours.length > 1 ? "s" : ""} en cours</dt>
+                          <dd><ListeOrganes items={organesEnCours} /></dd>
+                        </div>
+                      )}
+                    </dl>
+                    {f.url_officielle && (
+                      <p className="meta">
+                        <a href={f.url_officielle} target="_blank" rel="noopener noreferrer">Consulter la source officielle ↗</a>
+                      </p>
+                    )}
+                  </section>
+
+                  <h2>Parcours</h2>
+                  {resumeFiche && <p>{resumeFiche}.</p>}
+                  <p className="meta"><a href="#parcours">Tout le parcours parlementaire et gouvernemental</a></p>
+
+                  <h2>Collaborateurs</h2>
+                  <p>
+                    {f.actif && collabs.length > 0
+                      ? `${collabs.length} collaborateur${collabs.length > 1 ? "s" : ""} dans l'équipe actuelle, ${nbCollabs} recensé${nbCollabs > 1 ? "s" : ""}${depuis ? ` depuis ${depuis.slice(0, 4)}` : ""}.`
+                      : nbCollabs > 0
+                        ? `Mandat terminé : ${nbCollabs} collaborateur${nbCollabs > 1 ? "s" : ""} recensé${nbCollabs > 1 ? "s" : ""} sur l'ensemble du mandat.`
+                        : "Aucun collaborateur recensé pour ce parlementaire."}{" "}
+                    <a href="#collaborateurs">Voir l&apos;équipe et les mouvements</a>
+                  </p>
+
+                  <PubGoogle />
+                </>
+              ),
+              parcours: (
+                <>
+                  <h2>Parcours parlementaire et gouvernemental</h2>
         <ol className="parcours parcours-notice">
           {chrono.map(({ mandat: m, gouvern: g }, i) => {
             if (g) {
@@ -430,25 +696,11 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
           })}
         </ol>
         {chrono.length === 0 && <p className="meta">Mandats non disponibles.</p>}
-
-        {permanences.length > 0 && (
-          <>
-            <h2>Permanences</h2>
-            <ul className="adresses-permanences">
-              {permanences.map((m, i) => (
-                <li key={i}>
-                  {m.adresse}{m.code_postal || m.ville ? `, ${m.code_postal ?? ""} ${m.ville ?? ""}`.replace("  ", " ").trimEnd() : ""}
-                  {m.intitule === "Adresse postale" && <span className="meta">, adresse postale</span>}
-                </li>
-              ))}
-            </ul>
-            <p className="meta" style={{ margin: "8px 0 24px" }}>
-              <a href="/parlementaires/map">Carte des permanences parlementaires</a>
-            </p>
-          </>
-        )}
-
-        {commeCollab && (
+                </>
+              ),
+              collaborateurs: (
+                <>
+                  {commeCollab && (
           <p className="card" style={{ maxWidth: "none" }}>
             Avant ou après ses mandats, {nom} figure aussi sur les listes de collaborateurs parlementaires
             ({commeCollab.chambres.split(" ").map((c) => CHAMBRE_LONG[c]).join(", ")}, {commeCollab.premiere_date.slice(0, 4)}
@@ -458,7 +710,7 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
           </p>
         )}
 
-        <h2 id="collaborateurs">Collaborateurs</h2>
+                  <h2 id="collaborateurs">Collaborateurs</h2>
         {f.actif ? (
           <>
             <h3>Équipe parlementaire actuelle</h3>
@@ -508,10 +760,16 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
             </>
           )}
         </p>
-        <PubGoogle />
+                </>
+              ),
+              contacts: panneauContacts,
+            }}
+          />
         </div>
 
-        <aside className="fiche-repere" aria-labelledby="titre-repere">
+        <aside className="col-laterale">
+          {carteContacter}
+          <section className="fiche-repere" aria-labelledby="titre-repere">
           <h2 id="titre-repere">Repères</h2>
           {resumeFiche && <p className="lead resume-repere">{resumeFiche}</p>}
           <dl>
@@ -522,6 +780,7 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
               </div>
             ))}
           </dl>
+          </section>
         </aside>
       </div>
     </>
