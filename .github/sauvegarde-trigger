@@ -1,1 +1,1 @@
-test 2 du 14/12/2026 (tour 12) : apres correction du flag --location ; export attendu en echec tant que le jeton dedie D1 Edit + R2 Edit n'est pas pose en secret CLOUDFLARE_API_TOKEN_BACKUP
+relance du 14/12/2026 (tour 12) : deploiement du fix journal-connexion + test 3 de la chaine de sauvegarde (export attendu en echec tant que le jeton dedie n'est pas pose en CLOUDFLARE_API_TOKEN_BACKUP)
