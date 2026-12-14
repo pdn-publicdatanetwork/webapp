@@ -1,0 +1,147 @@
+name: Sauvegarde D1 vers R2
+
+# P0 de la revue du 14/12/2026 : sauvegarde quotidienne des 3 bases D1 metier
+# (dataparl-data, dataparl-accounts, dataparl-services) vers le bucket R2
+# dataparl-sauvegardes-d1, avec restauration TESTEE a chaque run : la base
+# ephemere dataparl-restauration-test est recreee, le dump de dataparl-data y
+# est importe, et les comptages de lignes table par table (plus le nombre de
+# vues) sont compares a la source. Verdict poste dans l'issue #174, meme
+# convention que le deploiement (prefixe SAUVEGARDE D1).
+#
+# Declencheurs :
+# - cron 10h00 UTC (apres les collectes du matin : AN/Senat 03h47, JORF 06h30,
+#   Parlement europeen 07h17, gouvernement 08h30 UTC) ;
+# - push touchant le marqueur .github/sauvegarde-trigger (test manuel, meme
+#   convention que .github/domaine-trigger) ;
+# - workflow_dispatch.
+#
+# Jeton : CLOUDFLARE_API_TOKEN_WWW (celui du deploiement). S'il manque un droit
+# (export D1, creation de la base de test, R2), creer un jeton dedie, le poser
+# en secret CLOUDFLARE_API_TOKEN_BACKUP et remplacer la reference dans env:.
+#
+# Conservation : 30 jours de versions (cles previsibles <date>/<base>__<date>
+# .sql.gz, purges au-dela de 30 jours). La base de test ne contient jamais de
+# donnee unique : elle est recreee integralement a chaque run.
+
+on:
+  schedule:
+    - cron: "0 10 * * *"
+  push:
+    branches: [main]
+    paths: [".github/sauvegarde-trigger"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: sauvegarde-d1
+  cancel-in-progress: false
+
+jobs:
+  sauvegarde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_WWW }}
+      BUCKET: dataparl-sauvegardes-d1
+      TEST_DB: dataparl-restauration-test
+      BASES: "dataparl-data dataparl-accounts dataparl-services"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Preparation (wrangler isole, bucket R2)
+        run: |
+          set -euo pipefail
+          echo "SAUVEGARDE D1" > etapes.log
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "declenchement manuel : $(cat .github/sauvegarde-trigger 2>/dev/null || echo marqueur)" >> etapes.log
+          else
+            echo "declenchement : ${{ github.event_name }} $(date -u '+%F %T UTC')" >> etapes.log
+          fi
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+            echo "ERREUR : secret CLOUDFLARE_API_TOKEN_WWW ou variable CLOUDFLARE_ACCOUNT_ID absent." | tee -a etapes.log >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/wr" && cd "$RUNNER_TEMP/wr"
+          npm install --silent wrangler@4
+          echo "WR_BIN=$RUNNER_TEMP/wr/node_modules/.bin/wrangler" >> "$GITHUB_ENV"
+          cd "$GITHUB_WORKSPACE"
+          # Bucket cree une seule fois avec ancrage Europe (idempotent ensuite)
+          "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" r2 bucket create "$BUCKET" --location-hint=eeur 2>&1 | tee -a etapes.log || echo "(bucket deja present)" | tee -a etapes.log
+      - name: Export des 3 bases vers R2
+        run: |
+          set -euo pipefail
+          DATE=$(date -u +%F)
+          mkdir -p dumps
+          for base in $BASES; do
+            echo "- export $base" >> etapes.log
+            "$WR_BIN" d1 export "$base" --remote --output "dumps/${base}__${DATE}.sql" 2>&1 | tee -a etapes.log
+            gzip "dumps/${base}__${DATE}.sql"
+            "$WR_BIN" r2 object put "$BUCKET/${DATE}/${base}__${DATE}.sql.gz" --file "dumps/${base}__${DATE}.sql.gz" 2>&1 | tee -a etapes.log
+            echo "  depose : ${DATE}/${base}__${DATE}.sql.gz ($(du -h "dumps/${base}__${DATE}.sql.gz" | cut -f1))" >> etapes.log
+          done
+          echo "DATE=${DATE}" >> "$GITHUB_ENV"
+      - name: Restauration testee (dataparl-data complet)
+        run: |
+          set -euo pipefail
+          echo "- restauration testee sur $TEST_DB (base ephemere recreee)" >> etapes.log
+          "$WR_BIN" d1 delete "$TEST_DB" --skip-confirmation >> etapes.log 2>&1 || echo "  (base absente, creation directe)" >> etapes.log
+          "$WR_BIN" d1 create "$TEST_DB" 2>&1 | tee -a etapes.log
+          gunzip -c "dumps/dataparl-data__${DATE}.sql.gz" > restauration.sql
+          echo "  import du dump ($(du -h restauration.sql | cut -f1))..." >> etapes.log
+          if ! "$WR_BIN" d1 execute "$TEST_DB" --remote --file restauration.sql -y > import.log 2>&1; then
+            tail -40 import.log >> etapes.log
+            echo "  import en echec" | tee -a etapes.log >&2
+            exit 1
+          fi
+          echo "  import termine" >> etapes.log
+          echo "- comparaison des comptages" >> etapes.log
+          "$WR_BIN" d1 execute dataparl-data --remote --json --command "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name" > tables.json
+          ntables=$(jq '.[0].results | length' tables.json)
+          ok=1
+          while read -r t; do
+            s=$("$WR_BIN" d1 execute dataparl-data --remote --json --command "SELECT count(*) AS n FROM \"$t\"" | jq '.[0].results[0].n')
+            r=$("$WR_BIN" d1 execute "$TEST_DB" --remote --json --command "SELECT count(*) AS n FROM \"$t\"" | jq '.[0].results[0].n')
+            if [ "$s" != "$r" ]; then
+              echo "  ECART $t : source=$s restaure=$r" | tee -a etapes.log
+              ok=0
+            fi
+          done < <(jq -r '.[0].results[].name' tables.json)
+          sv=$("$WR_BIN" d1 execute dataparl-data --remote --json --command "SELECT count(*) AS n FROM sqlite_master WHERE type='view'" | jq '.[0].results[0].n')
+          rv=$("$WR_BIN" d1 execute "$TEST_DB" --remote --json --command "SELECT count(*) AS n FROM sqlite_master WHERE type='view'" | jq '.[0].results[0].n')
+          if [ "$sv" != "$rv" ]; then
+            echo "  ECART vues : source=$sv restaure=$rv" | tee -a etapes.log
+            ok=0
+          fi
+          if [ "$ok" != 1 ]; then echo "restauration : ecarts constates" >&2; exit 1; fi
+          echo "  OK : $ntables tables et $sv vues, comptages identiques" >> etapes.log
+      - name: Purge des versions de plus de 30 jours
+        run: |
+          set -uo pipefail
+          echo "- purge des versions de plus de 30 jours" >> etapes.log
+          for i in $(seq 31 40); do
+            anc=$(date -u -d "$i days ago" +%F)
+            for base in $BASES; do
+              "$WR_BIN" r2 object delete "$BUCKET/${anc}/${base}__${anc}.sql.gz" --force >/dev/null 2>&1 || true
+            done
+          done
+      - name: Verdict
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          printf "SAUVEGARDE D1 : " > verdict.txt
+          if [ "$JOB_STATUS" = "success" ]; then
+            echo "OK" >> verdict.txt
+            cat etapes.log 2>/dev/null >> verdict.txt || true
+          else
+            echo "ECHEC" >> verdict.txt
+            cat etapes.log 2>/dev/null >> verdict.txt || true
+            echo ' ``` ' >> verdict.txt
+            tail -c 20000 import.log 2>/dev/null >> verdict.txt || true
+            echo ' ``` ' >> verdict.txt
+          fi
+          gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
