@@ -104,13 +104,40 @@ jobs:
         # ignorait la session (retour immédiat de la porte, jamais
         # connecté). Ce step remet les vrais noms. DEPLOY_CIBLE=cloudflare
         # réactive aussi l alias firebase-admin vers le shim Cloudflare.
+        # Tour 9 (nuit du 14/12) : vérification bloquante des variables dont
+        # l absence casse la prod en silence (AUTH_FIREBASE : connexion
+        # morte ; TURNSTILE_SITEKEY : formulaire contact « anti-robot
+        # échouée » ; DEPLOY_CIBLE : shim firebase-admin inactif), tolérance
+        # aux valeurs collées « NOM=VALEUR », et trace des variables (toutes
+        # publiques) dans le verdict OK pour ne plus dépendre d un
+        # déploiement muet.
         run: |
           pose() {
             v=$(printf '%s' "$2" | tr -d '\r\n')
+            case "$v" in [A-Za-z_]*=*) v=${v#*=} ;; esac
             if [ -n "$v" ]; then
               echo "$1=$v" >> "$GITHUB_ENV"
             fi
           }
+          brut() { printf '%s' "$1" | tr -d '\r\n'; }
+          AUTH_FB=$(brut "${V_AUTH_FB:-}")
+          case "$AUTH_FB" in [A-Za-z_]*=*) AUTH_FB=${AUTH_FB#*=} ;; esac
+          if [ "$AUTH_FB" != "1" ]; then
+            echo "ERREUR : variable GitHub WWW_NEXT_PUBLIC_AUTH_FIREBASE vaut « ${V_AUTH_FB:-absente} » (attendu exactement : 1). La porte Firebase serait compilée à faux : connexion impossible sur my/www et formulaire contact cassé. Corriger dans Settings > Secrets and variables > Actions > Variables du dépôt." >&2
+            exit 1
+          fi
+          TURNSTILE_KEY=$(brut "${V_TURNSTILE:-}")
+          case "$TURNSTILE_KEY" in [A-Za-z_]*=*) TURNSTILE_KEY=${TURNSTILE_KEY#*=} ;; esac
+          if [ -z "$TURNSTILE_KEY" ]; then
+            echo "ERREUR : variable GitHub WWW_NEXT_PUBLIC_TURNSTILE_SITEKEY absente : le widget anti-robot ne rendrait pas de jeton (formulaire contact cassé). Corriger dans Settings > Secrets and variables > Actions > Variables du dépôt." >&2
+            exit 1
+          fi
+          CIBLE=$(brut "${V_DEPLOY_CIBLE:-}")
+          case "$CIBLE" in [A-Za-z_]*=*) CIBLE=${CIBLE#*=} ;; esac
+          if [ "$CIBLE" != "cloudflare" ]; then
+            echo "ERREUR : variable GitHub WWW_DEPLOY_CIBLE vaut « ${V_DEPLOY_CIBLE:-absente} » (attendu : cloudflare). Sans elle, l alias firebase-admin vers le shim Cloudflare ne s active pas au build et la vérification des jetons de session échoue en production." >&2
+            exit 1
+          fi
           pose DEPLOY_CIBLE "$V_DEPLOY_CIBLE"
           pose NEXT_PUBLIC_CLARITY_ID "$V_CLARITY"
           pose NEXT_PUBLIC_LIENS_BASE "$V_LIENS"
@@ -120,7 +147,8 @@ jobs:
           pose NEXT_PUBLIC_APPLIXIR_API_KEY "$V_APPLIXIR"
           pose NEXT_PUBLIC_TURNSTILE_SITEKEY "$V_TURNSTILE"
           pose NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY "$V_STRIPE"
-          echo "vars OK" >> etapes.log
+          st() { [ -n "$(brut "${1:-}")" ] && printf 'posée' || printf 'ABSENTE'; }
+          echo "vars OK : AUTH_FIREBASE=$AUTH_FB, DEPLOY_CIBLE=$CIBLE, TURNSTILE=$(st "$TURNSTILE_KEY"), SENTRY=$(st "${V_SENTRY:-}"), CLARITY=$(st "${V_CLARITY:-}"), LIENS=$(st "${V_LIENS:-}"), MEDIA=$(st "${V_MEDIA:-}"), APPLIXIR=$(st "${V_APPLIXIR:-}"), STRIPE=$(st "${V_STRIPE:-}")" >> etapes.log
       - run: npm install --no-audit --no-fund
       - run: npm install --no-save --legacy-peer-deps @opennextjs/cloudflare@1.20.17 wrangler
       - name: Build OpenNext (www)
@@ -159,6 +187,7 @@ jobs:
           printf "DEPLOY WWW : " > verdict.txt
           if [ "$JOB_STATUS" = "success" ]; then
             echo "OK" >> verdict.txt
+            cat etapes.log 2>/dev/null >> verdict.txt || true
           else
             echo "ECHEC" >> verdict.txt
             : > comb.log
@@ -206,16 +235,28 @@ jobs:
           pose V_AUTH_FB "$V_AUTH_FB"
       - name: Variables publiques du build (V_* vers NEXT_PUBLIC_*)
         # Même correctif que le job www : remapper les V_* posés
-        # ci-dessus vers les noms attendus par le build Next.
+        # ci-dessus vers les noms attendus par le build Next, avec la même
+        # vérification bloquante de AUTH_FIREBASE (absence = connexion
+        # morte) et la même trace dans le verdict.
         run: |
           pose() {
             v=$(printf '%s' "$2" | tr -d '\r\n')
+            case "$v" in [A-Za-z_]*=*) v=${v#*=} ;; esac
             if [ -n "$v" ]; then
               echo "$1=$v" >> "$GITHUB_ENV"
             fi
           }
+          brut() { printf '%s' "$1" | tr -d '\r\n'; }
+          AUTH_FB=$(brut "${V_AUTH_FB:-}")
+          case "$AUTH_FB" in [A-Za-z_]*=*) AUTH_FB=${AUTH_FB#*=} ;; esac
+          if [ "$AUTH_FB" != "1" ]; then
+            echo "ERREUR : variable GitHub JOBS_NEXT_PUBLIC_AUTH_FIREBASE vaut « ${V_AUTH_FB:-absente} » (attendu exactement : 1)." >&2
+            exit 1
+          fi
           pose DEPLOY_CIBLE "$V_DEPLOY_CIBLE"
           pose NEXT_PUBLIC_AUTH_FIREBASE "$V_AUTH_FB"
+          echo "jetons OK" > etapes.log
+          echo "vars OK : AUTH_FIREBASE=$AUTH_FB, DEPLOY_CIBLE=$(brut "${V_DEPLOY_CIBLE:-}")" >> etapes.log
       - run: npm install --no-audit --no-fund
       - run: npm install --no-save --legacy-peer-deps @opennextjs/cloudflare@1.20.17 wrangler
       - name: Build OpenNext (jobs)
@@ -235,6 +276,7 @@ jobs:
           printf "DEPLOY JOBS : " > verdict.txt
           if [ "$JOB_STATUS" = "success" ]; then
             echo "OK" >> verdict.txt
+            cat etapes.log 2>/dev/null >> verdict.txt || true
           else
             echo "ECHEC" >> verdict.txt
             : > comb.log
