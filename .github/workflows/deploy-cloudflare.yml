@@ -104,8 +104,9 @@ jobs:
         # réactive aussi l alias firebase-admin vers le shim Cloudflare.
         run: |
           pose() {
-            if [ -n "$2" ]; then
-              echo "$1=$2" >> "$GITHUB_ENV"
+            v=$(printf '%s' "$2" | tr -d '\r\n')
+            if [ -n "$v" ]; then
+              echo "$1=$v" >> "$GITHUB_ENV"
             fi
           }
           pose DEPLOY_CIBLE "$V_DEPLOY_CIBLE"
@@ -204,8 +205,9 @@ jobs:
         # ci-dessus vers les noms attendus par le build Next.
         run: |
           pose() {
-            if [ -n "$2" ]; then
-              echo "$1=$2" >> "$GITHUB_ENV"
+            v=$(printf '%s' "$2" | tr -d '\r\n')
+            if [ -n "$v" ]; then
+              echo "$1=$v" >> "$GITHUB_ENV"
             fi
           }
           pose DEPLOY_CIBLE "$V_DEPLOY_CIBLE"
