@@ -1,4 +1,4 @@
-/* Fiche parlementaire « style notice » (gabarit validé).
+/* Fiche parlementaire « style notice » (gabarit validé, rendu v2 du 14/12).
    Feuille dédiée à la page /parlementaires/[id], importée par page.tsx.
    Uniquement des variables de la charte (globals.css) : rien d'inventé,
    compatible clair et sombre via prefers-color-scheme. */
@@ -72,20 +72,44 @@ ul.liens-secondaires a:focus-visible {
   color: var(--bleu);
 }
 
-/* Chiffres clés de la fiche : filet à gauche, sans carte. */
+/* Indicateurs VigiParl', MixiParl' et collaborateurs (v2) : trois cartes
+   égales sur une même ligne, chiffres en encre (la couleur n'apporte rien
+   ici, elle est réservée aux alertes), chaque carte cliquable vers sa page. */
 .chiffres.fiche {
-  gap: 14px 36px;
-  margin: 20px 0 30px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0 26px;
 }
-.chiffres.fiche div {
-  padding: 0 0 4px 14px;
-  border: 0;
-  border-left: 2px solid var(--line);
-  border-radius: 0;
-  background: transparent;
+.chiffres.fiche a.kpi {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
 }
-.chiffres.fiche strong {
-  font-size: 1.5rem;
+.chiffres.fiche a.kpi:hover,
+.chiffres.fiche a.kpi:focus-visible {
+  border-color: var(--bleu);
+}
+.chiffres.fiche a.kpi span {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.chiffres.fiche a.kpi strong {
+  font-size: 1.8rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.chiffres.fiche a.kpi small {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 /* Parcours « notice » : une entrée par mandat, libellé à gauche, période à droite. */
@@ -153,11 +177,12 @@ ol.parcours-notice .notice-suite {
   color: var(--ink);
 }
 
-/* Grille « notice » : colonne principale à gauche, encadré Repères à droite. */
+/* Grille « notice » (v2) : colonne principale souple, colonne de contact
+   resserrée entre 310 et 350 px, gouttière de 24 px. */
 .grille-fiche {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 350px);
+  gap: 24px;
   align-items: start;
   margin-top: 24px;
 }
@@ -165,15 +190,18 @@ ol.parcours-notice .notice-suite {
   .grille-fiche {
     grid-template-columns: 1fr;
   }
+  .chiffres.fiche a.kpi strong {
+    font-size: 1.5rem;
+  }
 }
 
-/* Encadré Repères : vraie carte de synthèse sobre, lignes dt/dd zébrées. */
+/* Encadré Repères : vraie carte de synthèse sobre, lignes dt/dd zébrées.
+   v2 : bordure fine, sans ombre prononcée. */
 .fiche-repere {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 20px 22px;
-  box-shadow: var(--shadow-sm);
 }
 .fiche-repere h2 {
   font-size: 1.05rem;
@@ -274,91 +302,176 @@ nav.onglets-fiche button.actif {
   align-items: start;
 }
 
-/* Carte « Contacter » : liseré jaune (signature de la collecte DataParl',
-   sans introduire de nouvelle couleur : jaune de la charte). */
+/* Carte « Contacter » (v2) : liseré jaune, bordure fine sans ombre,
+   informations regroupées par provenance plutôt que répétées par ligne.
+   Les explications de protection vivent dans le parcours de déverrouillage
+   (CoordonneeProtegee), pas dans la carte. */
 .carte-contacter {
   background: var(--card);
   border: 1px solid var(--line);
   border-top: 3px solid var(--jaune);
   border-radius: var(--radius-card);
-  padding: 20px 22px;
-  box-shadow: var(--shadow-sm);
+  padding: 18px 20px;
 }
 .carte-contacter h2 {
   font-size: 1.05rem;
-  margin: 0 0 10px;
+  margin: 0;
 }
-.carte-contacter .ligne-site {
-  margin: 10px 0 0;
-  font-size: 0.88rem;
+.groupe-source + .groupe-source {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
-.carte-contacter .permanence-apercu {
-  margin: 12px 0 0;
+.etiquette-source {
+  margin: 12px 0 2px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.etiquette-source.dp {
+  color: var(--ink);
+}
+.etiquette-source.dp::before {
+  content: "Σ";
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  margin-right: 6px;
+  border-radius: 4px;
+  background: var(--jaune);
+  color: var(--ink);
   font-size: 0.85rem;
-  line-height: 1.5;
+  font-weight: 700;
 }
-.carte-contacter .note-protection {
-  margin: 14px 0 0;
-  font-size: 0.76rem;
-  line-height: 1.5;
-}
-.carte-contacter .pied-contacter {
-  margin: 10px 0 0;
-  font-size: 0.8rem;
+.groupe-source:first-of-type .etiquette-source {
+  margin-top: 10px;
 }
 
-/* Ligne de coordonnée protégée : intitulé, valeur masquée ou révélée, actions. */
+/* Ligne de méthode de contact (v2) : icône homogène à gauche, intitulé et
+   détail à droite, cadenas en bout de ligne si protégé. */
+.ligne-methode {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 10px 0 0;
+}
+.icone-coord-frame {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--muted);
+}
+.icone-coord-frame.fin {
+  width: auto;
+  height: auto;
+  background: none;
+  border-radius: 0;
+  margin-left: auto;
+  color: var(--muted);
+}
+.icone-coord {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.texte-coordonnee {
+  flex: 1;
+  min-width: 0;
+}
+.texte-coordonnee strong {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.texte-coordonnee small {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.methode-contact {
+  margin-top: 10px;
+}
+.methode-contact + .methode-contact {
+  margin-top: 12px;
+}
+
+/* Coordonnée protégée (v2) : plus de valeur masquée en points, boutons
+   pleine largeur uniformes (bordure grise, survol bleu). */
 .ligne-coordonnee {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
+  margin-top: 10px;
 }
 .ligne-coordonnee:first-of-type {
-  padding-top: 4px;
-}
-.ligne-coordonnee:last-of-type {
-  border-bottom: 0;
-}
-.intitule-coordonnee {
-  margin: 0 0 5px;
-  font-size: 0.88rem;
-  font-weight: 500;
-  color: var(--ink);
-}
-.intitule-coordonnee .meta {
-  font-weight: 400;
-}
-.valeur-masquee {
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: 0.92rem;
-  letter-spacing: 1px;
+  margin-top: 0;
 }
 .valeur-devoilee {
-  margin: 0 0 8px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  border-radius: 6px;
   color: var(--ink);
-  font-weight: 500;
-  font-size: 0.95rem;
+  font-weight: 600;
+  font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
 .actions-coordonnee {
-  margin: 0;
-  font-size: 0.82rem;
+  margin: 8px 0 0;
 }
-.actions-coordonnee .btn.petit {
-  padding: 3px 11px;
-  font-size: 0.78rem;
+.actions-coordonnee.deux {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
-.actions-coordonnee .source-coordonnee {
+.bouton-coordonnee {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 37px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.bouton-coordonnee:hover,
+.bouton-coordonnee:focus-visible {
+  border-color: var(--bleu);
+  color: var(--bleu);
+}
+.source-coordonnee {
+  display: inline-block;
+  margin-top: 7px;
+  font-size: 0.75rem;
   color: var(--muted);
   text-decoration: none;
 }
-.actions-coordonnee .source-coordonnee:hover,
-.actions-coordonnee .source-coordonnee:focus-visible {
+.source-coordonnee:hover,
+.source-coordonnee:focus-visible {
   color: var(--bleu);
   text-decoration: underline;
 }
 .verification-turnstile {
-  margin: 6px 0 4px;
+  margin: 8px 0 4px;
 }
 .verification-turnstile .meta {
   margin: 8px 0 0;
@@ -373,7 +486,47 @@ nav.onglets-fiche button.actif {
   font-size: 0.8rem;
 }
 
-/* Pastilles réseaux (carte et onglet Contacts), même patron que les
+/* Sites et formulaires dans la carte : domaines en retrait du texte,
+   alignés sur les intitulés (30 px d'icône + 9 px d'écart). */
+ul.domaines-site {
+  list-style: none;
+  margin: 6px 0 0 39px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+ul.domaines-site a {
+  font-size: 0.82rem;
+  color: var(--bleu);
+  text-decoration: none;
+}
+ul.domaines-site a:hover,
+ul.domaines-site a:focus-visible {
+  text-decoration: underline;
+}
+.carte-contacter ul.puces-reseaux {
+  margin: 8px 0 0 39px;
+  gap: 5px;
+}
+.carte-contacter ul.puces-reseaux a {
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+}
+.lien-carte {
+  display: inline-block;
+  margin: 8px 0 0 39px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+.lien-carte:hover,
+.lien-carte:focus-visible {
+  color: var(--bleu);
+  text-decoration: underline;
+}
+
+/* Pastilles réseaux (onglet Contacts), même patron que les
    liens-secondaires de l'en-tête. */
 ul.puces-reseaux {
   display: flex;
@@ -449,14 +602,14 @@ ul.liens-coordonnees .meta {
   border-style: dashed;
 }
 
-/* Carte Informations institutionnelles (Vue d'ensemble). */
+/* Carte Informations institutionnelles (Vue d'ensemble). v2 : bordure
+   fine, sans ombre prononcée. */
 .info-institutionnelles {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 20px 22px;
   margin: 0 0 28px;
-  box-shadow: var(--shadow-sm);
 }
 .info-institutionnelles h2 {
   display: flex;

@@ -1,11 +1,14 @@
 "use client";
-// Parcours protégé d'une coordonnée de parlementaire (refonte du 14/12/2026).
-// Compte gratuit requis + Cloudflare Turnstile + quotas serveur
-// (/api/coordonnees). Deux comportements :
-// - courriel : l'adresse est révélée après vérification, avec copier et
-//   envoi ; elle n'est jamais dans le HTML ni l'hydratation de la page ;
+// Parcours protégé d'une coordonnée de parlementaire (refonte du 14/12/2026,
+// rendu v2 de la maquette). Compte gratuit requis + Cloudflare Turnstile +
+// quotas serveur (/api/coordonnees). Deux comportements :
+// - courriel : l'adresse est révélée après vérification, « Copier » et
+//   « Écrire » sur la même ligne ; elle n'est jamais dans le HTML ni
+//   l'hydratation de la page ;
 // - téléphone : le numéro n'est jamais envoyé au navigateur, la vérification
-//   ouvre la page qui le publie (mode redirection).
+//   ouvre la page qui le publie (mode redirection), via un seul bouton.
+// v2 : plus de valeur masquée en points, le cadenas et le bouton suffisent ;
+// les explications de protection vivent ici (états), pas dans la carte.
 //
 // Le widget Turnstile est celui du formulaire de contact (app/(forms)/contact) :
 // mêmes composants, même sitekey publique (NEXT_PUBLIC_TURNSTILE_SITEKEY).
@@ -24,6 +27,18 @@ export type ContactProtegeProps = {
   sourceNom: string | null;
   sourceUrl: string | null;
 };
+
+// Icônes homogènes (trait fin, currentColor) : courriel, téléphone, cadenas.
+const ICONE = {
+  mail: "M3 5h18v14H3Zm0 2 9 6 9-6",
+  phone: "M7 3H4a1 1 0 0 0-1 1c0 9 8 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2c-3-1-6-4-7-7l2-2-2-5Z",
+  lock: "M6 10h12v11H6ZM9 10V7a3 3 0 0 1 6 0v3M12 15v2",
+} as const;
+const Ic = ({ nom }: { nom: keyof typeof ICONE }) => (
+  <svg className="icone-coord" viewBox="0 0 24 24" aria-hidden="true">
+    <path d={ICONE[nom]} />
+  </svg>
+);
 
 export default function CoordonneeProtegee({ contact, origine, compact = false }: {
   contact: ContactProtegeProps;
@@ -103,58 +118,57 @@ export default function CoordonneeProtegee({ contact, origine, compact = false }
 
   return (
     <div className={"ligne-coordonnee" + (compact ? " compacte" : "")}>
-      <p className="intitule-coordonnee">
-        {contact.libelle}{" "}
-        <BadgeSource origine={origine} compact />
-        {contact.sourceNom && <span className="meta">, {contact.sourceNom}</span>}
+      <p className="ligne-methode">
+        <span className="icone-coord-frame" aria-hidden="true">
+          <Ic nom={estEmail ? "mail" : "phone"} />
+        </span>
+        <span className="texte-coordonnee">
+          <strong>
+            {contact.libelle}
+            {!compact && <> <BadgeSource origine={origine} compact /></>}
+          </strong>
+          {contact.sourceNom && <small>{contact.sourceNom}</small>}
+        </span>
+        {etat !== "devoile" && (
+          <span className="icone-coord-frame fin" aria-hidden="true">
+            <Ic nom="lock" />
+          </span>
+        )}
       </p>
       {etat === "devoile" && valeur ? (
         <>
           <p className="valeur-devoilee">{valeur}</p>
-          <p className="actions-coordonnee">
-            <button type="button" className="btn secondaire petit" onClick={copier}>
-              {copie ? "Copiée" : "Copier l'adresse"}
-            </button>{" "}
-            <a className="btn secondaire petit" href={"mailto:" + valeur}>
-              Envoyer un e-mail
-            </a>
-            {contact.sourceUrl && (
-              <>
-                {" "}
-                <a className="source-coordonnee" href={contact.sourceUrl} target="_blank" rel="noopener noreferrer">
-                  Source ↗
-                </a>
-              </>
-            )}
-          </p>
-        </>
-      ) : etat === "devoile" && urlSource ? (
-        <>
-          <p className="meta">La coordonnée reste sur le site qui la publie.</p>
-          <p className="actions-coordonnee">
-            <a className="btn secondaire petit" href={urlSource} target="_blank" rel="noopener noreferrer">
-              Consulter sur le site source ↗
+          <p className="actions-coordonnee deux">
+            <button type="button" className="bouton-coordonnee" onClick={copier}>
+              {copie ? "Copiée" : "Copier"}
+            </button>
+            <a className="bouton-coordonnee" href={"mailto:" + valeur}>
+              Écrire
             </a>
           </p>
-        </>
-      ) : (
-        <>
-          <p className="valeur-masquee" aria-hidden>
-            {estEmail ? "••••••@•••••••" : "•• •• •• •• ••"}
-          </p>
-          {etat === "verification" ? (
-            <div className="verification-turnstile">
-              <Turnstile jetonRecu={(j) => j && demander(j)} />
-              <p className="meta">Vérification anti-robot (Cloudflare Turnstile), requise à chaque nouvelle autorisation.</p>
-            </div>
-          ) : (
-            <p className="actions-coordonnee">
-              <button type="button" className="btn secondaire petit" onClick={() => demander()}>
-                {estEmail ? "Afficher l'adresse" : "Accéder à la coordonnée"}
-              </button>
-            </p>
+          {contact.sourceUrl && (
+            <a className="source-coordonnee" href={contact.sourceUrl} target="_blank" rel="noopener noreferrer">
+              Source : {contact.sourceNom || "site d'origine"}
+            </a>
           )}
         </>
+      ) : etat === "devoile" && urlSource ? (
+        <p className="actions-coordonnee">
+          <a className="bouton-coordonnee" href={urlSource} target="_blank" rel="noopener noreferrer">
+            Consulter le site source ↗
+          </a>
+        </p>
+      ) : etat === "verification" ? (
+        <div className="verification-turnstile">
+          <Turnstile jetonRecu={(j) => j && demander(j)} />
+          <p className="meta">Vérification anti-robot (Cloudflare Turnstile), requise à chaque nouvelle autorisation.</p>
+        </div>
+      ) : (
+        <p className="actions-coordonnee">
+          <button type="button" className="bouton-coordonnee" onClick={() => demander()}>
+            {estEmail ? "Afficher l'adresse e-mail" : "Consulter le téléphone"}
+          </button>
+        </p>
       )}
       {connecte === false && (
         <p className="meta connexion-requise">
