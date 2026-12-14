@@ -22,7 +22,7 @@
 .mention-carte:hover { background: var(--card-elevated); border-color: color-mix(in srgb, var(--ink) 20%, var(--line)); box-shadow: var(--shadow-md); }
 .mention-entete { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
 .mention-entete .meta { margin: 0; }
-.mention-media { font-size: .82rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.mention-media { font-size: .82rem; font-weight: 700; letter-spacing: .05em; color: var(--muted); }
 /* Logo du média : pastille aux couleurs de sa marque. Le masthead de L'Est
    Républicain est blanc, posé sur le rouge officiel du journal (#E2000B). */
 .mention-logo { display: inline-flex; align-items: center; height: 30px; padding: 0 9px; border-radius: var(--radius-btn); background: #E2000B; }

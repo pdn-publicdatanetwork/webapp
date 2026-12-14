@@ -9,6 +9,7 @@ import CrayonEdition from "@/app/_components/CrayonEdition";
 import { eluDepuisFiche, eluDepuisId, equipe, lienOfficiel, mouvementsElu, statsElu } from "@/lib/elus";
 import { contactsElu, permanencesElu } from "@/lib/coordonnees";
 import OngletsFiche from "@/app/_components/OngletsFiche";
+import BarreLateraleFiche from "@/app/_components/BarreLateraleFiche";
 import CoordonneeProtegee from "@/app/_components/CoordonneeProtegee";
 import BadgeSource from "@/app/_components/BadgeSource";
 import { NOTES_COLLAB, SourcesNoteCollab } from "@/lib/notesCollab";
@@ -74,9 +75,36 @@ const motifCourt = (m: string | null): string => {
 const P_GLOBE = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.6 4 5.6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.6-4-9s1.5-6.4 4-9Z";
 const P_MAIL = "M3 5h18v14H3Zm0 2 9 6 9-6";
 const P_PIN = "M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z";
+const P_LANDMARK = "M3 21h18M5 18h14M7 18v-6M12 18v-6M17 18v-6M3 9l9-6 9 6H3Z";
+const P_LOCK = "M6 10h12v11H6ZM9 10V7a3 3 0 0 1 6 0v3M12 15v2";
 const Svg = ({ d }: { d: string }) => (
   <svg className="icone-coord" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 );
+
+// Logos de marques des réseaux sociaux (v3) : tracés monochromes officiels
+// (X, Bluesky et Telegram repris de ReseauxSociaux.tsx), colorés par
+// currentColor, encre de la charte au repos, bleu interactif au survol. Les
+// noms des plateformes restent dans le HTML (span sr-only) pour les lecteurs
+// d'écran et le référencement ; pas d'approximation typographique.
+const LOGO_RESEAU: Record<string, string> = {
+  Facebook: '<path d="M24 12.1C24 5.4 18.6 0 12 0S0 5.4 0 12.1C0 18.2 4.4 23.2 10.1 24v-8.4h-3v-3.5h3V9.5c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9v2.2h3.3l-.5 3.5h-2.8V24C19.6 23.2 24 18.2 24 12.1z"/>',
+  X: '<path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.4l-5-7.5L5.2 22H2l8.2-9.4L.8 2h6.6l4.6 6.9L18.9 2Zm-1.1 18h1.7L6.5 4H4.7z"/>',
+  Instagram: '<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.6" cy="6.5" r="1.2"/>',
+  LinkedIn: '<path fill-rule="evenodd" d="M3 2h18a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm3 7v9h3V9H6Zm1.5-4A1.7 1.7 0 1 0 7.5 8a1.7 1.7 0 0 0 0-3Zm3.5 4v9h3v-4.9c0-2.4 3-2.6 3 0V18h3v-5.5c0-4-4.2-4.8-6-2.6V9Z"/>',
+  YouTube: '<path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8ZM9.6 15.6V8.4L15.8 12z"/>',
+  Bluesky: '<path d="M12 10.8C10.9 8.6 7.9 4.5 5.1 2.5 2.4.6 1.4 1 1 1.3.5 1.6.4 2.5.4 3c0 .6.3 5.5.5 6.2.7 2.6 3.2 3.5 5.6 3.2-3.5.5-6.6 1.8-2.5 6.4 4.5 4.7 6.2-1 8-4.4 1.8 3.4 3.5 9.1 8 4.4 4.1-4.6 1-5.9-2.5-6.4 2.4.3 4.9-.6 5.6-3.2.2-.7.5-5.6.5-6.2 0-.5-.1-1.4-.6-1.7-.4-.3-1.4-.7-4.1 1.2-2.8 2-5.8 6.1-6.9 8.3Z"/>',
+  TikTok: '<path d="M14 2h3c.4 3 2 4.8 5 5v3a9 9 0 0 1-5-1.8V16a6.5 6.5 0 1 1-6.5-6.5h1v3.2a3.3 3.3 0 1 0 2.5 3.2z"/>',
+  Threads: '<path d="M17.9 7.7c-.8-3.2-2.9-5-6.1-5C6.5 2.7 3.5 6.3 3.5 12s3.2 9.3 8.4 9.3c4.5 0 7.8-2.4 7.8-6 0-3.4-3-5.3-6.8-5.3-3.1 0-5.3 1.5-5.3 3.7 0 2.1 1.7 3.3 3.7 3.3 3.2 0 4.9-2.6 4.9-6.4 0-3.2-1.4-4.7-4.1-4.7-1.8 0-3 .8-3.7 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  Telegram: '<path d="M21.8 3.2 2.4 10.7c-1.3.5-1.3 1.2-.2 1.5l5 1.6 11.6-7.3c.5-.3 1-.1.6.2l-9.4 8.5-.4 5c.6 0 .8-.3 1.1-.6l2.4-2.3 5 3.7c.9.5 1.5.2 1.7-.9l3.3-15.5c.3-1.3-.5-1.8-1.3-1.4Z"/>',
+  Mastodon: '<path d="M480,173.59c0-104.13-68.26-134.65-68.26-134.65C377.3,23.15,318.2,16.5,256.8,16h-1.51c-61.4.5-120.46,7.15-154.88,22.94,0,0-68.27,30.52-68.27,134.65,0,23.85-.46,52.35.29,82.59C34.91,358,51.11,458.37,145.32,483.29c43.43,11.49,80.73,13.89,110.76,12.24,54.47-3,85-19.42,85-19.42l-1.79-39.5s-38.93,12.27-82.64,10.77c-43.31-1.48-89-4.67-96-57.81a108.44,108.44,0,0,1-1-14.9,558.91,558.91,0,0,0,96.39,12.85c32.95,1.51,63.84-1.93,95.22-5.67,60.18-7.18,112.58-44.24,119.16-78.09C480.84,250.42,480,173.59,480,173.59ZM399.46,307.75h-50V185.38c0-25.8-10.86-38.89-32.58-38.89-24,0-36.06,15.53-36.06,46.24v67H231.16v-67c0-30.71-12-46.24-36.06-46.24-21.72,0-32.58,13.09-32.58,38.89V307.75h-50V181.67q0-38.65,19.75-61.39c13.6-15.15,31.4-22.92,53.51-22.92,25.58,0,44.95,9.82,57.75,29.48L256,147.69l12.45-20.85c12.81-19.66,32.17-29.48,57.75-29.48,22.11,0,39.91,7.77,53.51,22.92Q399.5,143,399.46,181.67Z"/>',
+};
+const VIEWBOX_RESEAU: Record<string, string> = { Mastodon: "0 0 512 512" };
+const LogoOuNom = ({ plateforme }: { plateforme: string }) =>
+  LOGO_RESEAU[plateforme] ? (
+    <svg viewBox={VIEWBOX_RESEAU[plateforme] ?? "0 0 24 24"} aria-hidden="true" dangerouslySetInnerHTML={{ __html: LOGO_RESEAU[plateforme] }} />
+  ) : (
+    <span className="nom-reseau" aria-hidden="true">{plateforme}</span>
+  );
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const id = decodeURIComponent((await params).id);
@@ -350,6 +378,55 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
 
   const leLa = f.civilite === "Mme" ? "l'élue" : "l'élu";
 
+  // Onglet Contacts (v3) : coordonnées classées par provenance, comme dans la
+  // carte latérale, plutôt que par type : « Coordonnées institutionnelles »,
+  // « Recensé par DataParl' », puis permanences. La légende des sources et le
+  // signalement vivent dans la colonne latérale de cet onglet
+  // (BarreLateraleFiche), sans être répétés ici.
+  const contactsInstitution = contacts.filter((c) => c.source_type === "institutionnelle");
+  const contactsCollectes = contacts.filter((c) => c.source_type !== "institutionnelle");
+  const reseauxInstitution = reseaux.filter((c) => c.source_type === "institutionnelle");
+  const reseauxCollectes = reseaux.filter((c) => c.source_type !== "institutionnelle");
+  const libelleType = (c: (typeof contacts)[number]) =>
+    c.type === "email" ? "Adresse e-mail" : c.type === "fax" ? "Fax" : c.type === "telephone" ? "Téléphone"
+      : c.type === "formulaire" ? "Formulaire de contact" : c.type === "site_web" ? "Site internet" : c.plateforme || "Réseau social";
+  const ligneContact = (c: (typeof contacts)[number]) =>
+    c.type === "email" || c.type === "telephone" || c.type === "fax" ? (
+      <CoordonneeProtegee
+        key={c.id}
+        contact={{ id: c.id, type: c.type, libelle: c.libelle || libelleType(c), sourceNom: c.source_nom, sourceUrl: c.source_url }}
+        origine={c.source_type}
+      />
+    ) : c.type === "reseau_social" ? null : (
+      <p className="ligne-contact-libre" key={c.id}>
+        <strong>{libelleType(c)}</strong>{" "}
+        <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{domaineDe(c.valeur_publique)}</a>
+        <BadgeSource origine={c.source_type} compact />
+      </p>
+    );
+  const logosReseaux = (liste: typeof reseaux) => (
+    <ul className="logo-reseaux">
+      {liste.map((c, i) => {
+        // Plateforme normative d'affichage : la colonne est normalement
+        // renseignée pour un réseau social, le repli évite un « null » dans
+        // les attributs accessibles (title, aria-label) si elle ne l'est pas.
+        const nomPlateforme = c.plateforme ?? "Réseau social";
+        const suffixe = liste.findIndex((x) => x.plateforme === c.plateforme) < i
+          ? ` (${typeCompteCourt(c.libelle ?? "") || nomPlateforme})`
+          : "";
+        return (
+          <li key={c.id}>
+            <a className="logo-reseau" href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer"
+              title={nomPlateforme + suffixe} aria-label={`${nomPlateforme}${suffixe} de ${nom}`}>
+              <LogoOuNom plateforme={nomPlateforme} />
+              <span className="sr-only">{nomPlateforme}{suffixe}</span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   const panneauContacts = contacts.length === 0 && permanences.length === 0 ? (
     <>
       <h2>Contacter {leLa}</h2>
@@ -359,91 +436,44 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
     <>
       <h2>Contacter {leLa}</h2>
       <p className="lead">
-        Coordonnées professionnelles publiques associées au mandat de {nom}. Seules les coordonnées
-        confirmées (institutionnelles ou sources concordantes) sont affichées ; les e-mails et les
-        téléphones sont protégés par un compte gratuit et une vérification anti-robot.
+        Coordonnées professionnelles publiques associées au mandat de {nom}, classées selon leur
+        provenance. Seules les coordonnées confirmées (institutionnelles ou sources concordantes)
+        sont affichées ; les e-mails et les téléphones sont protégés par un compte gratuit et une
+        vérification anti-robot.
       </p>
 
-      {courriels.length > 0 && (
-        <section aria-labelledby="titre-courriels">
-          <h3 id="titre-courriels">Adresse{courriels.length > 1 ? "s" : ""} e-mail</h3>
-          {courriels.map((c) => (
-            <CoordonneeProtegee
-              key={c.id}
-              contact={{ id: c.id, type: c.type, libelle: c.libelle || "Adresse e-mail", sourceNom: c.source_nom, sourceUrl: c.source_url }}
-              origine={c.source_type}
-            />
-          ))}
+      {contactsInstitution.length > 0 && (
+        <section aria-labelledby="titre-coordonnees-institution">
+          <h3 id="titre-coordonnees-institution">Coordonnées institutionnelles</h3>
+          <p className="meta">Informations directement publiées par la chambre parlementaire.</p>
+          {contactsInstitution.map(ligneContact)}
+          {reseauxInstitution.length > 0 && (
+            <div>
+              <p className="ligne-contact-libre"><strong>Réseaux sociaux</strong></p>
+              {logosReseaux(reseauxInstitution)}
+            </div>
+          )}
         </section>
       )}
 
-      {telephones.length > 0 && (
-        <section aria-labelledby="titre-telephones">
-          <h3 id="titre-telephones">Téléphone{telephones.length > 1 ? "s" : ""}</h3>
-          <p className="meta">
-            Les numéros ne sont jamais affichés sur DataParl&apos; : la vérification ouvre la page
-            qui publie la coordonnée.
-          </p>
-          {telephones.map((c) => (
-            <CoordonneeProtegee
-              key={c.id}
-              contact={{ id: c.id, type: c.type, libelle: c.libelle || "Téléphone", sourceNom: c.source_nom, sourceUrl: c.source_url }}
-              origine={c.source_type}
-            />
-          ))}
-        </section>
-      )}
-
-      {formulaires.length > 0 && (
-        <section>
-          <h3>Formulaires de contact</h3>
-          <ul className="liens-coordonnees">
-            {formulaires.map((c) => (
-              <li key={c.id}>
-                <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{domaineDe(c.valeur_publique)}</a>
-                <BadgeSource origine={c.source_type} compact />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {sitesWeb.length > 0 && (
-        <section>
-          <h3>Sites internet</h3>
-          <ul className="liens-coordonnees">
-            {sitesWeb.map((c) => (
-              <li key={c.id}>
-                <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{domaineDe(c.valeur_publique)}</a>
-                {c.libelle && <span className="meta">, {c.libelle.toLowerCase()}</span>}
-                <BadgeSource origine={c.source_type} compact />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {reseaux.length > 0 && (
-        <section>
-          <h3>Réseaux sociaux</h3>
-          <ul className="puces-reseaux">
-            {reseaux.map((c, i) => {
-              const suffixe = reseaux.findIndex((x) => x.plateforme === c.plateforme) < i
-                ? ` (${typeCompteCourt(c.libelle ?? "") || c.plateforme})`
-                : "";
-              return (
-                <li key={c.id}>
-                  <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{c.plateforme}{suffixe}</a>
-                </li>
-              );
-            })}
-          </ul>
+      {contactsCollectes.length > 0 && (
+        <section aria-labelledby="titre-coordonnees-collectees">
+          <h3 id="titre-coordonnees-collectees">Recensé par DataParl&apos;</h3>
+          <p className="meta">Collecte complémentaire à partir de sources publiques, vérifiée avant publication.</p>
+          {contactsCollectes.map(ligneContact)}
+          {reseauxCollectes.length > 0 && (
+            <div>
+              <p className="ligne-contact-libre"><strong>Réseaux sociaux</strong></p>
+              {logosReseaux(reseauxCollectes)}
+            </div>
+          )}
         </section>
       )}
 
       {permanences.length > 0 && (
-        <section>
-          <h3>Permanences parlementaires</h3>
+        <section aria-labelledby="titre-permanences-fiche">
+          <h3 id="titre-permanences-fiche">Permanences parlementaires</h3>
+          <p className="meta">Adresses professionnelles ouvertes au public.</p>
           <ul className="adresses-permanences">
             {permanences.map((m, i) => (
               <li key={i}>
@@ -455,18 +485,6 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
           <p className="meta"><a href="/parlementaires/map">Carte des permanences parlementaires</a></p>
         </section>
       )}
-
-      <details className="a-propos-sources">
-        <summary>À propos de ces informations</summary>
-        <p className="meta">
-          Les informations institutionnelles (mandats, commissions, groupes, coordonnées officielles)
-          sont publiées par l&apos;Assemblée nationale, le Sénat ou le Parlement européen. Celles
-          marquées Σ sont recensées par DataParl&apos; dans des sources publiques distinctes, avec
-          leur origine indiquée sur chaque ligne. Les analyses VigiParl&apos;, MixiParl&apos; et les
-          mouvements de collaborateurs sont calculées par DataParl&apos;.
-        </p>
-      </details>
-      <p className="meta"><a href="/contact">Signaler une information incorrecte ou obsolète</a></p>
     </>
   );
 
@@ -557,18 +575,7 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
                 <span className="icone-coord-frame" aria-hidden="true"><Svg d={P_GLOBE} /></span>
                 <span className="texte-coordonnee"><strong>Réseaux sociaux</strong></span>
               </p>
-              <ul className="puces-reseaux">
-                {reseaux.slice(0, 6).map((c, i) => {
-                  const suffixe = reseaux.findIndex((x) => x.plateforme === c.plateforme) < i
-                    ? ` (${typeCompteCourt(c.libelle ?? "") || c.plateforme})`
-                    : "";
-                  return (
-                    <li key={c.id}>
-                      <a href={c.valeur_publique ?? "#"} target="_blank" rel="noopener noreferrer">{c.plateforme}{suffixe}</a>
-                    </li>
-                  );
-                })}
-              </ul>
+              {logosReseaux(reseaux)}
             </div>
           )}
           {permanences.length > 0 && (
@@ -594,6 +601,60 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
       )}
     </section>
   ) : null;
+
+  // Colonne latérale (v3) : les « Repères » restent visibles sur tous les
+  // onglets ; la carte « Contacter » s'affiche partout sauf sur l'onglet
+  // Contacts, qui liste déjà toutes les coordonnées dans la colonne
+  // principale : cet onglet montre la légende des sources et le signalement
+  // à la place (BarreLateraleFiche suit l'onglet actif, sans doublon).
+  const reperes = (
+    <section className="fiche-repere" aria-labelledby="titre-repere">
+      <h2 id="titre-repere">Repères</h2>
+      {resumeFiche && <p className="lead resume-repere">{resumeFiche}</p>}
+      <dl>
+        {lignesReperes.map(([label, valeur], i) => (
+          <div className="ligne-repere" key={i}>
+            <dt>{label}</dt>
+            <dd>{valeur}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+  const lateraleContacts = (
+    <>
+      <section className="carte-laterale comprendre-sources" aria-labelledby="titre-comprendre-sources">
+        <h2 id="titre-comprendre-sources">Comprendre les sources</h2>
+        <div className="legende-source">
+          <span className="icone-coord-frame" aria-hidden="true"><Svg d={P_LANDMARK} /></span>
+          <div>
+            <h3>Source institutionnelle</h3>
+            <p>Informations directement publiées par une chambre parlementaire.</p>
+          </div>
+        </div>
+        <div className="legende-source">
+          <span className="sigma-legende" aria-hidden="true">Σ</span>
+          <div>
+            <h3>Recensé par DataParl&apos;</h3>
+            <p>Informations complémentaires retrouvées dans des sources publiques et vérifiées avant publication.</p>
+          </div>
+        </div>
+        <div className="legende-source">
+          <span className="icone-coord-frame" aria-hidden="true"><Svg d={P_LOCK} /></span>
+          <div>
+            <h3>Accès protégé</h3>
+            <p>Les adresses e-mail et les téléphones ne sont pas publiés en clair : un compte gratuit et une vérification anti-robot sont requis, et le téléphone renvoie au site d&apos;origine.</p>
+          </div>
+        </div>
+      </section>
+      <section className="carte-laterale" aria-labelledby="titre-signaler">
+        <h2 id="titre-signaler">Une information incorrecte ?</h2>
+        <p className="meta">Aidez-nous à tenir les coordonnées de {leLa} à jour.</p>
+        <a className="bouton-coordonnee" href="/contact">Signaler une erreur</a>
+      </section>
+      {reperes}
+    </>
+  );
 
   return (
     <>
@@ -655,19 +716,19 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
                   <div className="chiffres fiche">
           {stats && <>
             {f.chambre === "europarl" && !stats.premier_depart ? (
-              <a className="kpi" href="/vigiparl">
+              <a className="kpi vigi" href="/vigiparl">
                 <span>VigiParl&apos;</span>
                 <strong>–</strong>
                 <small>renouvellement : suivi repris le 8 octobre 2026, taux disponible avec 12 mois de recul</small>
               </a>
             ) : (
-              <a className="kpi" href="/vigiparl">
+              <a className="kpi vigi" href="/vigiparl">
                 <span>VigiParl&apos;</span>
                 <strong>{pct(tauxTurnover(stats))}</strong>
                 <small>renouvellement sur 12 mois{stats.departs_12m > 0 ? `, ${stats.departs_12m} départ${stats.departs_12m > 1 ? "s" : ""}` : ""}</small>
               </a>
             )}
-            <a className="kpi" href="/mixiparl">
+            <a className="kpi mixi" href="/mixiparl">
               <span>MixiParl&apos;</span>
               <strong>{pct(partFemmes(stats))}</strong>
               <small>de femmes ({stats.femmes} F, {stats.hommes} H{indetermines > 0 ? `, ${indetermines} ind.` : ""})</small>
@@ -883,21 +944,15 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
           />
         </div>
 
-        <aside className="col-laterale">
-          {carteContacter}
-          <section className="fiche-repere" aria-labelledby="titre-repere">
-          <h2 id="titre-repere">Repères</h2>
-          {resumeFiche && <p className="lead resume-repere">{resumeFiche}</p>}
-          <dl>
-            {lignesReperes.map(([label, valeur], i) => (
-              <div className="ligne-repere" key={i}>
-                <dt>{label}</dt>
-                <dd>{valeur}</dd>
-              </div>
-            ))}
-          </dl>
-          </section>
-        </aside>
+        <BarreLateraleFiche
+          defaut={
+            <>
+              {carteContacter}
+              {reperes}
+            </>
+          }
+          contacts={lateraleContacts}
+        />
       </div>
     </>
   );
