@@ -10,11 +10,17 @@
 // v2 : plus de valeur masquée en points, le cadenas et le bouton suffisent ;
 // les explications de protection vivent ici (états), pas dans la carte.
 //
+// v3 : le déverrouillage d'une coordonnée est partagé entre toutes ses
+// instances dans la page (carte latérale et onglet Contacts) : une seule
+// vérification Turnstile, les autres instances s'alignent dans les limites
+// de l'autorisation serveur de 5 minutes (lib/devoilement).
+//
 // Le widget Turnstile est celui du formulaire de contact (app/(forms)/contact) :
 // mêmes composants, même sitekey publique (NEXT_PUBLIC_TURNSTILE_SITEKEY).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { sessionFirebase } from "@/lib/sessionFirebase";
+import { abonnerDevoilement, devoilementActif, publierDevoilement } from "@/lib/devoilement";
 import Turnstile, { reinitialiserTurnstile } from "@/app/(forms)/contact/Turnstile";
 import BadgeSource from "@/app/_components/BadgeSource";
 
@@ -52,6 +58,33 @@ export default function CoordonneeProtegee({ contact, origine, compact = false }
   const [copie, setCopie] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const estEmail = contact.type === "email";
+
+  // Déverrouillage partagé (v3) : au montage puis à chaque publication, la
+  // coordonnée s'aligne sur l'état des autres instances de la page ; à
+  // l'expiration de l'autorisation (5 minutes), la ligne se referme.
+  useEffect(() => {
+    let expiration: ReturnType<typeof setTimeout> | null = null;
+    const aligner = () => {
+      if (expiration) clearTimeout(expiration);
+      const d = devoilementActif(contact.id);
+      if (d) {
+        if (d.valeur) setValeur(d.valeur);
+        if (d.url) setUrlSource(d.url);
+        setEtat("devoile");
+        expiration = setTimeout(() => {
+          setEtat("masque");
+          setValeur(null);
+          setUrlSource(null);
+        }, Math.max(0, d.expire - Date.now()));
+      }
+    };
+    aligner();
+    const desabonner = abonnerDevoilement(contact.id, aligner);
+    return () => {
+      desabonner();
+      if (expiration) clearTimeout(expiration);
+    };
+  }, [contact.id]);
 
   const demander = async (jeton?: string) => {
     setErreur(null);
@@ -103,6 +136,7 @@ export default function CoordonneeProtegee({ contact, origine, compact = false }
     if (j.valeur) setValeur(j.valeur);
     if (j.url) setUrlSource(j.url);
     setEtat("devoile");
+    publierDevoilement(contact.id, { valeur: j.valeur, url: j.url });
   };
 
   const copier = async () => {

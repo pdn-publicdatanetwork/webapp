@@ -72,9 +72,11 @@ ul.liens-secondaires a:focus-visible {
   color: var(--bleu);
 }
 
-/* Indicateurs VigiParl', MixiParl' et collaborateurs (v2) : trois cartes
-   égales sur une même ligne, chiffres en encre (la couleur n'apporte rien
-   ici, elle est réservée aux alertes), chaque carte cliquable vers sa page. */
+/* Indicateurs VigiParl', MixiParl' et collaborateurs (v3) : trois cartes
+   égales sur une même ligne, chaque carte cliquable vers sa page. VigiParl'
+   et MixiParl' gardent leur identité propre (rouge et violet officiels,
+   variables --vigi / --mixi de globals.css, éclaircies automatiquement en
+   mode sombre) ; pas de pictogramme inventé : le nom du produit suffit. */
 .chiffres.fiche {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -98,7 +100,7 @@ ul.liens-secondaires a:focus-visible {
 }
 .chiffres.fiche a.kpi span {
   font-size: 0.8rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--muted);
 }
 .chiffres.fiche a.kpi strong {
@@ -110,6 +112,22 @@ ul.liens-secondaires a:focus-visible {
   font-size: 0.75rem;
   line-height: 1.4;
   color: var(--muted);
+}
+.chiffres.fiche a.kpi.vigi span,
+.chiffres.fiche a.kpi.vigi strong {
+  color: var(--vigi);
+}
+.chiffres.fiche a.kpi.mixi span,
+.chiffres.fiche a.kpi.mixi strong {
+  color: var(--mixi);
+}
+.chiffres.fiche a.kpi.vigi:hover,
+.chiffres.fiche a.kpi.vigi:focus-visible {
+  border-color: var(--vigi);
+}
+.chiffres.fiche a.kpi.mixi:hover,
+.chiffres.fiche a.kpi.mixi:focus-visible {
+  border-color: var(--mixi);
 }
 
 /* Parcours « notice » : une entrée par mandat, libellé à gauche, période à droite. */
@@ -324,10 +342,8 @@ nav.onglets-fiche button.actif {
 }
 .etiquette-source {
   margin: 12px 0 2px;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 .etiquette-source.dp {
@@ -410,8 +426,10 @@ nav.onglets-fiche button.actif {
   margin-top: 12px;
 }
 
-/* Coordonnée protégée (v2) : plus de valeur masquée en points, boutons
-   pleine largeur uniformes (bordure grise, survol bleu). */
+/* Coordonnée protégée (v3) : plus de valeur masquée en points. Un seul
+   composant de bouton pour les balises button et a (42 px de haut, rayon
+   de 8 px, bordure grise, survol bleu) : « Copier » et « Écrire » mesurent
+   exactement la même largeur, côte à côte. */
 .ligne-coordonnee {
   margin-top: 10px;
 }
@@ -433,24 +451,30 @@ nav.onglets-fiche button.actif {
 }
 .actions-coordonnee.deux {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 8px;
 }
 .bouton-coordonnee {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  min-height: 37px;
-  padding: 6px 10px;
+  height: 42px;
+  margin: 0;
+  padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--card);
   color: var(--ink);
-  font-size: 0.8rem;
+  font-family: inherit;
+  font-size: 0.8125rem;
   font-weight: 600;
+  line-height: 1.2;
   text-decoration: none;
+  text-transform: none;
   cursor: pointer;
 }
 .bouton-coordonnee:hover,
@@ -504,14 +528,129 @@ ul.domaines-site a:hover,
 ul.domaines-site a:focus-visible {
   text-decoration: underline;
 }
-.carte-contacter ul.puces-reseaux {
-  margin: 8px 0 0 39px;
-  gap: 5px;
+/* Logos de marques des réseaux sociaux (v3) : boutons carrés de 36 px, logo
+   monochrome de 19 px en bleu encre (currentColor), survol bleu interactif,
+   rayon de 8 px, écart de 7 px. Le nom de la plateforme reste dans le HTML
+   (span sr-only) pour les lecteurs d'écran et le référencement. */
+ul.logo-reseaux {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
 }
-.carte-contacter ul.puces-reseaux a {
-  padding: 3px 9px;
-  border-radius: 6px;
+.carte-contacter ul.logo-reseaux {
+  margin-left: 39px;
+}
+a.logo-reseau {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+}
+a.logo-reseau:hover,
+a.logo-reseau:focus-visible {
+  border-color: var(--bleu);
+  color: var(--bleu);
+}
+a.logo-reseau svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  fill: currentColor;
+}
+a.logo-reseau .nom-reseau {
   font-size: 0.74rem;
+  font-weight: 600;
+}
+
+/* Ligne de coordonnée libre (site, formulaire) de l'onglet Contacts. */
+.ligne-contact-libre {
+  margin: 10px 0 0;
+  font-size: 0.88rem;
+}
+.ligne-contact-libre strong {
+  color: var(--ink);
+}
+.ligne-contact-libre a {
+  color: var(--bleu);
+  text-decoration: none;
+}
+.ligne-contact-libre a:hover,
+.ligne-contact-libre a:focus-visible {
+  text-decoration: underline;
+}
+.ligne-contact-libre .badge-source {
+  margin-left: 6px;
+}
+
+/* Cartes de la colonne latérale (v3) : la légende « Comprendre les sources »
+   et le signalement remplacent la carte « Contacter » sur l'onglet Contacts,
+   qui liste déjà toutes les coordonnées dans la colonne principale. */
+.carte-laterale {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 18px 20px;
+}
+.carte-laterale h2 {
+  font-size: 1.05rem;
+  margin: 0 0 4px;
+}
+.carte-laterale .meta {
+  font-size: 0.8rem;
+}
+.carte-laterale .bouton-coordonnee {
+  margin-top: 12px;
+}
+.legende-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.legende-source:last-of-type {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.legende-source h3 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.legende-source p {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.legende-source .icone-coord-frame {
+  width: 30px;
+  height: 30px;
+}
+.sigma-legende {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--jaune);
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 700;
 }
 .lien-carte {
   display: inline-block;
@@ -524,50 +663,6 @@ ul.domaines-site a:focus-visible {
 .lien-carte:focus-visible {
   color: var(--bleu);
   text-decoration: underline;
-}
-
-/* Pastilles réseaux (onglet Contacts), même patron que les
-   liens-secondaires de l'en-tête. */
-ul.puces-reseaux {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-ul.puces-reseaux a {
-  display: inline-block;
-  padding: 3px 11px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: 0.78rem;
-  text-decoration: none;
-}
-ul.puces-reseaux a:hover,
-ul.puces-reseaux a:focus-visible {
-  border-color: var(--bleu);
-  color: var(--bleu);
-}
-
-/* Listes de liens (formulaires, sites) de l'onglet Contacts. */
-ul.liens-coordonnees {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-}
-ul.liens-coordonnees > li {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.9rem;
-}
-ul.liens-coordonnees > li:last-child {
-  border-bottom: 0;
-}
-ul.liens-coordonnees .meta {
-  font-size: 0.8rem;
 }
 
 /* Badge d'origine (refonte) : Σ sur jaune pour la collecte DataParl',
@@ -659,23 +754,4 @@ ul.liens-coordonnees .meta {
 .info-institutionnelles > .meta {
   margin: 12px 0 0;
   font-size: 0.8rem;
-}
-
-/* Fenêtre « À propos de ces informations » (transparence des sources). */
-details.a-propos-sources {
-  margin: 26px 0 8px;
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--card);
-}
-details.a-propos-sources summary {
-  cursor: pointer;
-  font-size: 0.85rem;
-  color: var(--ink);
-  font-weight: 500;
-}
-details.a-propos-sources .meta {
-  margin: 10px 0 0;
-  line-height: 1.55;
 }

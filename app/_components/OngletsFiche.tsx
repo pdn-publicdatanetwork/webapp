@@ -51,6 +51,9 @@ export default function OngletsFiche({ panneaux }: { panneaux: Record<string, Re
             onClick={() => {
               setActif(i);
               window.history.replaceState(null, "", `#${o.id}`);
+              // La colonne latérale suit l'onglet actif (BarreLateraleFiche) :
+              // replaceState ne déclenche pas hashchange, d'où l'événement.
+              window.dispatchEvent(new CustomEvent("onglet-fiche", { detail: o.id }));
             }}
           >
             {o.libelle}
