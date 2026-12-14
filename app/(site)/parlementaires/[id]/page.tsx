@@ -84,11 +84,51 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (f) {
     const nom = prenomNom(f.prenom, f.nom);
     const role = `${f.actif ? titre(f) : `${ancien(f)} ${titre(f).toLowerCase()}`}${f.circonscription && f.chambre !== "europarl" ? ` (${f.circonscription})` : ""}`;
-    const description = `${nom}, ${role.charAt(0).toLowerCase()}${role.slice(1)}${f.groupe ? `, groupe ${f.groupe}` : ""} : collaborateurs parlementaires, mouvements de l'équipe, mandats et commissions.`;
     const url = `https://www.dataparl.fr/parlementaires/${encodeURIComponent(f.slug)}`;
     const photo = f.photo_url ? photoAbsolue(f.chambre, f.slug, 400) : null;
+    const descriptionHistorique = `${nom}, ${role.charAt(0).toLowerCase()}${role.slice(1)}${f.groupe ? `, groupe ${f.groupe}` : ""} : collaborateurs parlementaires, mouvements de l'équipe, mandats et commissions.`;
+    // SEO P0 : titre et description dynamiques. Le titre n'annonce que des
+    // coordonnées réellement présentes dans la base (l'existence d'un e-mail
+    // ou d'un téléphone est publique ; leur valeur n'est jamais servie ici,
+    // cf. parlementaires_contacts_valeurs hors couche de lecture publique).
+    // Le gabarit du layout ajoute « | DataParl' » : pas de suffixe ici.
+    if (!f.actif) {
+      return {
+        title: `${nom} : parcours parlementaire et historique`,
+        description: descriptionHistorique,
+        alternates: { canonical: url },
+        openGraph: { siteName: "DataParl'", title: `${nom}, DataParl'`, description: descriptionHistorique, url, type: "profile" },
+        twitter: { card: "summary_large_image", title: `${nom}, DataParl'`, description: descriptionHistorique },
+      };
+    }
+    const [contactsMeta, permanencesMeta] = await Promise.all([
+      contactsElu(f.chambre, f.elu_id).catch(() => []),
+      permanencesElu(f.chambre, f.elu_id).catch(() => []),
+    ]);
+    const aEmail = contactsMeta.some((c) => c.type === "email");
+    const aTel = contactsMeta.some((c) => c.type === "telephone" || c.type === "fax");
+    const aPermanence = permanencesMeta.length > 0;
+    const morceaux = [
+      aEmail ? "adresse e-mail" : null,
+      aTel ? "téléphone" : null,
+      aPermanence ? "permanence parlementaire" : null,
+      contactsMeta.some((c) => c.type === "site_web") ? "site web" : null,
+      contactsMeta.some((c) => c.type === "reseau_social") ? "réseaux sociaux" : null,
+    ].filter((m): m is string => m !== null);
+    let titreSeo: string;
+    if (aEmail && aTel && aPermanence) titreSeo = `${nom} : contact, permanence et mandat`;
+    else if (aEmail && aTel) titreSeo = `${nom} : e-mail, téléphone et mandat`;
+    else if (aEmail && aPermanence) titreSeo = `${nom} : e-mail, permanence et mandat`;
+    else if (aTel && aPermanence) titreSeo = `${nom} : téléphone, permanence et mandat`;
+    else if (aEmail) titreSeo = `${nom} : e-mail et mandat`;
+    else if (aTel) titreSeo = `${nom} : téléphone et mandat`;
+    else if (aPermanence) titreSeo = `${nom} : permanence parlementaire et mandat`;
+    else titreSeo = `${nom} : ${titre(f).toLowerCase()}, mandat et collaborateurs`;
+    const description = morceaux.length > 0
+      ? `Retrouvez les coordonnées professionnelles de ${nom}, ${role.charAt(0).toLowerCase()}${role.slice(1)}${f.groupe ? `, groupe ${f.groupe}` : ""} : ${morceaux.join(", ")} et collaborateurs.`
+      : descriptionHistorique;
     return {
-      title: `${nom}${f.groupe ? ` (${f.groupe})` : ""} : ses collaborateurs, bio et mandats`, description,
+      title: titreSeo, description,
       alternates: { canonical: url },
       // og:image : la carte de partage 1200×630 générée par opengraph-image.tsx
       // (charte du site, nom de l'élu) prend le dessus sur une photo 400×400.
