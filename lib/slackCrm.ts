@@ -1,5 +1,5 @@
 import "server-only";
-import { authAdmin } from "./supabaseAdmin";
+import { auditD1 } from "./adminD1";
 import { boutonSuppression } from "./slackSuppression";
 
 // Console Slack « CRM » : fiche 360° par e-mail (compte, messages contact,
@@ -7,8 +7,13 @@ import { boutonSuppression } from "./slackSuppression";
 // note) dans crm_contacts. Identique à l'admin /admin/crm et à l'API
 // /api/admin/crm : même table, mêmes statuts, même audit admin_audit
 // (au nom « slack:<pseudo> »).
+// Migration du 14/12/2026 : crm_contacts, contact_messages, newsletter,
+// alertes et enquête dans la base D1 dataparl-services (liaison
+// DATAPARL_SERVICES), comptes dans dataparl-accounts (vue
+// comptes_utilisateurs), audit via lib/adminD1. Plus aucun appel Supabase.
 
 type Bloc = Record<string, unknown>;
+type BaseD1 = { prepare(sql: string): { bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> } } };
 
 export const CRM_STATUTS = ["nouveau", "a_contacter", "en_cours", "repondu", "vip", "archive"];
 
@@ -27,21 +32,58 @@ function dh(iso: string | null | undefined): string {
   });
 }
 
+type Liaisons = {
+  DATAPARL_SERVICES?: BaseD1;
+  DATAPARL_ACCOUNTS?: BaseD1;
+};
+
+async function liaisons(): Promise<{ services: BaseD1; comptes: BaseD1 }> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext() as unknown as { env: Liaisons };
+  const services = env.DATAPARL_SERVICES;
+  const comptes = env.DATAPARL_ACCOUNTS;
+  if (!services) throw new Error("liaison DATAPARL_SERVICES absente du worker (wrangler.jsonc)");
+  if (!comptes) throw new Error("liaison DATAPARL_ACCOUNTS absente du worker (wrangler.jsonc)");
+  return { services, comptes };
+}
+
 // Lecture de liste tolérante aux pannes : une table absente ou une erreur
 // ne casse pas la liste des contacts (repli sur liste vide).
-async function lire<T>(table: string, colonnes: string, ordre: string, limite: number): Promise<T[]> {
+async function sel<T>(base: Promise<BaseD1>, sql: string, params: unknown[]): Promise<T[]> {
   try {
-    const { data } = await authAdmin().from(table).select(colonnes).order(ordre, { ascending: false }).limit(limite);
-    return (data ?? []) as T[];
+    const r = await (await base).prepare(sql).bind(...params).all<T>();
+    return r.results ?? [];
   } catch { return []; }
+}
+
+// user_metadata : texte JSON côté D1 (vue comptes_utilisateurs).
+function metaCompte(m: unknown): Record<string, string> {
+  if (!m) return {};
+  if (typeof m === "object") return m as Record<string, string>;
+  try {
+    const j = JSON.parse(String(m));
+    return typeof j === "object" && j ? (j as Record<string, string>) : {};
+  } catch { return {}; }
+}
+
+function parseTags(t: string | null): string[] | null {
+  if (t === null) return null;
+  try {
+    const a = JSON.parse(t);
+    return Array.isArray(a) ? a.filter((x) => typeof x === "string") : null;
+  } catch { return null; }
 }
 
 export type SuiviCrm = { statut: string | null; tags: string[] | null; note: string | null };
 
 export async function crmCourant(email: string): Promise<SuiviCrm | null> {
-  const { data } = await authAdmin().from("crm_contacts")
-    .select("statut, tags, note").ilike("email", email.toLowerCase()).maybeSingle();
-  return (data as SuiviCrm | null) ?? null;
+  const lignes = await sel<{ statut: string; tags: string | null; note: string | null }>(
+    liaisons().then((l) => l.services),
+    "SELECT statut, tags, note FROM crm_contacts WHERE lower(email) = ? LIMIT 1",
+    [email.toLowerCase()],
+  );
+  const l = lignes[0];
+  return l ? { statut: l.statut, tags: parseTags(l.tags), note: l.note } : null;
 }
 
 // Modal de recherche (Home tab, section CRM) : liste déroulante filtrable
@@ -49,10 +91,13 @@ export async function crmCourant(email: string): Promise<SuiviCrm | null> {
 // récent, comptes récents, derniers messages contact), plus un champ
 // libre pour une adresse absente de la liste.
 export async function modalRechercheCrm(): Promise<Record<string, unknown>> {
-  const [crm, comptes, contacts] = await Promise.all([
-    lire<{ email: string; statut: string | null }>("crm_contacts", "email, statut", "maj_le", 100),
-    lire<{ email: string; user_metadata: Record<string, string> | null }>("comptes_utilisateurs", "email, user_metadata", "created_at", 100),
-    lire<{ email: string }>("contact_messages", "email", "created_at", 50),
+  const l = await liaisons();
+  const services = Promise.resolve(l.services);
+  const comptes = Promise.resolve(l.comptes);
+  const [crm, compteLignes, contacts] = await Promise.all([
+    sel<{ email: string; statut: string | null }>(services, "SELECT email, statut FROM crm_contacts ORDER BY maj_le DESC LIMIT 100", []),
+    sel<{ email: string; user_metadata: unknown }>(comptes, "SELECT email, user_metadata FROM comptes_utilisateurs ORDER BY created_at DESC LIMIT 100", []),
+    sel<{ email: string }>(services, "SELECT email FROM contact_messages ORDER BY created_at DESC LIMIT 50", []),
   ]);
   const vus = new Set<string>();
   const options: { text: { type: "plain_text"; text: string }; value: string }[] = [];
@@ -64,8 +109,8 @@ export async function modalRechercheCrm(): Promise<Record<string, unknown>> {
     options.push({ text: { type: "plain_text", text: t.slice(0, 75) }, value: e });
   };
   crm.forEach((r) => ajouter(r.email, "🎯 " + (LIBELLE[r.statut ?? "nouveau"] ?? r.statut ?? "Suivi")));
-  comptes.forEach((r) => {
-    const meta = r.user_metadata ?? {};
+  compteLignes.forEach((r) => {
+    const meta = metaCompte(r.user_metadata);
     const nom = [meta.prenom, meta.nom].filter(Boolean).join(" ");
     ajouter(r.email, nom ? "👤 " + nom : "👤 Compte");
   });
@@ -109,35 +154,33 @@ export function modalSuivi(email: string, courant: SuiviCrm | null): Record<stri
 export async function ficheCrm(q: string): Promise<Bloc[]> {
   const email = q.trim().toLowerCase();
   if (!EMAIL_RE.test(email)) throw new Error("Indique une adresse e-mail valide.");
-  const db = authAdmin();
-  const [comptes, contacts, newsletter, alertes, survey, crm] = await Promise.all([
-    db.from("comptes_utilisateurs").select("id, email, created_at, last_sign_in_at, user_metadata").ilike("email", email).limit(1),
-    db.from("contact_messages").select("sujet, statut, created_at, repondu_at").ilike("email", email).order("created_at", { ascending: false }).limit(10),
-    db.from("newsletter_subscribers").select("confirmed, unsubscribed_at, subscribed_at").ilike("email", email).limit(5),
-    db.from("alert_subscriptions").select("frequence, active").ilike("email", email).limit(20),
-    db.from("survey_reponses").select("repondu_le, note_global, commentaire").ilike("email", email).order("cree_le", { ascending: false }).limit(5),
-    db.from("crm_contacts").select("statut, tags, note, maj_le").ilike("email", email).maybeSingle(),
+  const l = await liaisons();
+  const services = Promise.resolve(l.services);
+  const comptes = Promise.resolve(l.comptes);
+  const [compteLignes, msgs, nl, al, sv, suiviLignes] = await Promise.all([
+    sel<{ id: string; email: string; created_at: string; last_sign_in_at: string | null; user_metadata: unknown }>(comptes, "SELECT id, email, created_at, last_sign_in_at, user_metadata FROM comptes_utilisateurs WHERE lower(email) = ? LIMIT 1", [email]),
+    sel<{ sujet: string | null; statut: string | null; created_at: string; repondu_at: string | null }>(services, "SELECT sujet, statut, created_at, repondu_at FROM contact_messages WHERE lower(email) = ? ORDER BY created_at DESC LIMIT 10", [email]),
+    sel<{ confirmed: number; unsubscribed_at: string | null; subscribed_at: string }>(services, "SELECT confirmed, unsubscribed_at, subscribed_at FROM newsletter_subscribers WHERE lower(email) = ? LIMIT 5", [email]),
+    sel<{ frequence: string; active: number }>(services, "SELECT frequence, active FROM alert_subscriptions WHERE lower(email) = ? LIMIT 20", [email]),
+    sel<{ repondu_le: string | null; note_global: number | null }>(services, "SELECT repondu_le, note_global FROM survey_reponses WHERE lower(email) = ? ORDER BY cree_le DESC LIMIT 5", [email]),
+    sel<{ statut: string; tags: string | null; note: string | null; maj_le: string | null }>(services, "SELECT statut, tags, note, maj_le FROM crm_contacts WHERE lower(email) = ? LIMIT 1", [email]),
   ]);
-  const u = ((comptes.data ?? [])[0]) as { email: string; created_at: string; last_sign_in_at: string | null; user_metadata: Record<string, string> | null } | undefined;
-  const msgs = (contacts.data ?? []) as { sujet: string | null; statut: string | null; created_at: string; repondu_at: string | null }[];
-  const nl = (newsletter.data ?? []) as { confirmed: boolean; unsubscribed_at: string | null; subscribed_at: string }[];
-  const al = (alertes.data ?? []) as { frequence: string; active: boolean }[];
-  const sv = (survey.data ?? []) as { repondu_le: string | null; note_global: number | null }[];
-  const suivi = (crm.data ?? null) as { statut: string | null; tags: string[] | null; note: string | null; maj_le: string | null } | null;
+  const u = compteLignes[0];
+  const suivi = suiviLignes[0] ? { statut: suiviLignes[0].statut, tags: parseTags(suiviLignes[0].tags), note: suiviLignes[0].note, maj_le: suiviLignes[0].maj_le } : null;
   if (!u && !msgs.length && !nl.length && !al.length && !sv.length && !suivi) {
     throw new Error("Aucune trace de cette adresse : compte, messages, abonnements, enquête ou suivi.");
   }
 
-  const meta = u?.user_metadata ?? {};
+  const meta = u ? metaCompte(u.user_metadata) : {};
   const nom = [meta.prenom, meta.nom].filter(Boolean).join(" ") || meta.full_name || meta.name || "";
   let identite = u
     ? "*Compte :* oui" + (nom ? " (" + nom + ")" : "") + ", inscrit le " + dh(u.created_at) + ", dernière connexion " + dh(u.last_sign_in_at)
     : "*Compte :* aucun";
   if (nl.length) {
-    const etat = nl.some((n) => n.confirmed && !n.unsubscribed_at) ? "abonné(e)" : nl[0].unsubscribed_at ? "désinscrit(e)" : "en attente de confirmation";
+    const etat = nl.some((n) => n.confirmed === 1 && !n.unsubscribed_at) ? "abonné(e)" : nl[0].unsubscribed_at ? "désinscrit(e)" : "en attente de confirmation";
     identite += "\n*Newsletter :* " + etat + " (depuis " + dh(nl[0].subscribed_at) + ")";
   }
-  if (al.length) identite += "\n*Alertes :* " + al.map((a) => (a.active ? "" : "(inactive) ") + a.frequence).join(", ");
+  if (al.length) identite += "\n*Alertes :* " + al.map((a) => (a.active === 1 ? "" : "(inactive) ") + a.frequence).join(", ");
   if (sv.length) identite += "\n*Enquête :* " + (sv[0].repondu_le ? "répondue le " + dh(sv[0].repondu_le) + ", note " + (sv[0].note_global ?? "–") + "/5" : "invitation sans réponse");
 
   const morceaux: Bloc[] = [
@@ -166,14 +209,25 @@ export async function majCrm(
   const e = email.trim().toLowerCase();
   if (!EMAIL_RE.test(e)) return { ok: false, erreur: "adresse e-mail invalide" };
   if (statut && !CRM_STATUTS.includes(statut)) return { ok: false, erreur: "statut inconnu" };
-  const valeurs: Record<string, unknown> = { email: e, maj_le: new Date().toISOString(), maj_par: "slack:" + qui };
-  if (statut !== undefined) valeurs.statut = statut;
-  if (tags !== undefined) valeurs.tags = tags.map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 20);
-  if (note !== undefined) valeurs.note = note.trim() ? note.trim().slice(0, 4000) : null;
-  const { error } = await authAdmin().from("crm_contacts").upsert(valeurs);
-  if (error) return { ok: false, erreur: "crm_contacts : " + error.message };
+  const d1 = (await liaisons()).services;
+  const existanteR = await sel<{ statut: string; tags: string | null; note: string | null }>(Promise.resolve(d1), "SELECT statut, tags, note FROM crm_contacts WHERE email = ? LIMIT 1", [e]);
+  const existante = existanteR[0];
+  const nouveauStatut = statut !== undefined ? statut : existante?.statut ?? "nouveau";
+  const nouveauxTags = tags !== undefined
+    ? tags.map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 20)
+    : parseTags(existante?.tags ?? null) ?? [];
+  const nouvelleNote = note !== undefined ? (note.trim() ? note.trim().slice(0, 4000) : null) : existante?.note ?? null;
+  const maintenant = new Date().toISOString();
   try {
-    await authAdmin().from("admin_audit").insert({ github_login: "slack:" + qui, action: "crm.maj", cible: e, details: { statut, tags } });
+    await d1.prepare(
+      "INSERT INTO crm_contacts (email, statut, tags, note, cree_le, maj_le, maj_par) VALUES (?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(email) DO UPDATE SET statut = excluded.statut, tags = excluded.tags, note = excluded.note, maj_le = excluded.maj_le, maj_par = excluded.maj_par")
+      .bind(e, nouveauStatut, JSON.stringify(nouveauxTags), nouvelleNote, existante?.cree_le ?? maintenant, maintenant, "slack:" + qui).all();
+  } catch (err) {
+    return { ok: false, erreur: "crm_contacts : " + (err instanceof Error ? err.message : "erreur inconnue") };
+  }
+  try {
+    await auditD1("", "slack:" + qui, "crm.maj", e, { statut, tags }, maintenant);
   } catch { /* audit best-effort */ }
   return { ok: true };
 }
