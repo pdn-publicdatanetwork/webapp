@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import { baseServices } from "@/lib/communicationD1";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +8,10 @@ export const dynamic = "force-dynamic";
 // du visiteur est un uuid local (localStorage, jamais associé à un compte),
 // l'IP et le user-agent sont captés côté serveur. Conservation 90 jours,
 // consultation réservée à l'admin (fiches /admin/users/anon/<visiteur>).
+// Depuis le tour 19 (14/12/2026) : écrit dans la table vues_anonymes de la
+// base D1 dataparl-services (liaison DATAPARL_SERVICES, mêmes conventions que
+// lib/communicationD1) : l'ancien REST Supabase auth est en 402 depuis le
+// 11/12 et plus aucune vue audience n'était enregistrée.
 
 const CHEMIN = /^\/[a-z0-9/_-]*$/i;
 const ORIGINE = /^(https?:\/\/[a-z0-9:./?=&%#_-]{1,300}|\/[a-z0-9/_-]{0,299})$/i;
@@ -27,23 +31,26 @@ export async function POST(req: Request) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
   const ua = req.headers.get("user-agent")?.slice(0, 400) ?? null;
 
-  const db = authAdmin();
+  const d1 = await baseServices();
 
   // Dédoublonnage : la même page vue par le même visiteur dans les 10 minutes
   // est ignorée (retours arrière, rechargements) et bloque le spam simple.
-  const { data: deja } = await db.from("vues_anonymes")
-    .select("id")
-    .eq("visiteur", visiteur)
-    .eq("chemin", chemin)
-    .gte("le", new Date(Date.now() - 10 * 60_000).toISOString())
-    .limit(1);
-  if (deja?.length) return NextResponse.json({ ok: true, deduplique: true });
+  const deja = await d1
+    .prepare("SELECT id FROM vues_anonymes WHERE visiteur = ? AND chemin = ? AND le >= ? LIMIT 1")
+    .bind(visiteur, chemin, new Date(Date.now() - 10 * 60_000).toISOString())
+    .all<{ id: number }>();
+  if ((deja.results ?? []).length) return NextResponse.json({ ok: true, deduplique: true });
 
-  const { error } = await db.from("vues_anonymes").insert({ visiteur, chemin, origine, ip, user_agent: ua });
-  if (error) return NextResponse.json({ error: "insertion_impossible" }, { status: 500 });
+  await d1
+    .prepare("INSERT INTO vues_anonymes (visiteur, chemin, origine, ip, user_agent, le) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(visiteur, chemin, origine, ip, ua, new Date().toISOString())
+    .all();
 
   // Purge : au-delà de 90 jours, effacé.
-  await db.from("vues_anonymes").delete().lt("le", new Date(Date.now() - 90 * 86400_000).toISOString());
+  await d1
+    .prepare("DELETE FROM vues_anonymes WHERE le < ?")
+    .bind(new Date(Date.now() - 90 * 86400_000).toISOString())
+    .all();
 
   return NextResponse.json({ ok: true });
 }
