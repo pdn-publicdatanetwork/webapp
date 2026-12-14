@@ -1,4 +1,3 @@
-successfully downloaded text file (SHA: 25381d1dbe7f5f4b859bb5c1015beeda8410dc40)
 name: Deploy Cloudflare Workers
 
 # Mode « domaine » one-shot : workflow_dispatch avec l'input « domaine », ou
@@ -27,6 +26,12 @@ name: Deploy Cloudflare Workers
 # Le contenu de main n entre pas en cause : relancer par un push, le dernier
 # commit de main etant deja sain.
 
+# 2026-12-14 : cas observe d'un run empoisonne (run cree, jobs jamais
+# demarres) qui retient indefiniment la file concurrency (cancel-in-progress:
+# false, aucun timeout ne s'applique a un job jamais demarre). Remede : renommer
+# le groupe ci-dessous (suffixe date) via un push, la nouvelle file part vide et
+# le run du HEAD se declenche immediatement.
+
 on:
   push:
     branches: [main]
@@ -42,7 +47,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: deploy-cloudflare
+  group: deploy-cloudflare-file2
   cancel-in-progress: false
 
 jobs:
