@@ -4,10 +4,11 @@ import { lireMaintenance } from "./maintenanceAdmin";
 // Migration du 14/12/2026 : compteurs D1, plus aucun appel Supabase. Comptes
 // dans dataparl-accounts (vue comptes_utilisateurs), le reste dans
 // dataparl-services (liaisons DATAPARL_ACCOUNTS / DATAPARL_SERVICES). Les
-// exports Sheets restent non disponibles (table telechargements non reprise
-// dans D1, rubrique retirée : indicateur à venir avec dataparl-analytics).
+// exports Sheets sont de nouveau comptés : la table telechargements a été
+// recréée dans dataparl-services le 14/12 au soir (historique restauré) et
+// la route /api/sheets/telechargement écrit en D1.
 // Le compteur de déblocages utilise cree_le (la colonne created_at utilisée
-// par erreur côté Supabase n'existait pas : le chiffre était silently null).
+// par erreur côté Supabase n'existait pas : le chiffre était silencieusement null).
 
 // Console Slack de DataParl' : collecte des statistiques du site (usage,
 // comptes, exports, chat, qualité), des fiches collaborateurs associées
@@ -118,8 +119,8 @@ export async function collecterStats() {
     compter(services, "SELECT COUNT(*) AS n FROM pages_vues WHERE le >= ?", [depuis(24)]),
     compter(services, "SELECT COUNT(*) AS n FROM pages_vues WHERE le >= ? AND le < ?", [depuis(48), depuis(24)]),
     compter(services, "SELECT COUNT(*) AS n FROM pages_vues WHERE le >= ?", [depuis(7 * 24)]),
-    Promise.resolve(null),
-    Promise.resolve(null),
+    compter(services, "SELECT COUNT(*) AS n FROM telechargements WHERE cree_le >= ?", [depuis(24)]),
+    compter(services, "SELECT COUNT(*) AS n FROM telechargements WHERE cree_le >= ?", [depuis(7 * 24)]),
     compter(services, "SELECT COUNT(*) AS n FROM assistant_logs WHERE cree_le >= ?", [depuis(24)]),
     compter(services, "SELECT COUNT(*) AS n FROM assistant_logs WHERE statut = 'erreur'", []),
     compter(comptes, "SELECT COUNT(*) AS n FROM comptes_utilisateurs WHERE created_at >= ?", [depuis(24)]),
