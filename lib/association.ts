@@ -472,6 +472,6 @@ export async function deciderManuellement(
 export async function demandesATraiter(): Promise<DemandeAssociation[]> {
   const reponse = await (await baseServices())
     .prepare("SELECT id, collab_slug, collab_id, statut, echecs, gel_jusqu_a, expire_le, verifie_le FROM associations_fiches WHERE statut IN ('a_traiter', 'gele', 'piece_jointe') ORDER BY cree_le DESC LIMIT 100")
-    .all<DemandeAssociation>();
+    .bind().all<DemandeAssociation>();
   return (reponse.results ?? []) as DemandeAssociation[];
 }
