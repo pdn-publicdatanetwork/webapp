@@ -8,7 +8,8 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent as KEvent } from "react";
 import "leaflet/dist/leaflet.css";
-import "leaflet.markercluster/dist/MarkerCluster.css";
+// markercluster 2.0 : MarkerCluster.css a disparu (animations via la Web
+// Animations API), MarkerCluster.Default.css reste la seule feuille utile.
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import "./carte-permanences.css";
 
@@ -127,7 +128,7 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
   const mapElRef = useRef<HTMLDivElement>(null);
   const mapboxRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<HTMLElement>(null);
-  const carteRef = useRef<{ L: typeof import("leaflet"); map: import("leaflet").Map; cluster: any; marqueurs: Map<string, any>; tuiles: any } | null>(null);
+  const carteRef = useRef<{ L: typeof import("leaflet"); map: import("leaflet").Map; cluster: any; marqueurs: Map<string, any>; tuiles: any; clusterClass: any } | null>(null);
   const origineFocusRef = useRef<"liste" | "marqueur" | null>(null);
   const selectionRef = useRef<string | null>(null);
   useEffect(() => { selectionRef.current = selection; }, [selection]);
@@ -338,14 +339,12 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
     let annule = false;
     (async () => {
       const mod = await import("leaflet");
-      await import("leaflet.markercluster");
+      // markercluster 2.0 est un module ES à exports nommés : il n'enrichit
+      // plus l'objet Leaflet, la classe MarkerClusterGroup voyage à part.
+      const { MarkerClusterGroup } = await import("leaflet.markercluster");
       // Turbopack : le namespace renvoyé par import() est une capture des
-      // clés de l'objet Leaflet (CommonJS), prise AVANT l'évaluation du
-      // plugin, alors que le plugin enrichit l'objet réel. Celui-ci reste
-      // exposé sous « default » : on l'utilise en priorité, avec repli sur
-      // le namespace. Ne pas charger le plugin AVANT leaflet : son UMD est
-      // alors mal relié par Turbopack et son évaluation échoue
-      // (« L is not defined », constaté en production le 11/12).
+      // clés de l'objet Leaflet (CommonJS). L'objet réel reste exposé sous
+      // « default » : on l'utilise en priorité, avec repli sur le namespace.
       const L = (mod as unknown as { default?: typeof import("leaflet") }).default ?? mod;
       if (annule || !mapElRef.current) return;
       const carte = L.map(mapElRef.current, { zoomControl: false, minZoom: 2, maxZoom: 19, scrollWheelZoom: true });
@@ -365,7 +364,7 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
           m.setIcon(icone(L, !!o.senat, o.initiales ?? "", avec, !!o.actif));
         }
       });
-      carteRef.current = { L, map: carte, cluster: null, marqueurs: new Map(), tuiles };
+      carteRef.current = { L, map: carte, cluster: null, marqueurs: new Map(), tuiles, clusterClass: MarkerClusterGroup };
       setPret(true);
     })().catch((err) => {
       // Sans cela, un échec d'initialisation serait silencieux : la carte
@@ -382,12 +381,12 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
     if (!pret || !c) return;
     const { L, map } = c;
     if (c.cluster) { map.removeLayer(c.cluster); c.cluster = null; }
-    // Filet de sécurité : si le plugin n'a pas enrichi Leaflet (interop
-    // CommonJS du bundler), les marqueurs s'affichent sans regroupement
-    // plutôt que de casser la page.
+    // Filet de sécurité : si la classe n'est pas disponible (interop du
+    // bundler), les marqueurs s'affichent sans regroupement plutôt que de
+    // casser la page.
     let cluster: import("leaflet").LayerGroup;
-    if (typeof L.markerClusterGroup === "function") {
-      cluster = L.markerClusterGroup({
+    if (typeof c.clusterClass === "function") {
+      cluster = new c.clusterClass({
         maxClusterRadius: (zoom: number) => zoom < 8 ? 68 : 48,
         disableClusteringAtZoom: 15,
         showCoverageOnHover: false,
@@ -404,7 +403,7 @@ export default function CartePermanences({ maj }: { maj: string | null }) {
         },
       });
     } else {
-      console.error("Leaflet.markercluster n'a pas enrichi Leaflet : affichage sans regroupement.");
+      console.error("Leaflet.markercluster : classe introuvable, affichage sans regroupement.");
       cluster = L.layerGroup();
     }
     c.marqueurs.clear();
