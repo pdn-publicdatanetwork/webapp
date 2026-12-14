@@ -21,9 +21,17 @@ name: Sauvegarde D1 vers R2
 # secret n'est pas pose, repli sur CLOUDFLARE_API_TOKEN_WWW avec avertissement
 # dans le verdict : l'export echouera tant que le jeton dedie manque.
 #
+# CHIFFREMENT (ajout du 14/12 au matin) : les dumps contiennent des donnees
+# personnelles (comptes, e-mails, journal de connexions). Secret
+# SAUVEGARDE_PASSPHRASE obligatoire : les dumps sont chiffres (openssl
+# AES-256-CBC, PBKDF2, 600 000 iterations) AVANT tout depot R2, et la
+# restauration testee dechiffre d'abord le fichier depose (prouve que la
+# passphrase restitue). Sans passphrase : AUCUN depot, le run echoue avec un
+# message clair (jamais de dump en clair dans R2).
+#
 # Conservation : 30 jours de versions (cles previsibles <date>/<base>__<date>
-# .sql.gz, purges au-dela de 30 jours). La base de test ne contient jamais de
-# donnee unique : elle est recreee integralement a chaque run.
+# .sql.gz.enc, purges au-dela de 30 jours). La base de test ne contient jamais
+# de donnee unique : elle est recreee integralement a chaque run.
 
 on:
   schedule:
@@ -48,14 +56,16 @@ jobs:
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP || secrets.CLOUDFLARE_API_TOKEN_WWW }}
+      SAUVEGARDE_PASSPHRASE: ${{ secrets.SAUVEGARDE_PASSPHRASE }}
       BUCKET: dataparl-sauvegardes-d1
       TEST_DB: dataparl-restauration-test
       BASES: "dataparl-data dataparl-accounts dataparl-services"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Preparation (wrangler isole, bucket R2)
+      - name: Preparation (wrangler isole, bucket R2, passphrase)
         env:
           A_BACKUP: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP != '' }}
+          A_PASS: ${{ secrets.SAUVEGARDE_PASSPHRASE != '' }}
         run: |
           set -euo pipefail
           echo "SAUVEGARDE D1" > etapes.log
@@ -69,6 +79,10 @@ jobs:
           else
             echo "AVERTISSEMENT : secret CLOUDFLARE_API_TOKEN_BACKUP absent, repli sur le jeton du deploiement. L'export D1 exige le droit D1 Edit : creer un jeton dedie (Account : D1 Edit + R2 Edit), le poser en secret CLOUDFLARE_API_TOKEN_BACKUP du depot, puis relancer." | tee -a etapes.log >&2
           fi
+          if [ "$A_PASS" != "true" ]; then
+            echo "ERREUR : secret SAUVEGARDE_PASSPHRASE absent. Les dumps contiennent des donnees personnelles : aucun depot en clair. Poser une passphrase forte en secret SAUVEGARDE_PASSPHRASE du depot, puis relancer." | tee -a etapes.log >&2
+            exit 1
+          fi
           if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
             echo "ERREUR : aucun jeton Cloudflare ou variable CLOUDFLARE_ACCOUNT_ID absent." | tee -a etapes.log >&2
             exit 1
@@ -79,32 +93,37 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           # Bucket cree une seule fois avec ancrage Europe (idempotent ensuite)
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" r2 bucket create "$BUCKET" --location=eeur 2>&1 | tee -a etapes.log || echo "(bucket deja present)" | tee -a etapes.log
-      - name: Export des 3 bases vers R2
+      - name: Export chiffre des 3 bases vers R2
         run: |
           set -euo pipefail
           DATE=$(date -u +%F)
           mkdir -p dumps
           for base in $BASES; do
-            echo "- export $base" >> etapes.log
+            echo "- export chiffre $base" >> etapes.log
             "$WR_BIN" d1 export "$base" --remote --output "dumps/${base}__${DATE}.sql" 2>&1 | tee -a etapes.log
             gzip "dumps/${base}__${DATE}.sql"
-            "$WR_BIN" r2 object put "$BUCKET/${DATE}/${base}__${DATE}.sql.gz" --file "dumps/${base}__${DATE}.sql.gz" 2>&1 | tee -a etapes.log
-            echo "  depose : ${DATE}/${base}__${DATE}.sql.gz ($(du -h "dumps/${base}__${DATE}.sql.gz" | cut -f1))" >> etapes.log
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "dumps/${base}__${DATE}.sql.gz" -out "dumps/${base}__${DATE}.sql.gz.enc" -pass env:SAUVEGARDE_PASSPHRASE
+            rm -f "dumps/${base}__${DATE}.sql.gz"
+            "$WR_BIN" r2 object put "$BUCKET/${DATE}/${base}__${DATE}.sql.gz.enc" --file "dumps/${base}__${DATE}.sql.gz.enc" 2>&1 | tee -a etapes.log
+            echo "  depose chiffre : ${DATE}/${base}__${DATE}.sql.gz.enc ($(du -h "dumps/${base}__${DATE}.sql.gz.enc" | cut -f1))" >> etapes.log
           done
           echo "DATE=${DATE}" >> "$GITHUB_ENV"
-      - name: Restauration testee (dataparl-data complet)
+      - name: Restauration testee depuis le chiffre (dataparl-data complet)
         run: |
           set -euo pipefail
-          echo "- restauration testee sur $TEST_DB (base ephemere recreee)" >> etapes.log
+          echo "- restauration testee sur $TEST_DB (base ephemere recreee, dechiffree depuis le fichier depose)" >> etapes.log
           "$WR_BIN" d1 delete "$TEST_DB" --skip-confirmation >> etapes.log 2>&1 || echo "  (base absente, creation directe)" >> etapes.log
           "$WR_BIN" d1 create "$TEST_DB" 2>&1 | tee -a etapes.log
-          gunzip -c "dumps/dataparl-data__${DATE}.sql.gz" > restauration.sql
-          echo "  import du dump ($(du -h restauration.sql | cut -f1))..." >> etapes.log
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "dumps/dataparl-data__${DATE}.sql.gz.enc" -out restauration.sql.gz -pass env:SAUVEGARDE_PASSPHRASE
+          gunzip -c restauration.sql.gz > restauration.sql
+          rm -f restauration.sql.gz
+          echo "  import du dump dechiffre ($(du -h restauration.sql | cut -f1))..." >> etapes.log
           if ! "$WR_BIN" d1 execute "$TEST_DB" --remote --file restauration.sql -y > import.log 2>&1; then
             tail -40 import.log >> etapes.log
             echo "  import en echec" | tee -a etapes.log >&2
             exit 1
           fi
+          rm -f restauration.sql
           echo "  import termine" >> etapes.log
           echo "- comparaison des comptages" >> etapes.log
           "$WR_BIN" d1 execute dataparl-data --remote --json --command "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name" > tables.json
@@ -133,7 +152,7 @@ jobs:
           for i in $(seq 31 40); do
             anc=$(date -u -d "$i days ago" +%F)
             for base in $BASES; do
-              "$WR_BIN" r2 object delete "$BUCKET/${anc}/${base}__${anc}.sql.gz" --force >/dev/null 2>&1 || true
+              "$WR_BIN" r2 object delete "$BUCKET/${anc}/${base}__${anc}.sql.gz.enc" --force >/dev/null 2>&1 || true
             done
           done
       - name: Verdict
