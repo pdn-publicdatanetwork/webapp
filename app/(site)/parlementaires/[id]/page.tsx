@@ -7,6 +7,7 @@ import Photo from "@/app/_components/Photo";
 import PubGoogle from "@/app/_components/PubGoogle";
 import CrayonEdition from "@/app/_components/CrayonEdition";
 import { eluDepuisFiche, eluDepuisId, equipe, lienOfficiel, mouvementsElu, statsElu } from "@/lib/elus";
+import { permanencesElu, reseauxElu, sitesElu } from "@/lib/coordonnees";
 import { NOTES_COLLAB, SourcesNoteCollab } from "@/lib/notesCollab";
 import { FONCTIONS_SOCIETES } from "@/lib/exclusions";
 import { CODE_CHAMBRE, CREDIT, photoAbsolue, urlLicence } from "@/lib/media";
@@ -131,6 +132,19 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
     // Table ministres absente ou vide tant que la migration n'est pas passée : fiche intacte.
     fonctionsGouvernement(f.personne_id).catch(() => []),
   ]);
+  // Coordonnées publiques confirmées (annuaire du 11/12/2026) : comptes
+  // réseaux sociaux, site internet et permanences de terrain. Tables
+  // absentes ou vides : mêmes garde-fous que fonctionsGouvernement, la
+  // fiche reste intacte.
+  const [reseaux, sites, permanences] = await Promise.all([
+    reseauxElu(f.chambre, f.elu_id).catch(() => []),
+    sitesElu(f.chambre, f.elu_id).catch(() => []),
+    permanencesElu(f.chambre, f.elu_id).catch(() => []),
+  ]);
+  // Plusieurs comptes sur une même plateforme (mandat, campagne) : la
+  // plateforme suffit pour le premier, les suivants portent le type de
+  // compte en précision pour rester distinguables.
+  const typeCompteCourt = (t: string) => (t === "Mandat" ? "mandat" : t === "Campagne" ? "campagne" : "");
   const nom = prenomNom(f.prenom, f.nom);
   // La vue de stats compte aussi les sociétés (tiers payants, prestataires PE)
   // parmi les « indéterminés » : on les retire du décompte affiché : ce ne
@@ -274,6 +288,13 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
           )}
           <ul className="liens-secondaires">
             {f.url_officielle && <li><a href={f.url_officielle}>Fiche officielle</a></li>}
+            {sites.map((s) => <li key={`site-${s.domaine}`}><a href={s.url}>{s.domaine}</a></li>)}
+            {reseaux.map((r, i) => {
+              const suffixe = reseaux.findIndex((x) => x.plateforme === r.plateforme) < i
+                ? ` (${typeCompteCourt(r.type_compte) || r.identifiant})`
+                : "";
+              return <li key={`reseau-${i}`}><a href={r.url}>{r.plateforme}{suffixe}</a></li>;
+            })}
             {hrefDepartement(f.departement || f.circonscription, slugDepartement) && (
               <li><a href={hrefDepartement(f.departement || f.circonscription, slugDepartement)!}>Élus de {f.departement || f.circonscription}</a></li>
             )}
@@ -409,6 +430,23 @@ export default async function Parlementaire({ params }: { params: Promise<{ id: 
           })}
         </ol>
         {chrono.length === 0 && <p className="meta">Mandats non disponibles.</p>}
+
+        {permanences.length > 0 && (
+          <>
+            <h2>Permanences</h2>
+            <ul className="adresses-permanences">
+              {permanences.map((m, i) => (
+                <li key={i}>
+                  {m.adresse}{m.code_postal || m.ville ? `, ${m.code_postal ?? ""} ${m.ville ?? ""}`.replace("  ", " ").trimEnd() : ""}
+                  {m.intitule === "Adresse postale" && <span className="meta">, adresse postale</span>}
+                </li>
+              ))}
+            </ul>
+            <p className="meta" style={{ margin: "8px 0 24px" }}>
+              <a href="/parlementaires/map">Carte des permanences parlementaires</a>
+            </p>
+          </>
+        )}
 
         {commeCollab && (
           <p className="card" style={{ maxWidth: "none" }}>
