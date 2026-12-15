@@ -1,4 +1,3 @@
-successfully downloaded text file (SHA: a41be23c581335db34e6ae5abfa328766267ea47)
 "use client";
 // Composition politique d'un organe : deux représentations au choix,
 // hémicycle statistique (SVG, sans correspondance avec le placement réel des

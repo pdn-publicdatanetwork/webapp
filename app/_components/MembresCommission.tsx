@@ -1,4 +1,3 @@
-successfully downloaded text file (SHA: f9f7fc289135a8fcd6995a7bade61cd90a1e257c)
 "use client";
 // Onglet « Membres » de la page commission : barre de filtres horizontale
 // (recherche, groupe, fonction), tri par colonne, deux vues (liste avec

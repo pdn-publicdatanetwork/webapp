@@ -1,4 +1,3 @@
-successfully downloaded text file (SHA: 6bd2916b437e9fecff52734667f34ca951a5d76a)
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import OngletsFiche, { type Onglet } from "@/app/_components/OngletsFiche";
