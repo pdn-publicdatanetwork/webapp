@@ -21,13 +21,23 @@ export default function MentionsLegales() {
       <p>Directeur de la publication : l&apos;éditeur.</p>
       <p>Contact : <a href={CONTACT_URL}>formulaire de contact</a>.</p>
 
-      <h2>Hébergement</h2>
+      <h2>Hébergement et localisation des données</h2>
       <p>
-        Site : Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, États-Unis (vercel.com).
+        Le site public et ses applications (espace personnel des comptes, formulaires, espace presse, offres
+        d&apos;emploi parlementaires) sont servis par Cloudflare (Cloudflare, Inc., 101 Townsend Street, San
+        Francisco, CA 94107, États-Unis ; cloudflare.com), dont le réseau mondial de centres de données
+        achemine les requêtes au plus près des visiteurs.
       </p>
       <p>
-        Bases de données et comptes : Supabase Inc. (supabase.com), serveurs situés dans l&apos;Union européenne
-        (Irlande).
+        Les données sont stockées dans la région Europe de cette infrastructure : les bases de données
+        (données parlementaires, journaux techniques, statistiques agrégées) dans Cloudflare D1, les fichiers
+        (photos des élus, pièces justificatives) dans Cloudflare R2. Des sauvegardes régulières des bases sont
+        conservées dans une infrastructure de sauvegarde distincte, également en Europe.
+      </p>
+      <p>
+        La connexion des comptes repose sur Firebase (Google). Les emails transactionnels sont envoyés par
+        Resend (envoi depuis l&apos;Union européenne, société américaine). Le détail des prestataires et de leurs
+        localisations figure sur la page <a href="/informations-legales/confidentialite">Données personnelles</a>.
       </p>
 
       <h2>Nom de domaine</h2>
@@ -38,8 +48,10 @@ export default function MentionsLegales() {
         Plusieurs sous-domaines organisent le service : <strong>www.dataparl.fr</strong> (le site public),
         {" "}<strong>my.dataparl.fr</strong> (l&apos;espace personnel des comptes),{" "}
         <strong>auth.dataparl.fr</strong> (la connexion),{" "}
-        <strong>forms.dataparl.fr</strong> (les formulaires) et{" "}
-        <strong>media.dataparl.fr</strong> (les photos des élus, voir ci-dessous). Tous sont hébergés dans les
+        <strong>forms.dataparl.fr</strong> (les formulaires),{" "}
+        <strong>jobs.dataparl.fr</strong> (les offres d&apos;emploi parlementaires),{" "}
+        <strong>presse.dataparl.fr</strong> (l&apos;espace presse) et{" "}
+        <strong>media.dataparl.fr</strong> (les photos des élus, voir ci-dessous). Tous sont servis dans les
         conditions décrites ci-dessus.
       </p>
 

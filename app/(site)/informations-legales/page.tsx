@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Centre légal" };
 
 // Date de la dernière passe d'ensemble sur les textes légaux : à mettre à
 // jour quand une page fille évolue de façon notable.
-const MAJ = "17 novembre 2026";
+const MAJ = "15 décembre 2026";
 
 const PROMESSES = [
   { texte: "Sans pistage", couleur: "jaune" },
@@ -71,7 +71,7 @@ const RUBRIQUES: Rubrique[] = [
       {
         href: "/informations-legales/mentions-legales",
         nom: "Mentions légales",
-        resume: "Éditeur, hébergement technique et propriété intellectuelle.",
+        resume: "Éditeur, hébergement et localisation des données, propriété intellectuelle.",
       },
     ],
   },

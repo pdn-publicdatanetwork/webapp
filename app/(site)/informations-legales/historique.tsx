@@ -16,6 +16,7 @@ export const VERSIONS: Record<string, VersionTexte[]> = {
   cguSheets: [{ date: "22 octobre 2026" }],
   cguJobs: [{ date: "22 octobre 2026" }],
   confidentialite: [
+    { date: "15 décembre 2026", resume: "table des prestataires actualisée après la migration technique (Cloudflare, Firebase, Mistral AI, Sentry)" },
     { date: "17 novembre 2026", resume: "retrait des mentions de l'API" },
     { date: "13 novembre 2026", resume: "retrait du carnet presse désormais via le formulaire de contact, sans adresse email en clair" },
     { date: "22 octobre 2026" },
@@ -27,7 +28,11 @@ export const VERSIONS: Record<string, VersionTexte[]> = {
     { date: "22 octobre 2026" },
   ],
   photos: [{ date: "16 novembre 2026" }],
-  mentions: [{ date: "17 novembre 2026", resume: "mise à jour de la liste des sous-domaines" }, { date: "22 octobre 2026" }],
+  mentions: [
+    { date: "15 décembre 2026", resume: "hébergement et localisation des données décrits après la migration technique ; sous-domaines actualisés (Jobs, Presse)" },
+    { date: "17 novembre 2026", resume: "mise à jour de la liste des sous-domaines" },
+    { date: "22 octobre 2026" },
+  ],
   phishing: [{ date: "23 octobre 2026" }],
 };
 

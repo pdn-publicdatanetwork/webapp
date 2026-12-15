@@ -176,8 +176,10 @@ export default function Confidentialite() {
       <table>
         <thead><tr><th>Prestataire</th><th>Rôle</th><th>Localisation</th></tr></thead>
         <tbody>
-          <tr><td>Supabase</td><td>Base de données, comptes</td><td>Union européenne (Irlande)</td></tr>
-          <tr><td>Vercel</td><td>Hébergement du site</td><td>États-Unis, réseau mondial</td></tr>
+          <tr><td>Cloudflare</td><td>Hébergement du site, des applications, des bases de données, des fichiers et des sauvegardes</td><td>Données stockées dans la région Europe ; société américaine, réseau mondial pour l&apos;acheminement</td></tr>
+          <tr><td>Google (Firebase)</td><td>Connexion et gestion des comptes</td><td>Union européenne et États-Unis</td></tr>
+          <tr><td>Mistral AI</td><td>Réponses de l&apos;assistant conversationnel</td><td>Union européenne (société française)</td></tr>
+          <tr><td>Sentry</td><td>Rapports d&apos;erreurs techniques</td><td>Société américaine</td></tr>
           <tr><td>Resend</td><td>Envoi des emails</td><td>Envoi depuis l&apos;Union européenne (Irlande) ; société américaine</td></tr>
           <tr><td>Google (Analytics 4, Tag Manager, AdSense)</td><td>Mesure d&apos;audience et publicité, uniquement après acceptation dans le mur d&apos;accès</td><td>États-Unis, réseau mondial</td></tr>
           <tr><td>Microsoft (Clarity)</td><td>Mesure comportementale, uniquement après acceptation de la mesure d&apos;audience</td><td>États-Unis (Azure)</td></tr>
