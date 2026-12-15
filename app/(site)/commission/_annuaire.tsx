@@ -1,38 +1,67 @@
-import Link from "next/link";
-import { CHAMBRE_LONG } from "@/app/_components/ListeElus";
 import { CHAMBRE_COURTE, slugOrgane } from "@/lib/collectifs";
 import { editorialOrgane, libellesCommission } from "@/lib/commissions";
 import { prenomNomUsuel } from "@/lib/format";
-import { tauxMixite } from "@/lib/mixite";
 import {
-  affectationsOrganes, parlementairesDesElus, rangFonction,
+  affectationsOrganes, dateDerniereSync, LIBELLE_TYPE, parlementairesDesElus, rangFonction,
   type AffectationOrgane, type ChambreOrgane, type ParlementaireOrgane,
 } from "@/lib/organesData";
+import AnnuaireInteractif from "./_AnnuaireInteractif";
 
-// Annuaire des commissions (/commission, /commission/an, /senat, /pe) :
-// données partagées et rendu des sections. Chaque ligne résume une fiche :
-// effectif de la composition en cours, présidence, taux de mixité. Les
-// commissions permanentes viennent dans l'ordre du référentiel éditorial
-// (lib/commissions), les autres organes suivis (commissions d'enquête,
-// spéciales, délégations, offices, missions) en second, par effectif.
-// Les organes clos (plus aucune affectation en cours) ne sont pas listés :
-// leurs fiches restent accessibles par lien direct.
+// Annuaire transversal des commissions (/commission, /commission/an, /senat,
+// /pe) : les données sont agrégées côté serveur (une ligne par organe suivi,
+// composition en cours : effectif, groupes distincts, mixité des membres,
+// présidence avec photo et groupe), l'interface interactive (onglets de
+// chambre et de type, recherche, thématique, tri, vues cartes et liste,
+// export CSV) vit côté client pour changer de chambre sans recharger.
+// Les commissions du référentiel viennent dans l'ordre institutionnel, les
+// autres organes suivis (commissions d'enquête et spéciales, délégations,
+// offices, missions) en second, par effectif. Les organes clos (plus aucune
+// affectation en cours) ne sont pas listés : leurs fiches restent
+// accessibles par lien direct.
 
-export type LigneCommission = {
-  libelle: string;
-  href: string;
-  effectif: number;
-  president: string | null;
-  mixite: string | null;
+export const CHAMBRES_ANNUAIRE: readonly ChambreOrgane[] = ["assemblee", "senat", "europarl"];
+
+export type PresidentCommission = {
+  nom: string;
+  groupe: string | null;
+  groupe_libelle: string | null;
+  photo: string | null;
+  slug: string | null;
 };
 
-export type AnnuaireChambre = { permanentes: LigneCommission[]; autres: LigneCommission[] };
+export type LigneCommission = {
+  chambre: string;
+  libelle: string;
+  href: string;
+  // Clé du type d'organe en base (« commission », « commission_enquete », …)
+  // et son libellé d'affichage, précalculé pour le composant client.
+  type: string;
+  typeLibelle: string;
+  // Sigle institutionnel du Parlement européen (AFET, BUDG…) : les codes
+  // changent chaque session au Sénat et ne sont pas publics à l'Assemblée.
+  code: string;
+  // Vient du référentiel éditorial (lib/commissions) et y est permanente :
+  // l'onglet « Permanentes ». La commission des affaires européennes du
+  // Sénat y figure sans être permanente au sens de son règlement.
+  permanent: boolean;
+  // Thématique éditoriale du référentiel (filtre et carte) : null pour les
+  // organes hors référentiel.
+  theme: string | null;
+  // Position dans l'ordre institutionnel (celui du référentiel ; les
+  // autres organes suivent, par effectif décroissant).
+  ordre: number;
+  effectif: number;
+  groupes: number;
+  femmes: number;
+  hommes: number;
+  president: PresidentCommission | null;
+};
 
-type OrganeEnCours = { libelle: string; type: string; membres: Map<string, AffectationOrgane> };
+type OrganeEnCours = { libelle: string; type: string; code: string; membres: Map<string, AffectationOrgane> };
 
-export async function annuaireChambre(chambre: string): Promise<AnnuaireChambre> {
+export async function annuaireChambre(chambre: string): Promise<LigneCommission[]> {
   // Pas de repli silencieux : si les affectations ne se chargent pas, on
-  // laisse l'erreur remonter et la page affiche « indisponible » (un tableau
+  // laisse l'erreur remonter et la page affiche « indisponible » (une liste
   // vide ressemblerait à « aucune commission suivie », faux).
   const affectations = await affectationsOrganes(chambre);
   // Composition en cours uniquement : une ligne par membre, la fonction la
@@ -42,7 +71,7 @@ export async function annuaireChambre(chambre: string): Promise<AnnuaireChambre>
     if (a.fin) continue;
     const cle = slugOrgane(a.libelle);
     let o = organes.get(cle);
-    if (!o) { o = { libelle: a.libelle, type: a.type, membres: new Map() }; organes.set(cle, o); }
+    if (!o) { o = { libelle: a.libelle, type: a.type, code: a.code, membres: new Map() }; organes.set(cle, o); }
     const k = a.elu_id || a.personne_id;
     const v = o.membres.get(k);
     if (!v
@@ -51,118 +80,79 @@ export async function annuaireChambre(chambre: string): Promise<AnnuaireChambre>
       o.membres.set(k, a);
     }
   }
-  if (!organes.size) return { permanentes: [], autres: [] };
+  if (!organes.size) return [];
 
-  // Fiches des membres (civilités pour la mixité, identités des présidences).
+  // Fiches des membres : civilités (mixité), groupes et photos (présidences).
   const ids = [...new Set([...organes.values()].flatMap((o) => [...o.membres.keys()]))];
   const fiches = await parlementairesDesElus(chambre, ids)
     .catch((): Map<string, ParlementaireOrgane> => new Map());
 
-  const ligne = (o: OrganeEnCours): LigneCommission => {
+  const ligne = (o: OrganeEnCours, ordre: number): LigneCommission => {
     const membres = [...o.membres.values()];
     const pres = membres.find((m) => /président/i.test(m.fonction || "") && !/vice/i.test(m.fonction || ""));
     const fichePres = pres ? fiches.get(pres.elu_id) : undefined;
     const connus = membres.filter((m) => fiches.has(m.elu_id));
     const femmes = connus.filter((m) => /^mme/i.test(fiches.get(m.elu_id)!.civilite)).length;
-    const t = connus.length ? tauxMixite({ femmes, hommes: connus.length - femmes }) : null;
+    const groupes = new Set(connus.map((m) => fiches.get(m.elu_id)!.groupe).filter((g) => g && g !== "Aucun"));
+    const ed = editorialOrgane(chambre, o.libelle);
     return {
+      chambre,
       libelle: o.libelle,
       href: `/commission/${CHAMBRE_COURTE[chambre]}-${slugOrgane(o.libelle)}`,
+      type: o.type,
+      typeLibelle: LIBELLE_TYPE[o.type] ?? "Organe parlementaire",
+      code: chambre === "europarl" ? o.code : "",
+      permanent: Boolean(ed?.permanent),
+      theme: ed?.theme ?? null,
+      ordre,
       effectif: membres.length,
-      president: fichePres ? prenomNomUsuel(fichePres.prenom, fichePres.nom) : null,
-      mixite: t !== null ? `${Math.round(t * 100)} %` : null,
+      groupes: groupes.size,
+      femmes,
+      hommes: connus.length - femmes,
+      president: fichePres
+        ? {
+            nom: prenomNomUsuel(fichePres.prenom, fichePres.nom),
+            groupe: fichePres.groupe || null,
+            groupe_libelle: fichePres.groupe_libelle || fichePres.groupe || null,
+            photo: fichePres.photo_url || null,
+            slug: fichePres.slug || null,
+          }
+        : null,
     };
   };
 
-  // Commissions du référentiel dans l'ordre officiel (une entrée du référentiel
-  // sans composition en cours n'apparaît pas : la base ne la suit pas).
-  const permanentes: LigneCommission[] = [];
-  for (const libelle of libellesCommission(chambre)) {
+  // Commissions du référentiel dans l'ordre officiel (une entrée du
+  // référentiel sans composition en cours n'apparaît pas : la base ne la
+  // suit pas), puis les autres organes suivis, par effectif décroissant.
+  const out: LigneCommission[] = [];
+  libellesCommission(chambre).forEach((libelle, i) => {
     const o = organes.get(slugOrgane(libelle));
-    if (o && editorialOrgane(chambre, libelle)) permanentes.push(ligne(o));
-  }
-  // Autres organes suivis, hors référentiel, par effectif décroissant.
-  const autres = [...organes.values()]
+    if (o) out.push(ligne(o, i));
+  });
+  [...organes.values()]
     .filter((o) => !editorialOrgane(chambre, o.libelle))
-    .map(ligne)
-    .sort((a, b) => b.effectif - a.effectif || a.libelle.localeCompare(b.libelle, "fr"));
-  return { permanentes, autres };
+    .sort((a, b) => b.membres.size - a.membres.size || a.libelle.localeCompare(b.libelle, "fr"))
+    .forEach((o, j) => out.push(ligne(o, 1000 + j)));
+  return out;
 }
 
-// Une section de l'annuaire : tableau des commissions permanentes puis, le cas
-// échéant, liste compacte des autres organes suivis.
-export function SectionAnnuaire({
-  chambre, data, avecTitre = true, autres = false,
-}: { chambre: string; data: AnnuaireChambre | null; avecTitre?: boolean; autres?: boolean }) {
-  const n = data?.permanentes.length ?? 0;
-  return (
-    <section className="section-annuaire">
-      {avecTitre && (
-        <h2>
-          {CHAMBRE_LONG[chambre]}
-          {n > 0 && <span className="meta compteur-section"> {n} commission{n > 1 ? "s" : ""}</span>}
-        </h2>
-      )}
-      {!data ? (
-        <p className="erreur">Les compositions sont momentanément indisponibles. Réessaie dans quelques minutes.</p>
-      ) : n ? (
-        <div className="table-defilante">
-          <table className="stats stats-zebres">
-            <thead>
-              <tr><th>Commission</th><th>Présidence</th><th className="num">Membres</th><th className="num">Mixité</th></tr>
-            </thead>
-            <tbody>
-              {data.permanentes.map((l) => (
-                <tr key={l.href}>
-                  <td><Link href={l.href}>{l.libelle}</Link></td>
-                  <td>{l.president ?? <span className="meta">–</span>}</td>
-                  <td className="num">{l.effectif}</td>
-                  <td className="num">{l.mixite ?? "–"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="meta">Aucune composition de commission suivie pour cette chambre.</p>
-      )}
-      {autres && data && data.autres.length > 0 && (
-        <>
-          <h3>Autres organes suivis</h3>
-          <p className="meta">
-            Commissions d&apos;enquête et spéciales, délégations, offices et missions avec une composition en cours.
-          </p>
-          <ul className="annuaire-autres">
-            {data.autres.map((l) => (
-              <li key={l.href}>
-                <Link href={l.href}>{l.libelle}</Link>
-                <span className="meta"> {l.effectif} membre{l.effectif > 1 ? "s" : ""}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
-  );
+// Toutes les commissions suivies des trois chambres, en une liste plate
+// pour l'annuaire interactif.
+export async function annuaireCommissions(): Promise<LigneCommission[]> {
+  const parChambre = await Promise.all(CHAMBRES_ANNUAIRE.map((c) => annuaireChambre(c)));
+  return parChambre.flat();
 }
 
-// Page d'une chambre (/commission/an, /senat, /pe) : titre propre, section
-// complète avec les autres organes, liens de navigation.
-export async function PageAnnuaireChambre({ chambre }: { chambre: ChambreOrgane }) {
-  const data = await annuaireChambre(chambre).catch(() => null);
-  const aLa = chambre === "assemblee" ? "de l'Assemblée nationale" : chambre === "senat" ? "du Sénat" : "du Parlement européen";
+// Page complète de l'annuaire : données agrégées côté serveur, interface
+// interactive côté client. L'onglet de chambre initial vient de la route
+// (/commission, /commission/an, /senat, /pe) ; les autres filtres suivent
+// l'adresse (?type=…&theme=…&q=…), partageables.
+export async function PageAnnuaire({ chambre = "all" }: { chambre?: ChambreOrgane | "all" }) {
+  const lignes = await annuaireCommissions().catch(() => null);
+  const dateSynchro = await dateDerniereSync();
   return (
     <div className="page-annuaire-commissions">
-      <h1>Commissions {aLa}</h1>
-      <p className="lead">
-        Les commissions {aLa} : leur composition en cours, leur présidence et leur mixité.
-        Chaque fiche détaille les membres, le bureau, l&apos;historique et les collaborateurs.
-      </p>
-      <p className="meta">
-        <Link href="/commission">Toutes les commissions</Link>, toutes chambres confondues.
-      </p>
-      <SectionAnnuaire chambre={chambre} data={data} avecTitre={false} autres />
-      <p className="meta">Composition en cours à la dernière synchronisation des données. Les organes clos ne sont pas listés : leurs fiches restent accessibles par lien direct.</p>
+      <AnnuaireInteractif lignes={lignes} chambreInitiale={chambre} dateSynchro={dateSynchro} />
     </div>
   );
 }

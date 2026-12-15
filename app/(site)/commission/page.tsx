@@ -1,46 +1,24 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { annuaireChambre, SectionAnnuaire } from "./_annuaire";
+import { PageAnnuaire } from "./_annuaire";
 import "./[organe]/commission.css";
 
-// Rendu à la demande (pas de pré-rendu au build) : les pages d'annuaire
-// agrègent la base D1, disponible dans le worker mais pas pendant le build
-// GitHub Actions : un rendu au build produirait une page vide figée par le
-// cache. Les données restent cachées une heure par unstable_cache (lib/data).
+// Rendu à la demande (pas de pré-rendu au build) : l'annuaire agrège la base
+// D1, disponible dans le worker mais pas pendant le build GitHub Actions :
+// un rendu au build produirait une page vide figée par le cache. Les données
+// restent cachées une heure par unstable_cache (lib/data).
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Commissions parlementaires : Assemblée nationale, Sénat, Parlement européen",
   description:
-    "Toutes les commissions parlementaires de l'Assemblée nationale, du Sénat et du Parlement européen : composition en cours, présidence et mixité, avec une fiche détaillée par commission.",
+    "L'annuaire des commissions des trois chambres : composition en cours, présidence, mixité et thématique, avec une fiche détaillée par commission et un export CSV.",
   alternates: { canonical: "/commission" },
 };
 
-// /commission : l'annuaire des commissions des trois chambres. Les
-// commissions permanentes dans l'ordre institutionnel, chaque ligne menant à
-// la fiche (membres, bureau, historique, collaborateurs). Les autres organes
-// suivis (commissions d'enquête, spéciales, délégations, offices, missions)
-// sont listés sur les pages par chambre : /commission/an, /senat, /pe.
-const CHAMBRES = ["assemblee", "senat", "europarl"] as const;
-
-export default async function IndexCommissions() {
-  const parChambre = await Promise.all(CHAMBRES.map((c) => annuaireChambre(c).catch(() => null)));
-  return (
-    <div className="page-annuaire-commissions">
-      <h1>Commissions parlementaires</h1>
-      <p className="lead">
-        Une fiche par commission des trois chambres : sa composition, son bureau, sa mixité et
-        les collaborateurs de ses membres. Les chiffres datent de la dernière synchronisation des données.
-      </p>
-      <p className="meta">
-        Par chambre : <Link href="/commission/an">Assemblée nationale</Link>,
-        <Link href="/commission/senat"> Sénat</Link>,
-        <Link href="/commission/pe"> Parlement européen</Link>
-        {" "}(avec les commissions d&apos;enquête et les autres organes suivis).
-      </p>
-      {CHAMBRES.map((c, i) => (
-        <SectionAnnuaire key={c} chambre={c} data={parChambre[i]} />
-      ))}
-    </div>
-  );
+// /commission : l'annuaire transversal. Les onglets de chambre (sans
+// rechargement), le filtre par type, la thématique, la recherche, le tri et
+// l'export CSV vivent côté client ; les pages par chambre (/commission/an,
+// /senat, /pe) ouvrent le même annuaire avec la chambre présélectionnée.
+export default function Page() {
+  return <PageAnnuaire />;
 }
