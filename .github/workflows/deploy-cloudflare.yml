@@ -31,6 +31,8 @@ name: Deploy Cloudflare Workers
 # false, aucun timeout ne s'applique a un job jamais demarre). Remede : renommer
 # le groupe ci-dessous (suffixe date) via un push, la nouvelle file part vide et
 # le run du HEAD se declenche immediatement.
+# 2026-12-15 : nouveau cas observe apres le squash #359 (run cree, jobs jamais
+# demarres, page de checks du commit en "job was skipped") : meme remede.
 
 on:
   push:
@@ -47,7 +49,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: deploy-cloudflare-file2
+  group: deploy-cloudflare-file3
   cancel-in-progress: false
 
 jobs:
