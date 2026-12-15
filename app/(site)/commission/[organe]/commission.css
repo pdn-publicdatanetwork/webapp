@@ -1,3 +1,4 @@
+successfully downloaded text file (SHA: 08d17f937cbd5cce0c4ecfd8e6c38248c352dea7)
 /* Page commission : fiche complète d'un organe parlementaire (refonte du
    15/12/2026 : en-tête compact, indicateurs égaux, hémicycle statistique,
    carte MixiParl', bureau par fonction, filtres horizontaux, onglets épinglés
@@ -105,6 +106,18 @@ a.badge-groupe:hover {
 .hero-commission {
   margin: 0 0 18px;
   padding-top: 22px;
+}
+.entete-hero-commission {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.logo-commission {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  margin-top: 3px;
+  border-radius: 10px;
 }
 .eyebrow-commission {
   display: flex;
@@ -228,10 +241,9 @@ a.badge-groupe:hover {
 }
 .libelle-indicateur {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
 }
 .indicateur-commission strong {
   display: block;
@@ -308,7 +320,12 @@ a.badge-groupe:hover {
 }
 .siege-commission {
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: opacity 0.15s, stroke 0.1s;
+}
+.siege-commission:hover,
+.siege-commission.siege-accent {
+  stroke: var(--ink);
+  stroke-width: 1.4;
 }
 .hemicycle-nombre {
   font-family: var(--font-spectral), "Spectral", serif;
@@ -453,9 +470,6 @@ a.badge-groupe:hover {
   font-size: 1.5rem;
   letter-spacing: -0.02em;
 }
-.entete-mixi .mix-marque span {
-  box-shadow: inset 0 -8px var(--jaune);
-}
 .mix-principal {
   display: grid;
   grid-template-columns: 1fr 136px 1fr;
@@ -578,10 +592,9 @@ a.badge-groupe:hover {
 }
 .role-bureau-libelle {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
   margin: 0 0 12px;
 }
 .personnes-bureau {
@@ -671,14 +684,14 @@ a.badge-groupe:hover {
 }
 .filtres-membres {
   display: grid;
-  grid-template-columns: minmax(220px, 1.6fr) repeat(3, minmax(130px, 1fr));
+  grid-template-columns: minmax(200px, 1.3fr) repeat(2, minmax(130px, 1fr));
   gap: 10px;
   margin: 0 0 12px;
 }
 .champ-filtre {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 .champ-filtre label {
@@ -688,14 +701,14 @@ a.badge-groupe:hover {
 }
 .champ-filtre input,
 .champ-filtre select {
-  padding: 9px 12px;
+  padding: 7px 11px;
   border: 1px solid var(--line);
   border-radius: var(--radius-btn);
   background: var(--card);
   color: inherit;
   font: inherit;
   width: 100%;
-  min-height: 42px;
+  min-height: 38px;
 }
 .resultbar-membres {
   display: flex;
@@ -763,22 +776,41 @@ a.badge-groupe:hover {
   gap: 6px;
   margin-top: 16px;
   align-items: center;
+  flex-wrap: wrap;
 }
 .pagination-membres button {
+  min-width: 36px;
+  height: 36px;
+  padding: 4px 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   border: 1px solid var(--line);
   border-radius: var(--radius-btn);
   background: var(--card);
-  padding: 6px 11px;
   cursor: pointer;
   font: inherit;
   font-size: 0.85rem;
   margin-top: 0;
 }
+.pagination-membres button:hover:not(:disabled):not([aria-current="page"]) {
+  border-color: var(--ink);
+}
 .pagination-membres button[aria-current="page"] {
-  border-color: var(--jaune);
-  background: var(--jaune);
-  color: var(--ink);
-  font-weight: 600;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 700;
+  cursor: default;
+}
+.pagination-membres .nav-pages {
+  color: var(--muted);
+}
+.pagination-membres .ellipse-pages {
+  color: var(--muted);
+  padding: 0 2px;
+  line-height: 36px;
 }
 .pagination-membres button:disabled {
   opacity: 0.45;
@@ -911,6 +943,10 @@ table.stats-zebres tbody tr:nth-child(even) td {
   }
 }
 @media (max-width: 600px) {
+  .logo-commission {
+    width: 38px;
+    height: 38px;
+  }
   .chiffres-commission {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
