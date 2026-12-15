@@ -1,9 +1,16 @@
-/* Page commission : fiche complète d'un organe parlementaire (maquette du
-   14/12/2026, adaptée à la charte du site : variables et composants globaux,
-   pas de styles embarqués). Les onglets et le badge d'origine reprennent les
+/* Page commission : fiche complète d'un organe parlementaire (refonte du
+   15/12/2026 : en-tête compact, indicateurs égaux, hémicycle statistique,
+   carte MixiParl', bureau par fonction, filtres horizontaux, onglets épinglés
+   sous l'en-tête du site). Adaptée à la charte : variables et composants
+   globaux, pas de styles embarqués. Les onglets et le badge reprennent les
    règles locales de la fiche parlementaire (fiche-elu.css), la page
-   n'importe pas cette feuille. Le reste (table.stats, écarts, liens,
-   .chiffres, .grille-senateurs, .carte-elu) est global. */
+   n'importe pas cette feuille. Le reste (table.stats, .grille-senateurs,
+   .carte-elu, .mouvements) est global. */
+
+/* ── Largeur : la fiche commission occupe la largeur des grandes pages ──── */
+main .wrap:has(.page-commission) {
+  max-width: 1200px;
+}
 
 /* ── Onglets (copie de fiche-elu.css, locaux à la fiche) ───────────────── */
 nav.onglets-fiche {
@@ -33,7 +40,7 @@ nav.onglets-fiche button:focus-visible {
 nav.onglets-fiche button.actif {
   color: var(--ink);
   font-weight: 500;
-  border-bottom-color: var(--bleu);
+  border-bottom-color: var(--jaune);
 }
 .panneau-onglet[hidden] {
   display: none;
@@ -41,6 +48,18 @@ nav.onglets-fiche button.actif {
 .compteur-onglet {
   color: var(--muted);
   font-size: 0.8em;
+}
+/* Navigation épinglée sous l'en-tête du site (60px + filet). */
+.page-commission nav.onglets-fiche {
+  position: sticky;
+  top: 61px;
+  z-index: 20;
+  background: var(--bg);
+}
+@media (max-width: 640px) {
+  .page-commission nav.onglets-fiche {
+    position: static;
+  }
 }
 
 /* ── Badge d'origine (copie de fiche-elu.css) ──────────────────────────── */
@@ -73,70 +92,157 @@ nav.onglets-fiche button.actif {
 .badge-institutionnelle.compact {
   border-style: dashed;
 }
-
-/* ── Hero : identité de la commission, actions, présidence ────────────── */
-.hero-commission {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 26px;
-  margin: 0 0 22px;
+/* Badge de groupe cliquable (bureau, équipes) : même rendu que .badge. */
+a.badge-groupe {
+  text-decoration: none;
 }
-.hero-commission-principal {
-  max-width: 800px;
-  min-width: 0;
+a.badge-groupe:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── En-tête compact : identité, actions, pied ────────────────────────── */
+.hero-commission {
+  margin: 0 0 18px;
+  padding-top: 22px;
 }
 .eyebrow-commission {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   flex-wrap: wrap;
-  margin: 0;
+  margin: 0 0 10px;
+  font-size: 0.8rem;
 }
-.tag-organe {
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--line) 35%, transparent);
-  border-radius: 5px;
-  padding: 3px 8px;
-  font-size: 0.78rem;
+.chambre-eyebrow {
+  color: var(--ink);
   font-weight: 600;
+}
+.separateur-eyebrow {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.hero-commission h1 {
+  margin: 0 0 6px;
 }
 .desc-commission {
   color: var(--muted);
-  font-size: 1.05rem;
-  max-width: 750px;
-  margin: 0 0 18px;
+  font-size: 1.02rem;
+  max-width: 820px;
+  margin: 0 0 14px;
 }
 .actions-commission {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .actions-commission .btn,
 .actions-commission .btn.secondaire {
   margin-top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn-jaune {
+  background: var(--jaune);
+  border-color: var(--jaune);
+  color: var(--ink);
+}
+.btn-jaune:hover {
+  background: color-mix(in srgb, var(--jaune) 85%, #fff);
+}
+.pied-hero-commission {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-bottom: 16px;
 }
 .lien-officiel {
   font-weight: 600;
   font-size: 0.9rem;
 }
-.stamp-commission {
-  margin-top: 18px;
+
+/* ── Partage groupé : bouton et menu ───────────────────────────────────── */
+.partage-menu {
+  position: relative;
+  display: inline-flex;
 }
-.carte-president {
-  flex: none;
-  width: 280px;
+.menu-partage {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 35;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  min-width: 210px;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  padding: 16px 18px;
-  background: var(--card);
+  box-shadow: 0 8px 25px rgba(7, 26, 65, 0.12);
 }
-.personne-president {
+.menu-partage button,
+.menu-partage a {
   display: flex;
+  width: 100%;
   align-items: center;
-  gap: 12px;
-  margin-top: 12px;
+  border: 0;
+  background: transparent;
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  border-radius: var(--radius-btn);
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  margin-top: 0;
+}
+.menu-partage button:hover,
+.menu-partage a:hover {
+  background: color-mix(in srgb, var(--line) 35%, transparent);
+}
+
+/* ── Indicateurs : quatre cartes de largeur égale, chiffres encre ─────── */
+.chiffres-commission {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+}
+.indicateur-commission {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  padding: 15px 17px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.libelle-indicateur {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.indicateur-commission strong {
+  display: block;
+  font-family: var(--font-spectral), "Spectral", serif;
+  font-size: 1.9rem;
+  line-height: 1.15;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.indicateur-commission .definition {
+  font-size: 0.78rem;
 }
 
 /* ── Cartes et vue d'ensemble ─────────────────────────────────────────── */
@@ -146,6 +252,7 @@ nav.onglets-fiche button.actif {
   padding: 20px 22px;
   background: var(--card);
   margin-bottom: 18px;
+  min-width: 0;
 }
 .bloc-commission h2 {
   margin: 0 0 4px;
@@ -155,7 +262,7 @@ nav.onglets-fiche button.actif {
 }
 .grille-vue-commission {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
   margin-bottom: 18px;
@@ -164,17 +271,54 @@ nav.onglets-fiche button.actif {
   min-width: 0;
 }
 
-/* Répartition par groupe : barre empilée + lignes cliquables. */
-.barstack {
-  display: flex;
-  overflow: hidden;
-  height: 13px;
-  border-radius: 4px;
-  margin: 18px 0 12px;
+/* Composition politique : hémicycle, liste, légende. */
+.seg-vue {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--line) 35%, transparent);
+  margin: 4px 0 14px;
 }
-.barstack span {
-  height: 100%;
-  min-width: 2px;
+.seg-vue button {
+  border: 0;
+  background: transparent;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  color: var(--muted);
+  border-radius: 6px;
+  cursor: pointer;
+  margin-top: 0;
+}
+.seg-vue button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--ink);
+}
+.aire-hemicycle {
+  max-width: 420px;
+  margin: 0 auto 8px;
+}
+.aire-hemicycle svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+.siege-commission {
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.hemicycle-nombre {
+  font-family: var(--font-spectral), "Spectral", serif;
+  font-size: 26px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+.hemicycle-libelle {
+  font-size: 11px;
+  fill: var(--muted);
 }
 .lignes-groupes {
   display: flex;
@@ -186,13 +330,22 @@ nav.onglets-fiche button.actif {
   gap: 10px;
   align-items: center;
   font-size: 0.8rem;
-  padding: 6px 0;
+  padding: 6px 5px;
+  border: 0;
   border-bottom: 1px solid var(--line);
+  background: transparent;
   color: inherit;
-  text-decoration: none;
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
 }
 .ligne-groupe:last-of-type {
   border-bottom: 0;
+}
+.ligne-groupe:hover,
+.ligne-groupe[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--line) 30%, transparent);
 }
 .ligne-groupe strong {
   font-weight: 600;
@@ -225,14 +378,148 @@ nav.onglets-fiche button.actif {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.legende-groupes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin-top: 10px;
+}
+.legende-groupes button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  font: inherit;
+  font-size: 0.8rem;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.legende-groupes button:hover,
+.legende-groupes button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--line) 30%, transparent);
+  border-color: var(--line);
+}
+.legende-groupes button strong {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.selection-groupe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+  font-size: 0.9rem;
+}
+.actions-selection {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.actions-selection .btn {
+  margin-top: 0;
+  padding: 7px 12px;
+  min-height: 0;
+}
+.actions-selection .lien {
+  border: 0;
+  background: transparent;
+  color: var(--bleu);
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.note-graphique {
+  margin: 12px 0 0;
+  font-size: 0.78rem;
+}
 
-/* Mixité : barre deux segments, légende de part. */
+/* Mixité : anneau, barre deux segments, légende de part. */
+.bloc-mixi {
+  display: flex;
+  flex-direction: column;
+}
+.entete-mixi .mix-marque {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+.entete-mixi .mix-marque span {
+  box-shadow: inset 0 -8px var(--jaune);
+}
+.mix-principal {
+  display: grid;
+  grid-template-columns: 1fr 136px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.stat-mixi strong {
+  display: block;
+  font-family: var(--font-spectral), "Spectral", serif;
+  font-size: 1.6rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.stat-mixi span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.stat-droite {
+  text-align: right;
+}
+.anneau-mixi svg {
+  width: 100%;
+  display: block;
+}
+.anneau-fond {
+  stroke: color-mix(in srgb, var(--bleu) 35%, var(--line));
+}
+.anneau-femmes {
+  stroke: var(--mixi, #7B3FE4);
+}
+.anneau-score {
+  font-family: var(--font-spectral), "Spectral", serif;
+  font-size: 17px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+.anneau-libelle {
+  font-size: 9px;
+  fill: var(--muted);
+}
+.ligne-mixi {
+  height: 1px;
+  background: var(--line);
+  margin: 14px 0;
+}
+.entete-mixi-bureau {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.entete-mixi-bureau h3 {
+  margin: 0;
+}
+.entete-mixi-bureau strong {
+  font-variant-numeric: tabular-nums;
+}
 .barre-mixite {
   display: flex;
   overflow: hidden;
   border-radius: 5px;
   height: 12px;
-  margin: 16px 0 10px;
+  margin: 14px 0 10px;
 }
 .barre-mixite span:first-child {
   background: var(--mixi);
@@ -248,11 +535,18 @@ nav.onglets-fiche button.actif {
 }
 .legende-mixite strong {
   display: block;
-  font-size: 1.5rem;
+  font-size: 1.3rem;
   font-variant-numeric: tabular-nums;
 }
+.note-mixi {
+  margin-top: 14px;
+  font-size: 0.78rem;
+}
+.bloc-mixi .lien-comparer {
+  margin-top: auto;
+}
 
-/* Bureau : grille de personnes avec fonction. */
+/* Bureau : sections par fonction. */
 .entete-bureau {
   display: flex;
   justify-content: space-between;
@@ -264,29 +558,94 @@ nav.onglets-fiche button.actif {
 .entete-bureau h2 {
   margin: 0;
 }
-.grille-bureau {
+.bureau-fonctions {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+}
+.section-bureau {
+  padding: 0 20px;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.section-bureau:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+.section-bureau:last-child {
+  padding-right: 0;
+}
+.role-bureau-libelle {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 12px;
+}
+.personnes-bureau {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.case-bureau {
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 14px;
-  background: var(--card);
-}
-.case-bureau:first-child {
-  border-top: 3px solid var(--jaune);
-}
-.role-bureau {
-  font-weight: 600;
-  margin: 0 0 10px;
+  gap: 16px 10px;
 }
 .personne-bureau {
   display: flex;
-  gap: 11px;
+  gap: 10px;
   align-items: center;
   min-width: 0;
+}
+.personne-bureau .nom-bureau {
+  margin: 0 0 3px;
+  font-weight: 650;
+  font-size: 0.92rem;
+}
+.personne-bureau .nom-bureau a {
+  color: inherit;
+}
+.lien-portrait {
+  display: inline-flex;
+  flex: none;
+}
+.carte-presidence {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+  background: color-mix(in srgb, var(--line) 25%, transparent);
+  border-top: 3px solid var(--jaune);
+  border-radius: 10px;
+  padding: 16px 10px 15px;
+}
+.carte-presidence .nom-bureau {
+  margin: 0;
+  font-weight: 700;
+}
+.carte-presidence .photo {
+  border-radius: 50%;
+}
+.personne-bureau .photo {
+  border-radius: 50%;
+}
+
+/* Note de bas de vue d'ensemble : rôle et source. */
+.note-scope {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 0 3px;
+  margin: 4px 0 10px;
+}
+.note-scope svg {
+  flex: none;
+  margin-top: 2px;
+}
+.note-scope a {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* ── Onglet Membres : filtres, vues, pagination ───────────────────────── */
@@ -304,28 +663,55 @@ nav.onglets-fiche button.actif {
 .entete-membres .btn {
   margin-top: 0;
 }
-.filtres-membres {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 14px;
+.bouton-csv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
 }
-.filtres-membres input,
-.filtres-membres select {
+.filtres-membres {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.6fr) repeat(3, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.champ-filtre {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.champ-filtre label {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.champ-filtre input,
+.champ-filtre select {
   padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-btn);
   background: var(--card);
   color: inherit;
   font: inherit;
-  min-width: 130px;
+  width: 100%;
+  min-height: 42px;
 }
-.filtres-membres input {
-  flex: 1;
-  min-width: 200px;
+.resultbar-membres {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
 }
-.filtres-membres .btn {
-  margin-top: 0;
+.resultbar-membres .lien {
+  border: 0;
+  background: transparent;
+  color: var(--bleu);
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
 }
 .vues-membres {
   display: flex;
@@ -341,10 +727,33 @@ nav.onglets-fiche button.actif {
   padding: 7px 12px;
   cursor: pointer;
   color: inherit;
+  margin-top: 0;
 }
 .vues-membres button[aria-pressed="true"] {
   background: var(--card);
   border-radius: 7px;
+}
+.tri-colonne {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.78rem;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  min-height: 20px;
+}
+.membre-tableau {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.membre-tableau .photo {
+  border-radius: 50%;
 }
 .table-defilante {
   overflow-x: auto;
@@ -363,15 +772,34 @@ nav.onglets-fiche button.actif {
   cursor: pointer;
   font: inherit;
   font-size: 0.85rem;
+  margin-top: 0;
 }
 .pagination-membres button[aria-current="page"] {
-  border-color: var(--bleu);
-  color: var(--bleu);
+  border-color: var(--jaune);
+  background: var(--jaune);
+  color: var(--ink);
   font-weight: 600;
 }
 .pagination-membres button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* ── Onglet Collaborateurs ────────────────────────────────────────────── */
+.grille-collab-commission {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.grille-collab-commission > div {
+  min-width: 0;
+}
+.entete-collab {
+  margin-bottom: 12px;
+}
+.entete-collab strong {
+  color: var(--ink);
 }
 
 /* ── Historique : timeline, notices, listes de liens ──────────────────── */
@@ -429,36 +857,95 @@ table.stats-zebres tbody tr:nth-child(even) td {
 }
 
 /* ── Écrans étroits ───────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .bureau-fonctions {
+    grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .section-bureau {
+    padding: 0 13px;
+  }
+  .personnes-bureau {
+    gap: 14px 8px;
+  }
+  .personne-bureau .photo {
+    width: 37px;
+    height: 37px;
+  }
+  .mix-principal {
+    grid-template-columns: 1fr 110px 1fr;
+  }
+}
 @media (max-width: 900px) {
-  .hero-commission {
-    display: block;
-  }
-  .carte-president {
-    width: auto;
-    margin-top: 16px;
-  }
-  .grille-vue-commission {
+  .grille-vue-commission,
+  .grille-collab-commission {
     grid-template-columns: 1fr;
   }
-  .grille-bureau {
-    grid-template-columns: 1fr;
+  .bureau-fonctions {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .section-bureau:first-child {
+    grid-column: 1 / -1;
+  }
+  .section-bureau:nth-child(2) {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .carte-presidence {
+    flex-direction: row;
+    text-align: left;
+    justify-content: flex-start;
+    gap: 12px;
+    border-top: 0;
+    border-left: 3px solid var(--jaune);
+  }
+  .chiffres-commission {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .filtres-membres {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .champ-recherche {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 600px) {
-  .filtres-membres select {
-    flex: 1;
+  .chiffres-commission {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .filtres-membres input {
-    min-width: 100%;
+  .indicateur-commission {
+    padding: 12px;
   }
-  .vues-membres {
-    width: 100%;
+  .indicateur-commission strong {
+    font-size: 1.5rem;
   }
-  .vues-membres button {
-    flex: 1;
+  .bureau-fonctions {
+    grid-template-columns: 1fr;
+  }
+  .section-bureau {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 13px 0 0;
+  }
+  .section-bureau:first-child {
+    grid-column: auto;
+    border-top: 0;
+    padding-top: 0;
+  }
+  .personnes-bureau {
+    grid-template-columns: 1fr;
+  }
+  .legende-groupes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ligne-groupe {
-    grid-template-columns: 90px 1fr 22px 42px;
+    grid-template-columns: 68px 1fr 22px 42px;
     gap: 6px;
+  }
+  .pied-hero-commission {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
   }
 }

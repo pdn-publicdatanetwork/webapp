@@ -153,6 +153,22 @@ export async function legislatureEnCours(chambre: string): Promise<string> {
   }
 }
 
+// Date de la dernière synchronisation des données institutionnelles (table
+// meta, clé version_donnees : « 17|2026-12-15T04:00:26.330Z »). C'est elle qui
+// date la composition affichée, pas l'heure du rendu : une page servie depuis
+// le cache reste honnête sur l'âge de sa photographie. Vide si indisponible
+// (la page retombe alors sur la date du jour).
+export async function dateDerniereSync(): Promise<string> {
+  try {
+    const { rows } = await dataQuery<{ cle: string; valeur: string }>("meta",
+      new URLSearchParams({ select: "cle,valeur", cle: "eq.version_donnees" }), 3600);
+    const iso = (rows[0]?.valeur ?? "").split("|")[1] ?? "";
+    return /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : "";
+  } catch {
+    return "";
+  }
+}
+
 // Vagues de composition d'un organe : dates auxquelles au moins `seuil`
 // affectations de ce libellé commencent le même jour (désignation ou
 // renouvellement en masse de la commission, élection du bureau après un
