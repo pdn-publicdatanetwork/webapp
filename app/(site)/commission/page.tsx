@@ -3,7 +3,11 @@ import Link from "next/link";
 import { annuaireChambre, SectionAnnuaire } from "./_annuaire";
 import "./[organe]/commission.css";
 
-export const revalidate = 86400;
+// Rendu à la demande (pas de pré-rendu au build) : les pages d'annuaire
+// agrègent la base D1, disponible dans le worker mais pas pendant le build
+// GitHub Actions : un rendu au build produirait une page vide figée par le
+// cache. Les données restent cachées une heure par unstable_cache (lib/data).
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Commissions parlementaires : Assemblée nationale, Sénat, Parlement européen",
@@ -20,7 +24,7 @@ export const metadata: Metadata = {
 const CHAMBRES = ["assemblee", "senat", "europarl"] as const;
 
 export default async function IndexCommissions() {
-  const parChambre = await Promise.all(CHAMBRES.map((c) => annuaireChambre(c).catch(() => ({ permanentes: [], autres: [] }))));
+  const parChambre = await Promise.all(CHAMBRES.map((c) => annuaireChambre(c).catch(() => null)));
   return (
     <div className="page-annuaire-commissions">
       <h1>Commissions parlementaires</h1>

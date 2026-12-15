@@ -31,7 +31,10 @@ export type AnnuaireChambre = { permanentes: LigneCommission[]; autres: LigneCom
 type OrganeEnCours = { libelle: string; type: string; membres: Map<string, AffectationOrgane> };
 
 export async function annuaireChambre(chambre: string): Promise<AnnuaireChambre> {
-  const affectations = await affectationsOrganes(chambre).catch((): AffectationOrgane[] => []);
+  // Pas de repli silencieux : si les affectations ne se chargent pas, on
+  // laisse l'erreur remonter et la page affiche « indisponible » (un tableau
+  // vide ressemblerait à « aucune commission suivie », faux).
+  const affectations = await affectationsOrganes(chambre);
   // Composition en cours uniquement : une ligne par membre, la fonction la
   // plus qualifiée l'emporte (même règle que la fiche d'un organe).
   const organes = new Map<string, OrganeEnCours>();
@@ -90,8 +93,8 @@ export async function annuaireChambre(chambre: string): Promise<AnnuaireChambre>
 // échéant, liste compacte des autres organes suivis.
 export function SectionAnnuaire({
   chambre, data, avecTitre = true, autres = false,
-}: { chambre: string; data: AnnuaireChambre; avecTitre?: boolean; autres?: boolean }) {
-  const n = data.permanentes.length;
+}: { chambre: string; data: AnnuaireChambre | null; avecTitre?: boolean; autres?: boolean }) {
+  const n = data?.permanentes.length ?? 0;
   return (
     <section className="section-annuaire">
       {avecTitre && (
@@ -100,7 +103,9 @@ export function SectionAnnuaire({
           {n > 0 && <span className="meta compteur-section"> {n} commission{n > 1 ? "s" : ""}</span>}
         </h2>
       )}
-      {n ? (
+      {!data ? (
+        <p className="erreur">Les compositions sont momentanément indisponibles. Réessaie dans quelques minutes.</p>
+      ) : n ? (
         <div className="table-defilante">
           <table className="stats stats-zebres">
             <thead>
@@ -121,7 +126,7 @@ export function SectionAnnuaire({
       ) : (
         <p className="meta">Aucune composition de commission suivie pour cette chambre.</p>
       )}
-      {autres && data.autres.length > 0 && (
+      {autres && data && data.autres.length > 0 && (
         <>
           <h3>Autres organes suivis</h3>
           <p className="meta">
@@ -144,8 +149,7 @@ export function SectionAnnuaire({
 // Page d'une chambre (/commission/an, /senat, /pe) : titre propre, section
 // complète avec les autres organes, liens de navigation.
 export async function PageAnnuaireChambre({ chambre }: { chambre: ChambreOrgane }) {
-  const data = await annuaireChambre(chambre);
-  const titre = CHAMBRE_LONG[chambre];
+  const data = await annuaireChambre(chambre).catch(() => null);
   const aLa = chambre === "assemblee" ? "de l'Assemblée nationale" : chambre === "senat" ? "du Sénat" : "du Parlement européen";
   return (
     <div className="page-annuaire-commissions">
