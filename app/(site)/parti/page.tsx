@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { partisAvecComptes, type PartiCompte } from "@/lib/collectifsData";
@@ -6,7 +7,11 @@ import { libelleParti } from "@/lib/partisNoms";
 import { couleurParti } from "@/lib/couleurs";
 import { agreger, partFemmes, pct, statsElus, tauxTurnover, type Agregat, type StatElu } from "@/lib/stats";
 
-export const revalidate = 86400;
+// Rendu a la demande (pas de pre-rendu au build) : la page lit la base D1,
+// disponible dans le worker mais pas pendant le build GitHub Actions, ou le
+// repli silencieux figeait une page vide pour la duree du revalidate. Les
+// donnees restent cachees une heure par unstable_cache (lib/data).
+export const dynamic = "force-dynamic";
 
 // /parti : l'index des fiches par parti. Chaque intitulé porte le nom
 // complet du parti (« Élus du Rassemblement National (RN) ») : c'est la
