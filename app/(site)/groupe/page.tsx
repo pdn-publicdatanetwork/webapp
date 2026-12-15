@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 import PubGoogle from "@/app/_components/PubGoogle";
 import Link from "next/link";
@@ -6,7 +7,11 @@ import { mandaturesExistantes, type MandatureExistante } from "@/lib/mandaturesD
 import { agreger, statsElus, type Agregat, type StatElu } from "@/lib/stats";
 import GroupesChambre from "./GroupesChambre";
 
-export const revalidate = 86400;
+// Rendu a la demande (pas de pre-rendu au build) : la page lit la base D1,
+// disponible dans le worker mais pas pendant le build GitHub Actions, ou le
+// repli silencieux figeait une page vide pour la duree du revalidate. Les
+// donnees restent cachees une heure par unstable_cache (lib/data).
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Groupes et partis au Parlement : toutes les fiches",

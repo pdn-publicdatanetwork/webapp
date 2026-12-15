@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 import PubGoogle from "@/app/_components/PubGoogle";
 import BarresAnnuelles from "@/app/_components/BarresAnnuelles";
@@ -16,7 +17,11 @@ export const metadata: Metadata = {
   description: "Le taux de mixité des équipes de collaborateurs parlementaires : part de femmes et d'hommes, écart de genre, élu par élu, par groupe et par chambre.",
   alternates: { canonical: "/mixiparl" },
 };
-export const revalidate = 3600;
+// Rendu a la demande (pas de pre-rendu au build) : la page lit la base D1,
+// disponible dans le worker mais pas pendant le build GitHub Actions, ou le
+// repli silencieux figeait une page vide pour la duree du revalidate. Les
+// donnees restent cachees une heure par unstable_cache (lib/data).
+export const dynamic = "force-dynamic";
 
 const CHAMBRES = ["assemblee", "senat"] as const;
 const court = (c: string) => (c === "assemblee" ? "AN" : "Sénat");
