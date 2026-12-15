@@ -307,3 +307,11 @@ export function editorialOrgane(chambre: string, libelle: string): EditorialComm
   }
   return null;
 }
+
+// Libellés des commissions du référentiel d'une chambre, dans l'ordre du
+// référentiel (article 36 du Règlement à l'Assemblée nationale, ordre
+// institutionnel au Sénat et au Parlement européen) : l'ordre d'affichage de
+// l'annuaire /commission.
+export function libellesCommission(chambre: string): string[] {
+  return Object.keys(PAR_CHAMBRE[chambre] ?? {});
+}
