@@ -2,10 +2,26 @@
 // Composition politique d'un organe : deux représentations au choix,
 // hémicycle statistique (SVG, sans correspondance avec le placement réel des
 // parlementaires) et liste par groupe. La sélection d'un groupe mène aux
-// membres filtrés (?groupe=SIGLE#membres).
+// membres filtrés (?groupe=SIGLE#membres). Les sièges sont posés de gauche à
+// droite selon la famille politique du groupe (lib/familles), comme la
+// lecture intuitive d'un hémicycle ; le survol d'un siège, d'une ligne ou
+// d'une légende met le groupe en évidence, avec l'effectif et la part.
 import { useState } from "react";
+import { FAMILLES, familleDe } from "@/lib/familles";
 
 export type GroupePolitique = { sigle: string; libelle: string; n: number; couleur: string };
+
+// Ordre de lecture gauche → droite : rang de la famille politique dans
+// FAMILLES (déjà ordonnée de la gauche vers la droite), puis effectif
+// décroissant. Les groupes inconnus du référentiel passent après les
+// familles identifiées, les non-inscrits ferment la courbe.
+function ordrePolitique(chambre: string, groupes: GroupePolitique[]): GroupePolitique[] {
+  const rang = (g: GroupePolitique) => {
+    const f = familleDe(chambre, g.sigle);
+    return f ? FAMILLES.indexOf(f) : FAMILLES.length;
+  };
+  return [...groupes].sort((a, b) => rang(a) - rang(b) || b.n - a.n);
+}
 
 // Place `n` sièges sur des demi-anneaux concentriques, remplis de gauche à
 // droite (tri par angle décroissant, puis par rayon) comme un hémicycle.
@@ -30,16 +46,21 @@ function sieges(n: number): { a: number; r: number }[] {
 }
 
 export default function CompositionPolitique({
-  groupes, total, prefixeLien,
-}: { groupes: GroupePolitique[]; total: number; prefixeLien: string }) {
+  groupes, total, chambre, prefixeLien,
+}: { groupes: GroupePolitique[]; total: number; chambre: string; prefixeLien: string }) {
   const [mode, setMode] = useState<"hemicycle" | "liste">("hemicycle");
   const [selection, setSelection] = useState("");
+  const [survol, setSurvol] = useState("");
 
-  // Sièges : les groupes sont posés par ordre d'effectif décroissant.
+  // Sièges : les groupes sont posés de gauche à droite selon leur famille
+  // politique ; sieges() remplit les places en partant du bord gauche.
+  const ordonnes = ordrePolitique(chambre, groupes);
   const etiquettes: string[] = [];
-  for (const g of groupes) for (let i = 0; i < g.n; i++) etiquettes.push(g.sigle);
+  for (const g of ordonnes) for (let i = 0; i < g.n; i++) etiquettes.push(g.sigle);
   const info = (s: string) => groupes.find((g) => g.sigle === s) ?? null;
   const sel = selection ? info(selection) : null;
+  const accent = selection || survol;
+  const survole = survol ? info(survol) : null;
 
   const places = sieges(etiquettes.length);
   const rMax = places.length ? Math.max(...places.map((p) => p.r)) : 53;
@@ -63,24 +84,28 @@ export default function CompositionPolitique({
           >
             {places.map((p, i) => {
               const s = etiquettes[i] ?? "";
-              const c = info(s)?.couleur ?? "var(--muted)";
+              const g = info(s);
+              const c = g?.couleur ?? "var(--muted)";
               const x = cx + Math.cos(p.a) * p.r;
               const y = baseY - Math.sin(p.a) * p.r;
               return (
                 <circle
                   key={i} cx={x} cy={y} r={rayonSiege} fill={c}
-                  opacity={!selection || selection === s ? 1 : 0.15}
-                  className="siege-commission" onClick={() => setSelection(selection === s ? "" : s)}
+                  opacity={!accent || accent === s ? 1 : 0.15}
+                  className={`siege-commission${accent === s ? " siege-accent" : ""}`}
+                  onClick={() => setSelection(selection === s ? "" : s)}
+                  onMouseEnter={() => setSurvol(s)}
+                  onMouseLeave={() => setSurvol("")}
                 >
-                  <title>{info(s)?.libelle ?? s}</title>
+                  <title>{g ? `${g.libelle} : ${g.n} membre${g.n > 1 ? "s" : ""} (${total ? Math.round((g.n / total) * 100) : 0} % de la commission)` : s}</title>
                 </circle>
               );
             })}
             <text x={cx} y={baseY - 18} textAnchor="middle" className="hemicycle-nombre">
-              {sel ? sel.n : total}
+              {sel ? sel.n : survole && !sel ? survole.n : total}
             </text>
             <text x={cx} y={baseY - 2} textAnchor="middle" className="hemicycle-libelle">
-              {sel ? sel.sigle : "membres"}
+              {sel ? sel.sigle : survole && !sel ? survole.sigle : "membres"}
             </text>
           </svg>
         </div>
@@ -93,6 +118,10 @@ export default function CompositionPolitique({
               style={{ ["--c" as string]: g.couleur }}
               aria-pressed={selection === g.sigle}
               onClick={() => setSelection(selection === g.sigle ? "" : g.sigle)}
+              onMouseEnter={() => setSurvol(g.sigle)}
+              onMouseLeave={() => setSurvol("")}
+              onFocus={() => setSurvol(g.sigle)}
+              onBlur={() => setSurvol("")}
             >
               <strong><i className="point" aria-hidden="true" />{g.sigle}</strong>
               <span className="jauge" aria-hidden="true"><i style={{ width: `${groupes[0]?.n ? (g.n / groupes[0].n) * 100 : 0}%` }} /></span>
@@ -110,6 +139,10 @@ export default function CompositionPolitique({
             aria-pressed={selection === g.sigle}
             style={{ ["--c" as string]: g.couleur }}
             onClick={() => setSelection(selection === g.sigle ? "" : g.sigle)}
+            onMouseEnter={() => setSurvol(g.sigle)}
+            onMouseLeave={() => setSurvol("")}
+            onFocus={() => setSurvol(g.sigle)}
+            onBlur={() => setSurvol("")}
           >
             <i className="point" aria-hidden="true" />{g.sigle}<strong>{g.n}</strong>
           </button>

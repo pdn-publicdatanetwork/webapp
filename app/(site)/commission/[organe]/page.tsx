@@ -20,6 +20,7 @@ import { prenomNomUsuel, dateLongue } from "@/lib/format";
 import { dataQuery, retraits, COLONNES_PUBLIQUES, type Mouvement } from "@/lib/data";
 import { anonymiserLignes } from "@/lib/publicationCollab";
 import { paramExclusionMvts } from "@/lib/exclusions";
+import { tauxMixite } from "@/lib/mixite";
 import "./commission.css";
 
 // Fiche d'un organe parlementaire (commission permanente, commission
@@ -37,6 +38,14 @@ export const revalidate = 86400;
 type Props = {
   params: Promise<{ organe: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+// Logo de la chambre dans l'en-tête : les commissions n'ont pas de logo
+// propre en base, l'identité visuelle vient de la chambre (SVG de public/logos).
+const LOGO_CHAMBRE: Record<string, string> = {
+  assemblee: "/logos/assemblee-nationale.svg",
+  senat: "/logos/senat.svg",
+  europarl: "/logos/parlement-europeen.svg",
 };
 
 // « XVIIe législature » à l'Assemblée nationale, « 10e législature » au
@@ -193,6 +202,11 @@ export default async function PageCommission({ params, searchParams }: Props) {
   const bureauMixite = mixite(bureau);
   const indiceMembres = indiceMixite(membresMixite.f, membresMixite.h);
   const indiceBureau = indiceMixite(bureauMixite.f, bureauMixite.h);
+  // Taux de mixité (méthode du site, 1 − |2 × part de femmes − 1|) : 100 %
+  // à la parité, 0 % pour un groupe d'un seul genre.
+  const tauxCommission = membresMixite.f + membresMixite.h
+    ? Math.round((tauxMixite({ femmes: membresMixite.f, hommes: membresMixite.h }) ?? 0) * 100)
+    : null;
 
   // Bureau par fonction : présidence, vice-présidences, secrétariat, autres
   // fonctions nommées le cas échéant.
@@ -252,6 +266,7 @@ export default async function PageCommission({ params, searchParams }: Props) {
   const totalCollabs = lignesEquipes.reduce((n, e) => n + e.s.effectif, 0);
   const femmesCollabs = lignesEquipes.reduce((n, e) => n + e.s.femmes, 0);
   const hommesCollabs = lignesEquipes.reduce((n, e) => n + e.s.hommes, 0);
+  const indiceCollabs = femmesCollabs + hommesCollabs ? indiceMixite(femmesCollabs, hommesCollabs) : null;
   const mouvements = eluIdsMembres.length
     ? await mouvementsEquipes(chambre, eluIdsMembres, 10).catch(() => [] as Mouvement[])
     : [] as Mouvement[];
@@ -280,14 +295,21 @@ export default async function PageCommission({ params, searchParams }: Props) {
 
       <div className="page-commission">
         <header className="hero-commission">
-          <p className="meta eyebrow-commission">
-            <span className="chambre-eyebrow">{CHAMBRE_LONG[chambre]}</span>
-            {leg && <><span className="separateur-eyebrow" aria-hidden="true" />{leg}</>}
-            <><span className="separateur-eyebrow" aria-hidden="true" />
-              {ed?.permanent ? "Commission permanente" : LIBELLE_TYPE[o.type] ?? "Organe parlementaire"}</>
-          </p>
-          <h1>{o.libelle}</h1>
-          {ed?.resume && <p className="desc-commission">{ed.resume}</p>}
+          <div className="entete-hero-commission">
+            {LOGO_CHAMBRE[chambre] && (
+              <img className="logo-commission" src={LOGO_CHAMBRE[chambre]} alt="" width="46" height="46" aria-hidden="true" />
+            )}
+            <div>
+              <p className="meta eyebrow-commission">
+                <span className="chambre-eyebrow">{CHAMBRE_LONG[chambre]}</span>
+                {leg && <><span className="separateur-eyebrow" aria-hidden="true" />{leg}</>}
+                <><span className="separateur-eyebrow" aria-hidden="true" />
+                  {ed?.permanent ? "Commission permanente" : LIBELLE_TYPE[o.type] ?? "Organe parlementaire"}</>
+              </p>
+              <h1>{o.libelle}</h1>
+              {ed?.resume && <p className="desc-commission">{ed.resume}</p>}
+            </div>
+          </div>
           <div className="actions-commission">
             <a className="btn btn-jaune" href="/alertes">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
@@ -328,9 +350,9 @@ export default async function PageCommission({ params, searchParams }: Props) {
                   <span className="definition">{presidence.length} présidence, {vices.length} vice-présidences, {secretariat.length} secrétariats</span>
                 </div>
                 <div className="indicateur-commission">
-                  <span className="libelle-indicateur">Femmes</span>
-                  <strong>{membresMixite.pf} %</strong>
-                  <span className="definition">{membresMixite.f} sur {membres.length} membres</span>
+                  <span className="libelle-indicateur">Mixité</span>
+                  <strong>{tauxCommission !== null ? `${tauxCommission} %` : "–"}</strong>
+                  <span className="definition">{membresMixite.f} femmes, {membresMixite.h} hommes</span>
                 </div>
               </div>
 
@@ -339,13 +361,13 @@ export default async function PageCommission({ params, searchParams }: Props) {
                   <h2>Composition politique</h2>
                   <p className="meta">Répartition des membres par groupe parlementaire</p>
                   {groupesAffiches.length ? (
-                    <CompositionPolitique groupes={groupesAffiches} total={membres.length} prefixeLien={`/commission/${slug}`} />
+                    <CompositionPolitique groupes={groupesAffiches} total={membres.length} chambre={chambre} prefixeLien={`/commission/${slug}`} />
                   ) : <p className="meta">Aucun groupe parlementaire rattaché aux membres recensés.</p>}
                 </div>
 
                 <div className="bloc-commission bloc-mixi">
                   <div className="entete-mixi">
-                    <h2 className="mix-marque">Mixi<span>Parl'</span></h2>
+                    <h2 className="mix-marque">Mixi<span className="surligne-mixi">Parl'</span></h2>
                     <p className="meta">Mixité de la commission · Indice signé</p>
                   </div>
                   {membres.length ? (
@@ -553,14 +575,14 @@ export default async function PageCommission({ params, searchParams }: Props) {
                     <div className="entete-collab">
                       <p className="meta" style={{ margin: 0 }}>
                         <strong>{totalCollabs}</strong> collaborateur{totalCollabs > 1 ? "s" : ""} ·{" "}
-                        <strong>{lignesEquipes.length}</strong> équipe{lignesEquipes.length > 1 ? "s" : ""} ·{" "}
-                        <strong>{femmesCollabs + hommesCollabs ? Math.round((femmesCollabs / (femmesCollabs + hommesCollabs)) * 100) : 0} %</strong> de femmes
+                        <strong>{lignesEquipes.length}</strong> équipe{lignesEquipes.length > 1 ? "s" : ""}
+                        {indiceCollabs && <> · Mixité : <strong>{indiceCollabs}</strong></>}
                       </p>
                     </div>
                     <div className="table-defilante">
                       <table className="stats stats-zebres">
                         <thead>
-                          <tr><th>Parlementaire</th><th>Groupe</th><th className="num">Effectif</th><th>Femmes et hommes</th><th className="num">Mouvements 12 mois</th></tr>
+                          <tr><th>Parlementaire</th><th>Groupe</th><th className="num">Effectif</th><th>Mixité</th><th className="num">Mouvements 12 mois</th></tr>
                         </thead>
                         <tbody>
                           {lignesEquipes.map(({ m, s }) => (
@@ -568,7 +590,12 @@ export default async function PageCommission({ params, searchParams }: Props) {
                               <td><a href={hrefFiche(m)}>{nom(m)}</a></td>
                               <td>{m.groupe ? <BadgeGroupe sigle={m.groupe} libelle={m.groupe_libelle} /> : ""}</td>
                               <td className="num">{s.effectif}</td>
-                              <td className="meta">{s.femmes} / {s.hommes}{s.indetermines ? ` · ${s.indetermines} genre indéterminé` : ""}</td>
+                              <td
+                                className="meta"
+                                title={`${s.femmes} femmes, ${s.hommes} hommes${s.indetermines ? `, ${s.indetermines} genre indéterminé` : ""}`}
+                              >
+                                {s.femmes + s.hommes ? indiceMixite(s.femmes, s.hommes) : "–"}
+                              </td>
                               <td className="num">+{s.arrivees_12m} · −{s.departs_12m}</td>
                             </tr>
                           ))}

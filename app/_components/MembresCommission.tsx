@@ -1,10 +1,10 @@
 "use client";
 // Onglet « Membres » de la page commission : barre de filtres horizontale
-// (recherche, groupe, fonction, sexe), tri par colonne, deux vues (liste avec
+// (recherche, groupe, fonction), tri par colonne, deux vues (liste avec
 // portraits et trombinoscope), pagination et export CSV discret. Toutes les
 // données arrivent en props depuis le serveur : le filtrage est purement
 // local, sans nouvelle requête. Les filtres actifs se reportent dans l'URL
-// (?groupe=…&sexe=…#membres) pour qu'un résultat filtré soit partageable.
+// (?groupe=…#membres) pour qu'un résultat filtré soit partageable.
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { prenomNomUsuel } from "@/lib/format";
@@ -44,6 +44,22 @@ const COLONNES: { cle: Tri["cle"]; libelle: string }[] = [
   { cle: "debut", libelle: "Entrée" },
 ];
 
+// Pages à afficher dans la pagination : extrèmes toujours visibles, une
+// fenêtre autour de la page active, ellipses entre les trous.
+function pagesFenetre(page: number, total: number): (number | "gap")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const visibles = [...new Set([1, total, page - 1, page, page + 1])]
+    .filter((p) => p >= 1 && p <= total)
+    .sort((a, b) => a - b);
+  const out: (number | "gap")[] = [];
+  for (const p of visibles) {
+    const dernier = out[out.length - 1];
+    if (dernier !== undefined && dernier !== "gap" && p - dernier > 1) out.push("gap");
+    out.push(p);
+  }
+  return out;
+}
+
 export default function MembresCommission({
   membres, chambre, libelleTerritoire, sousTitre, dateRef, slugPage, manquants,
   groupeInitial = "", fonctionInitial = "",
@@ -51,7 +67,6 @@ export default function MembresCommission({
   const [q, setQ] = useState("");
   const [groupe, setGroupe] = useState(groupeInitial);
   const [fonction, setFonction] = useState(fonctionInitial);
-  const [sexe, setSexe] = useState("");
   const [mode, setMode] = useState<"liste" | "trombi">("liste");
   const [page, setPage] = useState(1);
   const [tri, setTri] = useState<Tri>({ cle: "fonction", dir: 1 });
@@ -65,11 +80,10 @@ export default function MembresCommission({
     const p = new URLSearchParams();
     if (groupe) p.set("groupe", groupe);
     if (fonction) p.set("fonction", fonction);
-    if (sexe) p.set("sexe", sexe);
     if (q) p.set("q", q);
     const query = p.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? "?" + query : ""}#membres`);
-  }, [q, groupe, fonction, sexe]);
+  }, [q, groupe, fonction]);
 
   const groupes = useMemo(() => {
     const n = new Map<string, { libelle: string; n: number }>();
@@ -90,8 +104,6 @@ export default function MembresCommission({
       if (groupe && m.groupe !== groupe) return false;
       if (fonction === "bureau" && !m.bureau) return false;
       if (fonction === "membre" && m.bureau) return false;
-      if (sexe === "F" && !FEMME(m.civilite)) return false;
-      if (sexe === "H" && FEMME(m.civilite)) return false;
       return true;
     });
     const nomFamille = (m: MembreCommission) => m.nom;
@@ -103,7 +115,7 @@ export default function MembresCommission({
       debut: (a, b) => (a.debut || "").localeCompare(b.debut || ""),
     };
     return base.sort((a, b) => tri.dir * comparaison[tri.cle](a, b));
-  }, [membres, q, groupe, fonction, sexe, tri]);
+  }, [membres, q, groupe, fonction, tri]);
 
   const parPage = mode === "liste" ? 12 : 15;
   const pages = Math.max(1, Math.ceil(filtres.length / parPage));
@@ -114,13 +126,13 @@ export default function MembresCommission({
   const colonnes = COLONNES.filter((c) => c.cle !== "territoire" || libelleTerritoire);
 
   const changer = <E,>(f: (e: E) => void) => (e: E) => { f(e); setPage(1); };
-  const reinitialiser = () => { setQ(""); setGroupe(""); setFonction(""); setSexe(""); setPage(1); };
+  const reinitialiser = () => { setQ(""); setGroupe(""); setFonction(""); setPage(1); };
   const trier = (cle: Tri["cle"]) => {
     if (tri.cle === cle) setTri({ cle, dir: tri.dir === 1 ? -1 : 1 });
     else setTri({ cle, dir: 1 });
     setPage(1);
   };
-  const actifs = q || groupe || fonction || sexe;
+  const actifs = q || groupe || fonction;
 
   const exporterCsv = () => {
     const cell = (v: string) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
@@ -164,7 +176,7 @@ export default function MembresCommission({
         <div className="champ-filtre champ-recherche">
           <label htmlFor="m-q">Rechercher</label>
           <input
-            id="m-q" type="search" value={q} placeholder="Nom, circonscription…"
+            id="m-q" type="search" value={q} placeholder="Rechercher un membre…"
             onChange={changer((e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value))}
           />
         </div>
@@ -183,14 +195,6 @@ export default function MembresCommission({
             <option value="">Toutes les fonctions</option>
             <option value="bureau">Membres du bureau</option>
             <option value="membre">Membres hors bureau</option>
-          </select>
-        </div>
-        <div className="champ-filtre">
-          <label htmlFor="m-sexe">Sexe</label>
-          <select id="m-sexe" value={sexe} onChange={changer((e: ChangeEvent<HTMLSelectElement>) => setSexe(e.target.value))}>
-            <option value="">Femmes et hommes</option>
-            <option value="F">Femmes</option>
-            <option value="H">Hommes</option>
           </select>
         </div>
       </div>
@@ -262,21 +266,28 @@ export default function MembresCommission({
 
       {filtres.length > parPage && (
         <nav className="pagination-membres" aria-label="Pages des membres">
-          <button type="button" disabled={pageVue === 1} onClick={() => setPage(pageVue - 1)} aria-label="Page précédente">‹</button>
-          {Array.from({ length: pages }, (_, i) => (
-            <button
-              key={i + 1} type="button"
-              aria-current={pageVue === i + 1 ? "page" : undefined}
-              onClick={() => setPage(i + 1)}
-            >{i + 1}</button>
-          ))}
-          <button type="button" disabled={pageVue === pages} onClick={() => setPage(pageVue + 1)} aria-label="Page suivante">›</button>
+          <button type="button" className="nav-pages" disabled={pageVue === 1} onClick={() => setPage(pageVue - 1)}>
+            <span aria-hidden="true">‹</span> Précédent
+          </button>
+          {pagesFenetre(pageVue, pages).map((p, i) =>
+            p === "gap" ? (
+              <span key={`gap-${i}`} className="ellipse-pages" aria-hidden="true">…</span>
+            ) : (
+              <button
+                key={p} type="button"
+                aria-current={pageVue === p ? "page" : undefined}
+                onClick={() => setPage(p)}
+              >{p}</button>
+            )
+          )}
+          <button type="button" className="nav-pages" disabled={pageVue === pages} onClick={() => setPage(pageVue + 1)}>
+            Suivant <span aria-hidden="true">›</span>
+          </button>
         </nav>
       )}
 
       <p className="meta">
-        Portraits officiels : {chambre === "assemblee" ? "Assemblée nationale" : chambre === "senat" ? "Sénat" : "Parlement européen"}.
-        {manquants > 0 && ` ${manquants} membre${manquants > 1 ? "s" : ""} de la composition officielle n'ont pas encore de fiche rattachée.`}
+        {manquants > 0 && `${manquants} membre${manquants > 1 ? "s" : ""} de la composition officielle n'ont pas encore de fiche rattachée.`}
       </p>
     </div>
   );
