@@ -240,7 +240,7 @@ export default async function PageCommission({ params, searchParams }: Props) {
   const filAriane = {
     "@context": "https://schema.org", "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Parlementaires", item: "https://www.dataparl.fr/parlementaires" },
+      { "@type": "ListItem", position: 1, name: "Commissions", item: "https://www.dataparl.fr/commission" },
       { "@type": "ListItem", position: 2, name: o.libelle },
     ],
   };
@@ -317,6 +317,12 @@ export default async function PageCommission({ params, searchParams }: Props) {
                 <path d="m10 20a2 2 0 0 0 4 0" />
               </svg>
               Suivre la commission
+            </a>
+            <a className="btn secondaire" href="/commission">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+              Toutes les commissions
             </a>
             <PartageMenu url={canonique} texte={`${titre}, sur DataParl'`} titre={titre} />
           </div>
