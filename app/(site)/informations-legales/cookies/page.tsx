@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ChoixPublicite from "@/app/_components/ChoixPublicite";
 
 import { HistoriqueTexte, VERSIONS } from "../historique";
 
@@ -13,7 +14,7 @@ export default function Cookies() {
         Par défaut, les seuls cookies déposés par DataParl&apos; sont strictement nécessaires au service : ils sont dispensés de
         consentement (article 82 de la loi Informatique et libertés). La publicité est contextuelle
         uniquement, jamais personnalisée : elle s&apos;appuie sur la page consultée, pas sur un
-        profil, et un refus explicite est respecté. La mesure d&apos;audience n&apos;est activée qu&apos;après l&apos;accord de
+        profil. Elle n’est chargée qu’après un accord explicite et un refus est respecté. La mesure d&apos;audience n&apos;est activée qu&apos;après l&apos;accord de
         l&apos;utilisateur, donné dans le mur d&apos;accès : ces choix peuvent être ajustés à tout moment en
         supprimant les cookies du navigateur.
       </p>
@@ -74,8 +75,7 @@ export default function Cookies() {
       </ul>
       <p>
         Ces choix sont transmis à Google (Tag Manager et AdSense) via les signaux de consentement officiels
-        (Consent Mode v2) : tant que l&apos;utilisateur n&apos;a pas répondu, ou en cas de refus, aucune annonce
-        personnalisée n&apos;est diffusée et aucun cookie de mesure d&apos;audience n&apos;est déposé.
+        (Consent Mode v2) : tant que l&apos;utilisateur n&apos;a pas accepté la publicité, aucun bloc AdSense n&apos;est chargé. La mesure d&apos;audience reste soumise à un choix distinct.
       </p>
       <p>
         La mesure d&apos;audience inclut, avec le même accord, <strong>Microsoft Clarity</strong> : heatmaps et
@@ -100,6 +100,7 @@ export default function Cookies() {
       </p>
 
       <h2>Gérer ou supprimer</h2>
+      <ChoixPublicite />
       <p>
         L&apos;utilisateur peut effacer ces éléments à tout moment depuis les réglages de son navigateur (données de
         site) ; la session sera simplement fermée.

@@ -1,5 +1,6 @@
 import { cookieStorage } from "./cookieStorage";
-import { CLARITY_ID, GA4_ID } from "./env";
+import { ADSENSE_CLIENT, CLARITY_ID, GA4_ID } from "./env";
+import { pageAvecPublicite, publiciteAutorisee } from "./publicite";
 
 // Consentement Google (Consent Mode v2), piloté par le mur d'accès du site
 // (app/_components/MurAcces.tsx) : pas par une bannière Google. Les signaux
@@ -10,9 +11,7 @@ import { CLARITY_ID, GA4_ID } from "./env";
 export type Choix = { mesure: boolean; pub: boolean; date: string };
 export const CLE_CONSENTEMENT = "dp_consentement_v1";
 
-// Mur d'accès (13/11/2026) : le mur n'est affiché qu'une fois par visiteur.
-// Sans choix enregistré, la publicité reste contextuelle (annonces limitées
-// Google : sans cookie publicitaire), qui ne requiert aucun consentement.
+// Le bandeau n'est présenté qu'une fois par visiteur.
 export const CLE_MUR = "dp_mur_vu_v1";
 
 declare global {
@@ -65,55 +64,42 @@ export function appliquer(c: Choix) {
   });
 }
 
-// Charte publicitaire : le script AdSense ne se charge que sur les pages de
-// fiches (collaborateur, élu) et les sections éditoriales (sénatoriales,
-// VigiParl’, MixiParl’, groupes). Toutes les autres pages (accueil, contact,
-// mon-compte, informations légales, à propos, sitemap, alertes, jobs, media,
-// espace API, recherche, connexion…) ne chargent jamais le
-// script : aucune annonce, même automatique, ne peut s'y afficher. Les
-// espaces internes (admin, webmail) sont déjà exclus par espaceInterne().
+// Les slots manuels sont réservés aux pages publiques explicitement prévues.
 export function pagePubAutorisee(): boolean {
-  if (typeof window === "undefined") return false;
-  const p = window.location.pathname;
-  // Sections éditoriales autorisées : sénatoriale, VigiParl’, MixiParl’, groupes.
-  return (
-    p.startsWith("/collab/") ||
-    p.startsWith("/parlementaires/") ||
-    p.startsWith("/senatoriales2026") ||
-    p.startsWith("/vigiparl") ||
-    p.startsWith("/mixiparl") ||
-    p.startsWith("/groupe")
+  return typeof window !== "undefined" && pageAvecPublicite(window.location.hostname, window.location.pathname);
+}
+
+// Le réglage admin est résolu par MurAcces pour la route courante avant
+// d'autoriser un emplacement. Un accord absent ou refusé n'autorise rien.
+const EVENEMENT_PUB = "dp-publicite";
+let routePub: string | null = null;
+export function actualiserPublicite(actif: boolean) {
+  routePub = actif ? window.location.pathname : null;
+  window.dispatchEvent(new Event(EVENEMENT_PUB));
+}
+export function pubAutorisee(): boolean {
+  return typeof window !== "undefined" && publiciteAutorisee(
+    routePub === window.location.pathname, lire()?.pub, pagePubAutorisee()
   );
 }
-
-// La publicité est-elle acceptée ? Sans choix enregistré : oui, la publicité
-// contextuelle ne stocke rien sur l'appareil, aucun consentement n'est requis
-// (annonces limitées Google). Un visiteur qui avait explicitement tout refusé
-// via l'ancien bandeau (pub: false) garde son refus.
-export function pubAutorisee(): boolean {
-  const c = lire();
-  return c ? c.pub : true;
+export function suivrePublicite(callback: () => void) {
+  window.addEventListener(EVENEMENT_PUB, callback);
+  return () => window.removeEventListener(EVENEMENT_PUB, callback);
 }
 
-// Charge le script Google AdSense (une seule fois), uniquement sur les pages
-// de la liste blanche, et sauf refus explicite. Trois cas :
-// - « Continuer gratuitement » (mur) : publicité acceptée ;
-// - pas de choix (« Continuer sans choisir ») : publicité contextuelle par
-//   défaut, sans cookie ;
-// - refus explicite (ancien bandeau, pub: false) : le script ne charge pas.
-// Les signaux publicitaires restent « denied » (appliquer) : AdSense sert des
-// annonces limitées, sans stockage sur l'appareil.
+// Chargement unique du script après montage d'un slot autorisé. Le script
+// n'est jamais injecté par le bandeau seul ni avant le choix du visiteur.
 export function chargerPub() {
-  if (typeof document === "undefined") return;
-  if (!pagePubAutorisee()) return;
-  if (!pubAutorisee()) return;
-  if (document.getElementById("adsense-dataparl")) return;
-  const s = document.createElement("script");
-  s.id = "adsense-dataparl";
-  s.async = true;
-  s.crossOrigin = "anonymous";
-  s.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6168263680630864";
-  document.head.appendChild(s);
+  if (typeof document === "undefined" || !pubAutorisee()) return false;
+  if (!document.getElementById("adsense-dataparl")) {
+    const s = document.createElement("script");
+    s.id = "adsense-dataparl";
+    s.async = true;
+    s.crossOrigin = "anonymous";
+    s.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + encodeURIComponent(ADSENSE_CLIENT);
+    document.head.appendChild(s);
+  }
+  return true;
 }
 
 // Charge Microsoft Clarity (mesure comportementale : heatmaps, replays),
