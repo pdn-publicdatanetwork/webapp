@@ -67,14 +67,8 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
             consentement de mesure d'audience (lib/consentement.ts,
             chargerGA4). Si la balise GA4 revient dans le conteneur GTM,
             retirer l'appel pour éviter la double mesure. */}
-        {/* Google AdSense (ca-pub-6168263680630864) : PAS chargé ici. Le script
-            publicitaire n'est injecté qu'après un consentement publicitaire
-            explicite (lib/consentement.ts, appelé par le mur d'accès) : jamais
-            pour un visiteur qui a tout refusé, conformément à la promesse du
-            mur. Sans choix, les signaux publicitaires restent « denied » :
-            AdSense sert des annonces limitées (contextuelles, sans cookie).
-            Cela allège aussi le chargement des pages
-            (~220 Ko de scripts publicitaires évités par défaut). */}
+        {/* Google AdSense : chargé uniquement par un emplacement manuel,
+            après accord explicite et vérification de la route (lib/consentement.ts). */}
         {/* Google Tag Manager (GTM-KW3MJMTK) : PLUS injecté ici. Il était chargé
             sur TOUTES les pages, y compris admin.dataparl.fr et
             webmail.dataparl.fr, où un tag du conteneur (message de consentement
@@ -89,9 +83,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
             peut réécrire l'attribut class de <html> (variables de polices)
             et retirer celle du script inline. Voir RappelTheme.tsx. */}
         <RappelTheme />
-        {/* Mur d'accès : deux voies (continuer gratuitement avec publicité /
-            passer sans pub 3 € par mois), affiché une seule fois. Il remplace
-            l'ancien bandeau cookies (app/_components/BandeauCookies.tsx). */}
+        {/* Bandeau non bloquant : publicités et mesure d'audience sur accord. */}
         <MurAcces />
         {/* Google Tag Manager : espaces publics uniquement (voir TagsGoogle). */}
         <TagsGoogle />
