@@ -1,0 +1,89 @@
+name: Fraîcheur D1
+
+# Stabilisation V5 (audit du 22/12/2026) : plusieurs flux étaient morts en
+# silence depuis la bascule D1 (agrégats analytics gelés depuis le 14/12,
+# journal des liens muet, collecteurs arrêtés) sans qu'aucun signal ne le
+# montre. Ce contrôle relève chaque jour la fraîcheur des données de chaque
+# base D1 et poste un verdict dans l'issue de suivi #174 (même convention que
+# DEPLOY WWW/JOBS/PRESSE et SAUVEGARDE D1). Un heartbeat Better Stack est
+# pingé si le secret BETTERSTACK_URL_FRAICHEUR est posé (sinon verdict GitHub
+# seulement, signalé dans le message).
+# « Frais » signifie seulement que des données récentes y sont écrites : ce
+# n'est ni un test fonctionnel ni une preuve d'exactitude.
+
+on:
+  schedule:
+    - cron: "45 21 * * *"   # chaque jour, 22:45 à Paris (heure d'hiver)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/fraicheur-trigger"]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: fraicheur-d1
+  cancel-in-progress: false
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Jeton
+        env:
+          A_BACKUP: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP != '' }}
+        run: |
+          echo "FRAICHEUR D1" > fraicheur.log
+          echo "declenchement : ${{ github.event_name }} le $(date -u '+%F %T UTC')" >> fraicheur.log
+          if [ "$A_BACKUP" != "true" ]; then
+            echo "AVERTISSEMENT : secret CLOUDFLARE_API_TOKEN_BACKUP absent (repli sur le jeton du déploiement, qui ne peut pas lire D1)." >> fraicheur.log
+          fi
+      - name: Relevés de fraîcheur
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP || secrets.CLOUDFLARE_API_TOKEN_WWW }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -uo pipefail
+          npm install --no-save --no-audit --no-fund wrangler >/dev/null
+          : > fraicheur.etat
+          releve() {
+            base="$1"; sql="$2"
+            json=$(npx wrangler d1 execute "$base" --remote --json --command "$sql" 2>>fraicheur.err || true)
+            ligne=$(printf '%s' "$json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s)[0]?.results?.[0]??{};console.log((r.dernier??'jamais')+' '+(r.frais===1?'FRAIS':'PÉRIMÉ'))})" 2>/dev/null || echo "requete impossible")
+            echo "$base : $ligne" >> fraicheur.log
+            case "$ligne" in *FRAIS) echo ok >> fraicheur.etat;; *) echo ko >> fraicheur.etat;; esac
+          }
+          releve "dataparl-data" "select max(date) as dernier, (julianday('now') - julianday((select max(date) from runs))) < 2.5 as frais from runs"
+          releve "dataparl-services" "select max(le) as dernier, (julianday('now') - julianday((select max(le) from vues_anonymes))) < 1.5 as frais from vues_anonymes"
+          releve "dataparl-accounts" "select max(le) as dernier, (julianday('now') - julianday((select max(le) from journal_connexions))) < 2.5 as frais from journal_connexions"
+          releve "dataparl-analytics" "select max(jour) as dernier, (julianday('now') - julianday((select max(jour) from audience_jour))) < 2.5 as frais from audience_jour"
+      - name: Verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HB: ${{ secrets.BETTERSTACK_URL_FRAICHEUR }}
+        run: |
+          set -uo pipefail
+          [ -s fraicheur.etat ] || { echo "aucun relevé disponible" >> fraicheur.log; echo ko >> fraicheur.etat; }
+          if grep -q ko fraicheur.etat; then verdict="FRAICHEUR D1 : ECHEC"; else verdict="FRAICHEUR D1 : OK"; fi
+          if [ -z "$HB" ]; then
+            echo "AVERTISSEMENT : secret BETTERSTACK_URL_FRAICHEUR absent : verdict GitHub seulement, pas d'alerte externe." >> fraicheur.log
+          elif [ "$verdict" = "FRAICHEUR D1 : OK" ]; then
+            curl -fsS --max-time 10 "$HB" >/dev/null && echo "heartbeat Better Stack : ping OK" >> fraicheur.log || echo "AVERTISSEMENT : heartbeat Better Stack injoignable" >> fraicheur.log
+          fi
+          {
+            echo "### $verdict"
+            echo '```'
+            cat fraicheur.log
+            tail -3 fraicheur.err 2>/dev/null || true
+            echo '```'
+          } > corps.md
+          gh issue comment 174 --repo "$REPO" --body-file corps.md
+          [ "$verdict" = "FRAICHEUR D1 : OK" ]

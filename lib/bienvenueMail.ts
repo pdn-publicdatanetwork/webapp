@@ -1,12 +1,21 @@
 import "server-only";
 import { SITE_URL } from "./env";
 import { expedier } from "./mail";
-import { authAdmin } from "./supabaseAdmin";
+import { baseServices } from "./communicationD1";
 
 // Mail de bienvenue (template validé le 23/10/2026), depuis
 // bienvenue@dataparl.fr : jamais d'adresse personnelle comme expéditeur
 // (règle absolue). Envoyé une seule fois par compte, à la création, depuis
 // la route de consentement des CGU (appelée au moment de l'inscription).
+//
+// Stabilisation V5 (22/12/2026) : plus aucune dépendance Supabase. La lecture
+// du compte (getUserById) et le verrou (tables emails / bienvenues_envoyees
+// du projet auth) dépendaient du REST Supabase de l'organisation, en erreur
+// 402 depuis le 11/12 : l'ancienne implémentation échouait en silence et
+// aucun mail de bienvenue n'est parti pendant 11 jours. Le verrou vit
+// désormais dans la base D1 dataparl-services (table bienvenues_envoyees,
+// scripts/bienvenues-envoyees-d1.sql) et la route appelante transmet
+// directement l'adresse et le prénom.
 
 export const FROM_BIENVENUE = "bienvenue@dataparl.fr";
 
@@ -61,31 +70,26 @@ function corps(prenom: string): { html: string; text: string } {
 // le mail de bienvenue n'est jamais renvoyé à la même adresse, même en cas
 // d'appels concurrents (retries après erreur 500 de l'API auth, incident du
 // 03/11/2026 : trois requêtes voyaient chacune « 0 mail » et partaient
-// trois fois).
-export async function envoyerBienvenue(userId: string): Promise<void> {
-  let db = authAdmin();
+// trois fois). La clé primaire sur l'adresse ne laisse gagner qu'un seul
+// INSERT OR IGNORE : les perdants voient meta.changes à 0 et s'arrêtent là.
+// En cas d'échec d'envoi, le verrou est relâché pour permettre un renvoi
+// lors d'une éventuelle nouvelle tentative.
+export async function envoyerBienvenue(email: string, prenom: string): Promise<void> {
   try {
-    const { data } = await db.auth.admin.getUserById(userId);
-    const email = data?.user?.email;
-    if (!email) return;
-    // Filet de sécurité pour les comptes créés avant le verrou : on ne
-    // renvoie jamais à une adresse qui a déjà reçu le mail.
-    const { count } = await db.from("emails").select("id", { count: "exact", head: true })
-      .eq("to_addr", email).eq("subject", "Bienvenue sur DataParl' 👋");
-    if ((count ?? 0) > 0) return;
-    // Verrou atomique : la clé primaire sur user_id ne laisse gagner qu'un
-    // seul appel. Les perdants reçoivent une ligne vide et s'arrêtent là.
-    const { data: pris } = await db
-      .from("bienvenues_envoyees")
-      .upsert({ user_id: userId, email }, { onConflict: "user_id", ignoreDuplicates: true })
-      .select("user_id")
-      .maybeSingle();
+    const adresse = email.trim().toLowerCase();
+    if (!adresse) return;
+    const d1 = await baseServices();
+    const r = await d1
+      .prepare("INSERT OR IGNORE INTO bienvenues_envoyees (email) VALUES (?)")
+      .bind(adresse)
+      .all();
+    const pris = (((r as unknown as { meta?: { changes?: number } }).meta?.changes ?? 0) > 0);
     if (!pris) return;
-    const prenom = (((data?.user?.user_metadata ?? {}) as { prenom?: string }).prenom ?? "").trim();
-    const c = corps(prenom ? prenom.charAt(0).toUpperCase() + prenom.slice(1) : "");
+    const p = prenom.trim();
+    const c = corps(p ? p.charAt(0).toUpperCase() + p.slice(1) : "");
     try {
       await expedier({
-        to: [email],
+        to: [adresse],
         from: FROM_BIENVENUE,
         nomExpediteur: "L'équipe DataParl'",
         subject: "Bienvenue sur DataParl' 👋",
@@ -96,9 +100,7 @@ export async function envoyerBienvenue(userId: string): Promise<void> {
         type: "transactionnel",
       });
     } catch (e) {
-      // Échec d'envoi : on relâche le verrou pour permettre un renvoi
-      // lors d'une éventuelle nouvelle tentative.
-      await db.from("bienvenues_envoyees").delete().eq("user_id", userId);
+      await d1.prepare("DELETE FROM bienvenues_envoyees WHERE email = ?").bind(adresse).all();
       throw e;
     }
   } catch (e) {

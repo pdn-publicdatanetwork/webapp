@@ -4,11 +4,18 @@ name: Permanences
 # BAN, commit du fichier généré lib/permanences.ts + du cache.
 # Les cas douteux sont listés dans le log du run (jamais tranchés seuls) ;
 # les garde-fous du script font échouer la collecte si le rendement s'effondre.
+#
+# Stabilisation V5 (22/12/2026) : le référentiel des élus vivait dans le REST
+# Supabase (erreur 402 depuis le 11/12, échec chaque lundi depuis le 14/12).
+# Il est désormais exporté depuis la base D1 dataparl-data avant la collecte.
 
 on:
   schedule:
     - cron: "37 4 * * 1"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/permanences-trigger"]
 
 permissions:
   contents: write
@@ -21,7 +28,21 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      # Piège vérifié : la colonne « actif » de parlementaires stocke les
+      # textes 'true'/'false', pas 1/0. Le jeton du déploiement ne sait pas
+      # lire D1 : le secret CLOUDFLARE_API_TOKEN_BACKUP est requis.
+      - name: Référentiel D1 (dataparl-data)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP || secrets.CLOUDFLARE_API_TOKEN_WWW }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund wrangler >/dev/null
+          npx wrangler d1 execute dataparl-data --remote --json --command "select chambre, elu_id, slug, civilite, prenom, nom, groupe, url_officielle from parlementaires where actif = 'true' order by elu_id" > elus-d1.json
+          node -e "const n = (JSON.parse(require('fs').readFileSync('elus-d1.json', 'utf8'))[0]?.results ?? []).length; if (!n) { console.error('Référentiel D1 vide'); process.exit(1); } console.log(n + ' élus actifs');"
       - name: Collecte et géocodage
+        env:
+          ELUS_FICHIER: elus-d1.json
         run: node scripts/permanences.mjs
       - name: Commit si changements
         run: |
@@ -33,7 +54,7 @@ jobs:
           else
             git commit -m "Permanences : mise à jour $(date +%F)"
             # Resynchroniser avant de pousser : d'autres commits peuvent avoir
-            # été poussés sur main pendant la collecte (30+ min) — un push
+            # été poussés sur main pendant la collecte (30+ min), un push
             # direct serait rejeté. Rebase sur l'état distant (les fichiers
             # de permanences ne changent que par ce workflow).
             git pull --rebase origin main

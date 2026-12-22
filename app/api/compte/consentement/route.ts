@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import { logConsent } from "@/lib/consent";
 import { envoyerBienvenue } from "@/lib/bienvenueMail";
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
       corpsHtml: `<p>Nouveau compte créé sur DataParl'.</p><p><strong>${esc(identite || email)}</strong> &lt;${esc(email)}&gt;</p><p>Connexion : ${esc(fournisseurs(user).join(", ") || "email")}</p>`,
       text: `Nouveau compte créé sur DataParl'.\n${identite || email} <${email}>\nConnexion : ${fournisseurs(user).join(", ") || "email"}`,
     });
-    await envoyerBienvenue(user.id);
+    await envoyerBienvenue(email, meta.prenom ?? "");
   }
   return NextResponse.json({ ok: true }, { headers: cors });
 }
