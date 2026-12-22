@@ -1,0 +1,54 @@
+name: Attendre le déploiement www
+description: >-
+  Attend la fin du run « Deploy Cloudflare Workers » du commit courant avant
+  toute validation qui appelle les routes de www ou le site public
+  (stabilisation V5 : les marqueurs poussés au merge partaient avant la fin
+  du déploiement, les routes répondaient 404 et le verdict publiait un échec
+  qui n'en était pas un).
+inputs:
+  jeton:
+    description: Jeton GitHub du workflow appelant (github.token, droit actions: read requis)
+    required: true
+  minutes:
+    description: Attente maximale en minutes
+    required: false
+    default: "15"
+runs:
+  using: composite
+  steps:
+    - name: Attente du déploiement
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.jeton }}
+        REPO: ${{ github.repository }}
+        SHA: ${{ github.sha }}
+        MINUTES: ${{ inputs.minutes }}
+      run: |
+        set -euo pipefail
+        rm -f attente-deploiement.log
+        note() { echo "$1" | tee -a attente-deploiement.log; }
+        ecart=30
+        essais=$(( MINUTES * 60 / ecart + 1 ))
+        for i in $(seq 1 "$essais"); do
+          run=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=100" --jq '[.workflow_runs[] | select(.path == ".github/workflows/deploy-cloudflare.yml")] | sort_by(.created_at) | last // empty' || true)
+          if [ -n "$run" ]; then
+            statut=$(echo "$run" | jq -r .status)
+            if [ "$statut" = "completed" ]; then
+              conclusion=$(echo "$run" | jq -r .conclusion)
+              if [ "$conclusion" = "success" ]; then
+                note "déploiement www du commit $SHA : confirmé, la validation teste le code servi."
+                exit 0
+              fi
+              note "ERREUR : déploiement www du commit $SHA terminé en « $conclusion » : validation annulée, le code testé ne serait pas celui en production."
+              echo "::error::Déploiement www du commit $SHA terminé en « $conclusion », validation annulée."
+              exit 1
+            fi
+            echo "déploiement www en cours ($statut), nouvelle vérification dans ${ecart}s…"
+          else
+            echo "aucun run de déploiement trouvé pour $SHA, nouvelle vérification dans ${ecart}s…"
+          fi
+          sleep "$ecart"
+        done
+        note "ERREUR : pas de déploiement www confirmé pour $SHA après $MINUTES minutes : validation annulée."
+        echo "::error::Pas de déploiement www confirmé pour $SHA après $MINUTES minutes."
+        exit 1

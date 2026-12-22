@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: write
+  actions: read   # état du run de déploiement (garde attendre-deploy)
   id-token: write   # jeton OIDC pour la route webapp /api/cron/referentiel-elus
 
 jobs:
@@ -35,7 +36,12 @@ jobs:
           node-version: 22
       # Piège vérifié : la colonne « actif » de parlementaires stocke les
       # textes 'true'/'false', pas 1/0. La route exige le déploiement www
-      # post-merge : un appel trop tôt échoue de façon visible (404/401).
+      # post-merge : la garde attendre-deploy attend la fin du déploiement
+      # du commit courant avant d'appeler la route (plus de 404 au merge).
+      - name: Attendre le déploiement www du commit testé
+        uses: ./.github/actions/attendre-deploy
+        with:
+          jeton: ${{ github.token }}
       - name: Référentiel D1 (dataparl-data, via la webapp, sans jeton)
         run: |
           set -euo pipefail
