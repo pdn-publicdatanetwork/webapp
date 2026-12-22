@@ -30,8 +30,11 @@ const DRY = ARGS.includes("--dry-run");
 const CHAMBRE_SEULE = (ARGS.find((a) => a.startsWith("--chambre=")) || "").slice(10) || null;
 const MAX = Number((ARGS.find((a) => a.startsWith("--max=")) || "").slice(6)) || Infinity;
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_DATA_SUPABASE_URL ?? "https://yuhqajaznizwmenmyzms.supabase.co";
-const SUPABASE_KEY = process.env.NEXT_PUBLIC_DATA_SUPABASE_KEY ?? "sb_publishable_fxIEX7DcA41ygzG27omGkQ_efe3s7pR";
+// Référentiel des élus : export wrangler de la base D1 dataparl-data
+// (stabilisation V5, 22/12/2026 : le REST Supabase de l'organisation est en
+// erreur 402 depuis le 11/12, le workflow échouait chaque lundi). Le fichier
+// est produit par le workflow avant la collecte (variable ELUS_FICHIER).
+const ELUS_FICHIER = process.env.ELUS_FICHIER ?? "elus-d1.json";
 // Géocodage : Géoplateforme de l'IGN (données Base Adresse Nationale).
 const GEOCODAGE = "https://data.geopf.fr/geocodage/search";
 const UA = "DataParl' (https://www.dataparl.fr ; collecte des permanences parlementaires)";
@@ -149,22 +152,20 @@ async function geocoder(adresse) {
   return res;
 }
 
-// --- Référentiel --------------------------------------------------------------
-async function elus(chambre) {
-  const params = new URLSearchParams({
-    select: "chambre,elu_id,slug,civilite,prenom,nom,groupe,url_officielle",
-    actif: "eq.true", chambre: `eq.${chambre}`, order: "elu_id", limit: "1000",
-  });
-  const r = await obtenir(`${SUPABASE_URL}/rest/v1/parlementaires?${params}`, {
-    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
-  });
-  if (!r.ok) throw new Error(`Supabase HTTP ${r.status} (${chambre})`);
-  return r.json();
+// --- Référentiel ----------------------------------------------------------------
+// Le fichier attendu est la sortie de :
+//   npx wrangler d1 execute dataparl-data --remote --json --command "select …"
+// soit un tableau [{ results: [...] }]. Piège vérifié : la colonne « actif »
+// stocke les textes 'true'/'false', pas 1/0 (1003 élus actifs le 22/12/2026).
+function elus(chambre) {
+  const exportWrangler = JSON.parse(readFileSync(ELUS_FICHIER, "utf8"));
+  const lignes = exportWrangler[0]?.results ?? exportWrangler.results ?? [];
+  return lignes.filter((e) => e.chambre === chambre);
 }
 
 // --- Collecte ------------------------------------------------------------------
 async function collecter(chambre) {
-  const liste = (await elus(chambre)).slice(0, MAX);
+  const liste = elus(chambre).slice(0, MAX);
   console.log(`${chambre} : ${liste.length} fiches à consulter`);
   const points = [];
   let sansPermanence = 0, sansGeocodage = 0;

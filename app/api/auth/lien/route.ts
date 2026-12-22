@@ -1,10 +1,11 @@
+
 import "server-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authFirebase } from "@/lib/firebaseAuthAdmin";
 import { controleEmail } from "@/lib/antiAbus";
 import { expedier } from "@/lib/mail";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import { baseServices } from "@/lib/communicationD1";
 import { SITE_URL } from "@/lib/env";
 
 // Lien magique : généré par le SDK admin (jamais un lien @firebaseapp.com) et
@@ -16,9 +17,12 @@ import { SITE_URL } from "@/lib/env";
 // Depuis la porte unique auth.dataparl.fr (Firebase Hosting), appelée en
 // cross-origin (CORS limité à cette origine) : le lien ramène sur la porte
 // elle-même, avec l'hôte d'origine (?hote=) pour la redirection finale.
-// Traçabilité : chaque demande (réussie ou refusée) est consignée dans
-// public.journal_liens_connexion (IP, user-agent, hôte, origine) pour
-// identifier l'origine des envois, base aussi de l'anti-abus.
+// Traçabilité : chaque demande (réussie ou refusée) est consignée dans la
+// table journal_liens_connexion de la base D1 dataparl-services (IP,
+// user-agent, hôte, origine) pour identifier l'origine des envois, base
+// aussi de l'anti-abus. Stabilisation V5 (22/12/2026) : l'ancien journal
+// vivait dans le projet Supabase auth, en erreur 402 depuis le 11/12, le
+// journal est resté muet 11 jours sans qu'aucun signal ne le montre.
 
 const EMAIL_EQUIPE = "pdn@dataparl.fr";
 const PORTE_AUTH = "https://auth.dataparl.fr";
@@ -42,25 +46,33 @@ function corsAuth(req: Request): Record<string, string> {
     : {};
 }
 
-// Best effort : un échec d'écriture ne bloque jamais la demande de lien.
+// Best effort : un échec d'écriture ne bloque jamais la demande de lien,
+// mais il est journalisé (logs du Worker) : best-effort ne veut jamais dire
+// invisible (retour du 22/12 au soir).
 async function journaliser(req: Request, email: string, hote: string, evenement: string, reussi: boolean) {
   try {
     const ip =
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
       null;
-    await authAdmin().from("journal_liens_connexion").insert({
-      site: "www",
-      email,
-      ip,
-      agent: req.headers.get("user-agent")?.slice(0, 400) ?? null,
-      hote,
-      origine: req.headers.get("origin") ?? null,
-      evenement,
-      reussi,
-    });
-  } catch {
-    // traçabilité best effort : jamais bloquante
+    const d1 = await baseServices();
+    await d1
+      .prepare(
+        "INSERT INTO journal_liens_connexion (site, email, ip, agent, hote, origine, evenement, reussi) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+      .bind(
+        "www",
+        email,
+        ip,
+        req.headers.get("user-agent")?.slice(0, 400) ?? null,
+        hote,
+        req.headers.get("origin") ?? null,
+        evenement,
+        reussi ? 1 : 0
+      )
+      .all();
+  } catch (e) {
+    console.error("journal_liens_connexion : échec d'écriture", evenement, String(e).slice(0, 300));
   }
 }
 

@@ -3,6 +3,9 @@ on:
   schedule:
     - cron: "17 6 * * 1"   # chaque lundi, 08:17 à Paris (heure d'été)
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/liens-trigger"]
 permissions:
   contents: read
 jobs:

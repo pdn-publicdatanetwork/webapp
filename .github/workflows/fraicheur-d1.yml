@@ -1,0 +1,85 @@
+name: Fraîcheur D1
+
+# Stabilisation V5 (audit du 22/12/2026) : plusieurs flux étaient morts en
+# silence depuis la bascule D1 (agrégats analytics gelés depuis le 14/12,
+# journal des liens muet, collecteurs arrêtés) sans qu'aucun signal ne le
+# montre. Ce contrôle relève chaque jour la fraîcheur des données de chaque
+# base D1 et poste un verdict dans l'issue de suivi #174 (même convention que
+# DEPLOY WWW/JOBS/PRESSE et SAUVEGARDE D1). Un heartbeat Better Stack est
+# pingé si le secret BETTERSTACK_URL_FRAICHEUR est posé (sinon verdict GitHub
+# seulement, signalé dans le message).
+# « Frais » signifie seulement que des données récentes y sont écrites : ce
+# n'est ni un test fonctionnel ni une preuve d'exactitude.
+#
+# SANS jeton Cloudflare (revue du 22/12 au soir) : les relevés sont servis par
+# la route /api/cron/etat-d1 de la webapp (liaisons D1 du worker), le workflow
+# prouve son identité par un jeton OIDC GitHub éphémère (audience
+# « dataparl-ci », ref main uniquement, workflow en liste blanche côté
+# webapp). Même architecture zéro-secret GitHub que /api/cron/ci-jeton.
+# La route exige le déploiement www post-merge : un appel trop tôt échoue de
+# façon visible (404/401) et le verdict l'écrit.
+
+on:
+  schedule:
+    - cron: "45 21 * * *"   # chaque jour, 22:45 à Paris (heure d'hiver)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/fraicheur-trigger"]
+
+permissions:
+  contents: read
+  issues: write
+  id-token: write   # jeton OIDC pour la route webapp /api/cron/etat-d1
+
+concurrency:
+  group: fraicheur-d1
+  cancel-in-progress: false
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Relevés de fraîcheur (webapp, sans jeton)
+        run: |
+          set -uo pipefail
+          echo "FRAICHEUR D1" > fraicheur.log
+          echo "declenchement : ${{ github.event_name }} le $(date -u '+%F %T UTC')" >> fraicheur.log
+          : > fraicheur.etat
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+          jeton=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=dataparl-ci" | jq -r .value)
+          test -n "$jeton"
+          code=$(curl -sS -o etat.json -w '%{http_code}' -H "Authorization: Bearer $jeton" "https://www.dataparl.fr/api/cron/etat-d1") || code=000
+          if [ "$code" != "200" ]; then
+            echo "route etat-d1 : HTTP $code (déploiement www à vérifier, verdicts DEPLOY WWW dans l'issue 174)" >> fraicheur.log
+            echo ko >> fraicheur.etat
+          else
+            node -e "const e = JSON.parse(require('fs').readFileSync('etat.json', 'utf8')); const fs = require('fs'); let log = [], etat = []; for (const b of ['data', 'services', 'accounts', 'analytics']) { const r = e[b] ?? null; const l = r ? ((r.dernier ?? 'jamais') + ' ' + (r.frais === 1 ? 'FRAIS' : 'PÉRIMÉ')) : 'requete impossible'; log.push('dataparl-' + b + ' : ' + l); etat.push(r && r.frais === 1 ? 'ok' : 'ko'); } fs.appendFileSync('fraicheur.log', log.join('\n') + '\n'); fs.appendFileSync('fraicheur.etat', etat.join('\n') + '\n');"
+          fi
+      - name: Verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HB: ${{ secrets.BETTERSTACK_URL_FRAICHEUR }}
+        run: |
+          set -uo pipefail
+          [ -s fraicheur.etat ] || { echo "aucun relevé disponible" >> fraicheur.log; echo ko >> fraicheur.etat; }
+          if grep -q ko fraicheur.etat; then verdict="FRAICHEUR D1 : ECHEC"; else verdict="FRAICHEUR D1 : OK"; fi
+          if [ -z "$HB" ]; then
+            echo "AVERTISSEMENT : secret BETTERSTACK_URL_FRAICHEUR absent : verdict GitHub seulement, pas d'alerte externe." >> fraicheur.log
+          elif [ "$verdict" = "FRAICHEUR D1 : OK" ]; then
+            curl -fsS --max-time 10 "$HB" >/dev/null && echo "heartbeat Better Stack : ping OK" >> fraicheur.log || echo "AVERTISSEMENT : heartbeat Better Stack injoignable" >> fraicheur.log
+          fi
+          {
+            echo "### $verdict"
+            echo '```'
+            cat fraicheur.log
+            echo '```'
+          } > corps.md
+          gh issue comment 174 --repo "$REPO" --body-file corps.md
+          [ "$verdict" = "FRAICHEUR D1 : OK" ]

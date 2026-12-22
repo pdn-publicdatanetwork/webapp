@@ -58,10 +58,15 @@
   // Phase 5 (V5) : comptes (sessions Firebase) dans dataparl-accounts via la
   // liaison DATAPARL_ACCOUNTS (lib/comptesD1.ts, SELECT + INSERT/UPDATE de
   // la table comptes seule).
+  // Stabilisation V5 (22/12/2026) : lecture seule de dataparl-analytics pour
+  // le contrôle de fraîcheur quotidien (route /api/cron/etat-d1, jeton OIDC
+  // GitHub, zéro jeton Cloudflare). La base n'est plus alimentée depuis le
+  // 14/12 (chantier 09) : l'écart doit rester visible dans les verdicts.
   "d1_databases": [
     { "binding": "DATAPARL_DATA", "database_name": "dataparl-data", "database_id": "cc0131d5-69c5-4fb1-aeee-78c76a38632a" },
     { "binding": "DATAPARL_ACCOUNTS", "database_name": "dataparl-accounts", "database_id": "ebf9d03c-4dfe-4607-bf89-aeec0330e962" },
-    { "binding": "DATAPARL_SERVICES", "database_name": "dataparl-services", "database_id": "96cc6c7e-ce29-4aba-809f-724f4f7c1ddf" }
+    { "binding": "DATAPARL_SERVICES", "database_name": "dataparl-services", "database_id": "96cc6c7e-ce29-4aba-809f-724f4f7c1ddf" },
+    { "binding": "DATAPARL_ANALYTICS", "database_name": "dataparl-analytics", "database_id": "8c84d9ff-0d78-4e55-b10b-31f828776ed0" }
   ],
   "durable_objects": {
     "bindings": [
