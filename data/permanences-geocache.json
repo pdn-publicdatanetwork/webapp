@@ -1984,5 +1984,323 @@
   "lon": 1.325865,
   "score": 0.96,
   "ville": "Châteaudun"
+ },
+ "17 quai alfred de chammard bp 121 19004 tulle": {
+  "lat": 45.267267,
+  "lon": 1.772055,
+  "score": 0.67,
+  "ville": "Tulle"
+ },
+ "234 rue du général de gaulle, bp 10099 59635 wattignies cedex": {
+  "lat": 50.577506,
+  "lon": 3.049137,
+  "score": 0.6,
+  "ville": "Wattignies"
+ },
+ "473 route de pauillac zone d'activités \"les portes du médoc\" 33290 le pian-médoc": {
+  "lat": 44.955715,
+  "lon": -0.628218,
+  "score": 0.44,
+  "ville": "Le Pian-Médoc"
+ },
+ "7 chemin de la marouette espace toki lana – bâtiment sud 64100 bayonne": {
+  "lat": 43.482494,
+  "lon": -1.489944,
+  "score": 0.51,
+  "ville": "Bayonne"
+ },
+ "galerie des salines 20000 ajaccio": {
+  "lat": 41.920025,
+  "lon": 8.738084,
+  "score": 0.54,
+  "ville": "Ajaccio"
+ },
+ "16 résidence les tilleuls 33430 bazas": {
+  "lat": 44.440596,
+  "lon": -0.205701,
+  "score": 0.45,
+  "ville": "Bazas"
+ },
+ "bureau parlementaire 5 ter rue léon bourgeois 51000 châlons-en-champagne": {
+  "lat": 48.958296,
+  "lon": 4.364347,
+  "score": 0.57,
+  "ville": "Châlons-en-Champagne"
+ },
+ "201 rue faidherbe 59260 hellemmes": {
+  "lat": 50.633654,
+  "lon": 3.114038,
+  "score": 0.84,
+  "ville": "Lille"
+ },
+ "14 rue jean-jacques de monaix 64010 pau cedex": {
+  "lat": 43.303274,
+  "lon": -0.358029,
+  "score": 0.7,
+  "ville": "Pau"
+ },
+ "4 rue henri hauze 97231 le robert": {
+  "lat": 14.675628,
+  "lon": -60.940332,
+  "score": 0.55,
+  "ville": "Le Robert"
+ },
+ "bp 11511 98709 mahina": {
+  "lat": -17.558,
+  "lon": -149.476,
+  "score": 0.49,
+  "ville": "Mahina"
+ },
+ "bp40008 85190 aizenay": {
+  "lat": 46.737989,
+  "lon": -1.624269,
+  "score": 0.53,
+  "ville": "Aizenay"
+ },
+ "90 chaussée saint-pierre 80000 amiens": {
+  "lat": 49.893313,
+  "lon": 2.311025,
+  "score": 0.51,
+  "ville": "Amiens"
+ },
+ "rue ferdinand de lesseps la croix du sud zone, zi st-christophe 04000 digne-les-bains": {
+  "lat": 44.076343,
+  "lon": 6.189543,
+  "score": 0.49,
+  "ville": "Digne-les-Bains"
+ },
+ "35 avenue de lascours parc d'activités de napollon 13400 aubagne": {
+  "lat": 43.317002,
+  "lon": 5.58271,
+  "score": 0.49,
+  "ville": "Aubagne"
+ },
+ "france impasse carvin 13190 allauch": {
+  "lat": 43.33872,
+  "lon": 5.482399,
+  "score": 0.49,
+  "ville": "Allauch"
+ },
+ "88 rue sainte-cécile (angle rue du berceau) 13005 marseille": {
+  "lat": 43.288069,
+  "lon": 5.395099,
+  "score": 0.58,
+  "ville": "Marseille"
+ },
+ "18 place saint-pierre 42400 saint-charmond": {
+  "lat": 45.478258,
+  "lon": 4.512462,
+  "score": 0.82,
+  "ville": "Saint-Chamond"
+ },
+ "781 avenue de dunkerque 59160 lomme": {
+  "lat": 50.645627,
+  "lon": 2.98655,
+  "score": 0.85,
+  "ville": "Lille"
+ },
+ "maison d’accueil et de musique 5 allée des peupliers 59470 bollezeele": {
+  "lat": 50.865179,
+  "lon": 2.324,
+  "score": 0.49,
+  "ville": "Bollezeele"
+ },
+ "boulevard lefèbvre, centre aifor, 62630 etaples sur mer": {
+  "lat": 50.51281,
+  "lon": 1.641695,
+  "score": 0.48,
+  "ville": "Étaples"
+ },
+ "3 rue des champs 68124 wintzenheim-logelbach": {
+  "lat": 48.085192,
+  "lon": 7.309427,
+  "score": 0.67,
+  "ville": "Wintzenheim"
+ },
+ "60 rue racine 69100 villeurbanne": {
+  "lat": 45.765628,
+  "lon": 4.877895,
+  "score": 0.98,
+  "ville": "Villeurbanne"
+ },
+ "rue de paris 97500 saint-pierre": {
+  "lat": 46.781704,
+  "lon": -56.174633,
+  "score": 0.96,
+  "ville": "Saint-Pierre"
+ },
+ "14 rue du général de gaulle 97250 saint-pierre": {
+  "lat": 14.741689,
+  "lon": -61.175327,
+  "score": 0.81,
+  "ville": "Saint-Pierre"
+ },
+ "13.2 place appolo cv quartier simarouba 97310 kourou": {
+  "lat": 5.162284,
+  "lon": -52.640923,
+  "score": 0.47,
+  "ville": "Kourou"
+ },
+ "9 rue corneille 83100 toulon": {
+  "lat": 43.130692,
+  "lon": 5.965992,
+  "score": 0.52,
+  "ville": "Toulon"
+ },
+ "28 rue caumont 97410 saint-pierre": {
+  "lat": -21.340444,
+  "lon": 55.470462,
+  "score": 0.98,
+  "ville": "Saint-Pierre"
+ },
+ "93 b avenue leconte de lisle 97490 saint-denis (la réunion)": {
+  "lat": -20.895688,
+  "lon": 55.490826,
+  "score": 0.67,
+  "ville": "Saint-Denis"
+ },
+ "23 rue paul bert 92100 boulonge-billancourt": {
+  "lat": 48.834307,
+  "lon": 2.239542,
+  "score": 0.77,
+  "ville": "Boulogne-Billancourt"
+ },
+ "4 rue paul pioda 01003 bourg-en-bresse": {
+  "lat": 46.206681,
+  "lon": 5.225916,
+  "score": 0.64,
+  "ville": "Bourg-en-Bresse"
+ },
+ "53000 laval": {
+  "lat": 48.059541,
+  "lon": -0.77159,
+  "score": 0.95,
+  "ville": "Laval"
+ },
+ "31280 drémil-lafage": {
+  "lat": 43.593549,
+  "lon": 1.59958,
+  "score": 0.94,
+  "ville": "Drémil-Lafage"
+ },
+ "35000 rennes nouvelle ville": {
+  "lat": 48.105106,
+  "lon": -1.651226,
+  "score": 0.41,
+  "ville": "Rennes"
+ },
+ "bp 14 15300 murat": {
+  "lat": 45.123661,
+  "lon": 2.857375,
+  "score": 0.54,
+  "ville": "Murat"
+ },
+ "route de neree 97139 les abymes nouvelle ville": {
+  "lat": 16.265838,
+  "lon": -61.50469,
+  "score": 0.45,
+  "ville": "Les Abymes"
+ },
+ "63200 riom": {
+  "lat": 45.891454,
+  "lon": 3.13187,
+  "score": 0.95,
+  "ville": "Riom"
+ },
+ "39330 mouchard": {
+  "lat": 46.97672,
+  "lon": 5.791414,
+  "score": 0.94,
+  "ville": "Mouchard"
+ },
+ "54700 pont à mousson": {
+  "lat": 48.912759,
+  "lon": 6.045297,
+  "score": 0.95,
+  "ville": "Pont-à-Mousson"
+ },
+ "59264 onnaing": {
+  "lat": 50.392602,
+  "lon": 3.59755,
+  "score": 0.95,
+  "ville": "Onnaing"
+ },
+ "59350 saint-andré": {
+  "lat": 50.661146,
+  "lon": 3.041043,
+  "score": 0.86,
+  "ville": "Saint-André-lez-Lille"
+ },
+ "62223 athies": {
+  "lat": 50.302553,
+  "lon": 2.836073,
+  "score": 0.94,
+  "ville": "Athies"
+ },
+ "58200 cosne cours sur loire": {
+  "lat": 47.407726,
+  "lon": 2.93582,
+  "score": 0.95,
+  "ville": "Cosne-Cours-sur-Loire"
+ },
+ "89000 auxerre": {
+  "lat": 47.790189,
+  "lon": 3.580299,
+  "score": 0.95,
+  "ville": "Auxerre"
+ },
+ "76210 bolbec": {
+  "lat": 49.575224,
+  "lon": 0.483302,
+  "score": 0.95,
+  "ville": "Bolbec"
+ },
+ "76000 rouen": {
+  "lat": 49.440051,
+  "lon": 1.093912,
+  "score": 0.96,
+  "ville": "Rouen"
+ },
+ "62300 lens": {
+  "lat": 50.437872,
+  "lon": 2.819642,
+  "score": 0.95,
+  "ville": "Lens"
+ },
+ "82000 montauban": {
+  "lat": 44.01984,
+  "lon": 1.362706,
+  "score": 0.95,
+  "ville": "Montauban"
+ },
+ "résidence nord 08000 charleville-mezieres": {
+  "lat": 49.742677,
+  "lon": 4.714419,
+  "score": 0.6,
+  "ville": "Charleville-Mézières"
+ },
+ "72230 arnage": {
+  "lat": 47.930086,
+  "lon": 0.195402,
+  "score": 0.94,
+  "ville": "Arnage"
+ },
+ "30000 nîmes": {
+  "lat": 43.814652,
+  "lon": 4.356289,
+  "score": 0.96,
+  "ville": "Nîmes"
+ },
+ "67000 strasbourg": {
+  "lat": 48.579831,
+  "lon": 7.761454,
+  "score": 0.96,
+  "ville": "Strasbourg"
+ },
+ "76230 isneauville": {
+  "lat": 49.501278,
+  "lon": 1.148428,
+  "score": 0.94,
+  "ville": "Isneauville"
  }
 }
