@@ -48,7 +48,13 @@
     { "binding": "PIECES_ASSOCIATION", "bucket_name": "pieces-association" },
     // Pièces jointes du formulaire de contact : même modèle, bucket PRIVÉ
     // créé le 14/12/2026 (région EEUR), consulté seulement par l'équipe.
-    { "binding": "PIECES_CONTACT", "bucket_name": "pieces-contact" }
+    { "binding": "PIECES_CONTACT", "bucket_name": "pieces-contact" },
+    // Sauvegardes D1 chiffrées (option 2 du jalon #369, 22/12/2026) : le
+    // workflow « Sauvegarde D1 vers R2 » dépose les dumps via la route
+    // /api/cron/d1-sauvegarde, sans jeton Cloudflare. Bucket PRIVÉ créé le
+    // 14/12/2026 (région EEUR), aucun accès public, purge à 30 jours par la
+    // route de dépôt.
+    { "binding": "SAUVEGARDES_D1", "bucket_name": "dataparl-sauvegardes-d1" }
   ],
   // File de revalidation dédupliquée (Durable Object), migrations appliquées
   // automatiquement au premier wrangler deploy.
