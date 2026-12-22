@@ -1,4 +1,10 @@
 name: Liens du site
+
+# Stabilisation V5 : la vérification teste le site servi, elle attend donc
+# la fin du déploiement du commit courant (garde attendre-deploy) pour ne
+# plus jamais partir avant la mise en production (cas du 404 constaté au
+# merge des PR #368/#370).
+
 on:
   schedule:
     - cron: "17 6 * * 1"   # chaque lundi, 08:17 à Paris (heure d'été)
@@ -8,12 +14,17 @@ on:
     paths: [".github/liens-trigger"]
 permissions:
   contents: read
+  actions: read   # état du run de déploiement (garde attendre-deploy)
 jobs:
   verifier:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 22 }
+      - name: Attendre le déploiement www du commit testé
+        uses: ./.github/actions/attendre-deploy
+        with:
+          jeton: ${{ github.token }}
       - run: node scripts/verifier-liens.mjs https://www.dataparl.fr

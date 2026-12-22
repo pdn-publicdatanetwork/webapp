@@ -37,9 +37,9 @@ name: Sauvegarde D1 vers R2
 # Conservation : 30 jours de versions (clés <date>/<base>__<date>.sql.gz.enc),
 # purge effectuée par la route de dépôt à chaque passage.
 #
-# Prérequis : la route /api/cron/d1-sauvegarde doit être déployée sur www
-# (déploiement automatique au merge). Premier test : pousser une modification
-# du marqueur .github/sauvegarde-trigger APRÈS un déploiement confirmé.
+# Prérequis : la route /api/cron/d1-sauvegarde doit être déployée sur www.
+# La garde attendre-deploy attend la fin du déploiement du commit courant :
+# le marqueur peut être poussé au merge sans surveiller le verdict DEPLOY WWW.
 
 on:
   schedule:
@@ -52,6 +52,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # état du run de déploiement (garde attendre-deploy)
   issues: write
   id-token: write   # jetons OIDC pour la route webapp /api/cron/d1-sauvegarde
 
@@ -85,6 +86,10 @@ jobs:
             echo "ERREUR : secret SAUVEGARDE_PASSPHRASE absent. Les dumps contiennent des données personnelles : aucun dépôt en clair." | tee -a etapes.log >&2
             exit 1
           fi
+      - name: Attendre le déploiement www du commit testé
+        uses: ./.github/actions/attendre-deploy
+        with:
+          jeton: ${{ github.token }}
       - name: Dumps chiffrés vers R2 et restauration testée (sqlite local)
         run: |
           set -uo pipefail
@@ -148,4 +153,5 @@ jobs:
           printf "SAUVEGARDE D1 : " > verdict.txt
           if [ "$JOB_STATUS" = "success" ]; then echo "OK" >> verdict.txt; else echo "ECHEC" >> verdict.txt; fi
           cat etapes.log 2>/dev/null >> verdict.txt || true
+          cat attente-deploiement.log 2>/dev/null >> verdict.txt || true
           gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"

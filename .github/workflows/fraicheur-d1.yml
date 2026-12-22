@@ -16,8 +16,9 @@ name: Fraîcheur D1
 # prouve son identité par un jeton OIDC GitHub éphémère (audience
 # « dataparl-ci », ref main uniquement, workflow en liste blanche côté
 # webapp). Même architecture zéro-secret GitHub que /api/cron/ci-jeton.
-# La route exige le déploiement www post-merge : un appel trop tôt échoue de
-# façon visible (404/401) et le verdict l'écrit.
+# La route exige le déploiement www post-merge : la garde attendre-deploy
+# attend la fin du déploiement du commit courant (les marqueurs poussés au
+# merge partaient avant la fin du déploiement et la route répondait 404).
 
 on:
   schedule:
@@ -29,6 +30,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # état du run de déploiement (garde attendre-deploy)
   issues: write
   id-token: write   # jeton OIDC pour la route webapp /api/cron/etat-d1
 
@@ -39,12 +41,16 @@ concurrency:
 jobs:
   verifier:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      - name: Attendre le déploiement www du commit testé
+        uses: ./.github/actions/attendre-deploy
+        with:
+          jeton: ${{ github.token }}
       - name: Relevés de fraîcheur (webapp, sans jeton)
         run: |
           set -uo pipefail
@@ -62,12 +68,14 @@ jobs:
             node -e "const e = JSON.parse(require('fs').readFileSync('etat.json', 'utf8')); const fs = require('fs'); let log = [], etat = []; for (const b of ['data', 'services', 'accounts', 'analytics']) { const r = e[b] ?? null; const l = r ? ((r.dernier ?? 'jamais') + ' ' + (r.frais === 1 ? 'FRAIS' : 'PÉRIMÉ')) : 'requete impossible'; log.push('dataparl-' + b + ' : ' + l); etat.push(r && r.frais === 1 ? 'ok' : 'ko'); } fs.appendFileSync('fraicheur.log', log.join('\n') + '\n'); fs.appendFileSync('fraicheur.etat', etat.join('\n') + '\n');"
           fi
       - name: Verdict
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           HB: ${{ secrets.BETTERSTACK_URL_FRAICHEUR }}
         run: |
           set -uo pipefail
+          cat attente-deploiement.log 2>/dev/null >> fraicheur.log || true
           [ -s fraicheur.etat ] || { echo "aucun relevé disponible" >> fraicheur.log; echo ko >> fraicheur.etat; }
           if grep -q ko fraicheur.etat; then verdict="FRAICHEUR D1 : ECHEC"; else verdict="FRAICHEUR D1 : OK"; fi
           if [ -z "$HB" ]; then
