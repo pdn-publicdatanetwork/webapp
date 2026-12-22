@@ -1,1 +1,1 @@
-relance du 14/12/2026 (tour 12) : deploiement du fix journal-connexion + test 3 de la chaine de sauvegarde (export attendu en echec tant que le jeton dedie n'est pas pose en CLOUDFLARE_API_TOKEN_BACKUP)
+Premier run de la sauvegarde D1 sans jeton Cloudflare (option 2 du jalon #369, 22/12/2026) : dump OIDC des 3 bases, chiffrement, dépôt R2 et restauration testée en sqlite local.
