@@ -7,11 +7,11 @@ name: Permanences
 #
 # Stabilisation V5 (22/12/2026) : le référentiel des élus vivait dans le REST
 # Supabase (erreur 402 depuis le 11/12, échec chaque lundi depuis le 14/12).
-# Il est désormais exporté depuis la base D1 dataparl-data avant la collecte.
-#
-# Jeton dédié en lecture seule (revue du 22/12 au soir : permissions
-# minimales par usage, pas de jeton d'écriture ici) :
-# CLOUDFLARE_API_TOKEN_DATA_READ = Account Read + D1 Read.
+# Il est désormais servi par la route /api/cron/referentiel-elus de la webapp
+# (liaison D1 DATAPARL_DATA), SANS jeton Cloudflare : le workflow prouve son
+# identité par un jeton OIDC GitHub éphémère (audience « dataparl-ci », ref
+# main uniquement, workflow en liste blanche côté webapp). Même architecture
+# zéro-secret GitHub que la route /api/cron/ci-jeton.
 
 on:
   schedule:
@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write   # jeton OIDC pour la route webapp /api/cron/referentiel-elus
 
 jobs:
   collecte:
@@ -32,25 +33,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Jeton D1 requis
-        env:
-          JETON: ${{ secrets.CLOUDFLARE_API_TOKEN_DATA_READ }}
-        run: |
-          if [ -z "$JETON" ]; then
-            echo "::error::Secret CLOUDFLARE_API_TOKEN_DATA_READ absent : créer un jeton Cloudflare (Account Read + D1 Read) et le poser dans les secrets du dépôt."
-            exit 1
-          fi
       # Piège vérifié : la colonne « actif » de parlementaires stocke les
-      # textes 'true'/'false', pas 1/0.
-      - name: Référentiel D1 (dataparl-data)
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_DATA_READ }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # textes 'true'/'false', pas 1/0. La route exige le déploiement www
+      # post-merge : un appel trop tôt échoue de façon visible (404/401).
+      - name: Référentiel D1 (dataparl-data, via la webapp, sans jeton)
         run: |
           set -euo pipefail
-          npm install --no-save --no-audit --no-fund wrangler >/dev/null
-          npx wrangler d1 execute dataparl-data --remote --json --command "select chambre, elu_id, slug, civilite, prenom, nom, groupe, url_officielle from parlementaires where actif = 'true' order by elu_id" > elus-d1.json
-          node -e "const n = (JSON.parse(require('fs').readFileSync('elus-d1.json', 'utf8'))[0]?.results ?? []).length; if (!n) { console.error('Référentiel D1 vide'); process.exit(1); } console.log(n + ' élus actifs');"
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+          jeton=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=dataparl-ci" | jq -r .value)
+          test -n "$jeton"
+          curl -sSf -H "Authorization: Bearer $jeton" "https://www.dataparl.fr/api/cron/referentiel-elus" > elus-d1.json
+          node -e "const j = JSON.parse(require('fs').readFileSync('elus-d1.json', 'utf8')); const n = (j.results ?? j[0]?.results ?? []).length; if (!n) { console.error('Référentiel D1 vide'); process.exit(1); } console.log(n + ' élus actifs');"
       - name: Collecte et géocodage
         env:
           ELUS_FICHIER: elus-d1.json
