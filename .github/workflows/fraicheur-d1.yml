@@ -10,6 +10,10 @@ name: Fraîcheur D1
 # seulement, signalé dans le message).
 # « Frais » signifie seulement que des données récentes y sont écrites : ce
 # n'est ni un test fonctionnel ni une preuve d'exactitude.
+#
+# Jeton dédié en lecture seule (revue du 22/12 au soir : permissions
+# minimales par usage, jamais le jeton de sauvegarde) :
+# CLOUDFLARE_API_TOKEN_MONITORING = Account Read + D1 Read.
 
 on:
   schedule:
@@ -38,16 +42,16 @@ jobs:
           node-version: 22
       - name: Jeton
         env:
-          A_BACKUP: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP != '' }}
+          A_MONITORING: ${{ secrets.CLOUDFLARE_API_TOKEN_MONITORING != '' }}
         run: |
           echo "FRAICHEUR D1" > fraicheur.log
           echo "declenchement : ${{ github.event_name }} le $(date -u '+%F %T UTC')" >> fraicheur.log
-          if [ "$A_BACKUP" != "true" ]; then
-            echo "AVERTISSEMENT : secret CLOUDFLARE_API_TOKEN_BACKUP absent (repli sur le jeton du déploiement, qui ne peut pas lire D1)." >> fraicheur.log
+          if [ "$A_MONITORING" != "true" ]; then
+            echo "AVERTISSEMENT : secret CLOUDFLARE_API_TOKEN_MONITORING absent : aucun relevé ne pourra être fait (verdict ECHEC)." >> fraicheur.log
           fi
       - name: Relevés de fraîcheur
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP || secrets.CLOUDFLARE_API_TOKEN_WWW }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_MONITORING }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -uo pipefail

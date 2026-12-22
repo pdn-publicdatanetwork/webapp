@@ -2,6 +2,7 @@ import "server-only";
 import { SITE_URL } from "./env";
 import { expedier } from "./mail";
 import { baseServices } from "./communicationD1";
+import { copieSlack, SLACK_MAINTENANCE } from "./slack";
 
 // Mail de bienvenue (template validé le 23/10/2026), depuis
 // bienvenue@dataparl.fr : jamais d'adresse personnelle comme expéditeur
@@ -16,6 +17,10 @@ import { baseServices } from "./communicationD1";
 // désormais dans la base D1 dataparl-services (table bienvenues_envoyees,
 // scripts/bienvenues-envoyees-d1.sql) et la route appelante transmet
 // directement l'adresse et le prénom.
+//
+// Best-effort ne veut jamais dire invisible (retour du 22/12 au soir) : le
+// flux de l'inscription n'est jamais bloqué, mais tout échec est journalisé
+// (logs du Worker) et signalé sur le canal de supervision Slack.
 
 export const FROM_BIENVENUE = "bienvenue@dataparl.fr";
 
@@ -66,15 +71,24 @@ function corps(prenom: string): { html: string; text: string } {
   return { html, text };
 }
 
-// Best-effort, jamais bloquant pour l'inscription. Anti-doublon absolu :
-// le mail de bienvenue n'est jamais renvoyé à la même adresse, même en cas
-// d'appels concurrents (retries après erreur 500 de l'API auth, incident du
-// 03/11/2026 : trois requêtes voyaient chacune « 0 mail » et partaient
-// trois fois). La clé primaire sur l'adresse ne laisse gagner qu'un seul
-// INSERT OR IGNORE : les perdants voient meta.changes à 0 et s'arrêtent là.
-// En cas d'échec d'envoi, le verrou est relâché pour permettre un renvoi
-// lors d'une éventuelle nouvelle tentative.
+// Anti-doublon absolu : le mail de bienvenue n'est jamais renvoyé à la même
+// adresse, même en cas d'appels concurrents (retries après erreur 500 de
+// l'API auth, incident du 03/11/2026 : trois requêtes voyaient chacune
+// « 0 mail » et partaient trois fois). La clé primaire sur l'adresse ne
+// laisse gagner qu'un seul INSERT OR IGNORE : les perdants voient
+// meta.changes à 0 et s'arrêtent là.
+//
+// Scénarios couverts (revue du 22/12) :
+// - envoi en double concurrent : un seul gagne le verrou, les autres s'arrêtent ;
+// - nouvelle tentative après échec : le verrou est relâché (DELETE), le
+//   prochain appel repart de zéro ;
+// - échec d'envoi ou de verrou : l'inscription continue, l'anomalie est
+//   journalisée et signalée sur le canal de supervision ;
+// - Worker interrompu entre le verrou et l'envoi : le verrou reste posé sans
+//   mail parti ; cas résiduel à faible fréquence, détectable par l'écart
+//   comptes récents / bienvenues récentes (couvert par l'audit post-merge).
 export async function envoyerBienvenue(email: string, prenom: string): Promise<void> {
+  let scenario = "verrou";
   try {
     const adresse = email.trim().toLowerCase();
     if (!adresse) return;
@@ -85,6 +99,7 @@ export async function envoyerBienvenue(email: string, prenom: string): Promise<v
       .all();
     const pris = (((r as unknown as { meta?: { changes?: number } }).meta?.changes ?? 0) > 0);
     if (!pris) return;
+    scenario = "envoi";
     const p = prenom.trim();
     const c = corps(p ? p.charAt(0).toUpperCase() + p.slice(1) : "");
     try {
@@ -100,10 +115,24 @@ export async function envoyerBienvenue(email: string, prenom: string): Promise<v
         type: "transactionnel",
       });
     } catch (e) {
+      // Échec d'envoi : relâcher le verrou pour permettre un renvoi lors
+      // d'une éventuelle nouvelle tentative.
       await d1.prepare("DELETE FROM bienvenues_envoyees WHERE email = ?").bind(adresse).all();
       throw e;
     }
   } catch (e) {
-    console.error("bienvenue", String(e).slice(0, 200));
+    console.error("bienvenue : échec " + scenario, String(e).slice(0, 300));
+    // Signal visible vers le canal de supervision (copie elle-même
+    // best-effort, jamais bloquante).
+    await copieSlack(SLACK_MAINTENANCE, {
+      subject: scenario === "envoi" ? "Anomalie : mail de bienvenue non parti" : "Anomalie : verrou de bienvenue inaccessible",
+      titre: "Anomalie bienvenue",
+      corpsHtml:
+        scenario === "envoi"
+          ? "<p>Échec d'envoi du mail de bienvenue. Le verrou a été relâché : une nouvelle tentative repartira de zéro.</p>"
+          : "<p>La table de verrou bienvenues_envoyees est inaccessible : aucun mail de bienvenue ne peut partir.</p>",
+      text:
+        "Échec (" + scenario + ") du mail de bienvenue. Détail : " + String(e).slice(0, 300),
+    });
   }
 }

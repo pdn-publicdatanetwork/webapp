@@ -46,7 +46,9 @@ function corsAuth(req: Request): Record<string, string> {
     : {};
 }
 
-// Best effort : un échec d'écriture ne bloque jamais la demande de lien.
+// Best effort : un échec d'écriture ne bloque jamais la demande de lien,
+// mais il est journalisé (logs du Worker) : best-effort ne veut jamais dire
+// invisible (retour du 22/12 au soir).
 async function journaliser(req: Request, email: string, hote: string, evenement: string, reussi: boolean) {
   try {
     const ip =
@@ -69,8 +71,8 @@ async function journaliser(req: Request, email: string, hote: string, evenement:
         reussi ? 1 : 0
       )
       .all();
-  } catch {
-    // traçabilité best effort : jamais bloquante
+  } catch (e) {
+    console.error("journal_liens_connexion : échec d'écriture", evenement, String(e).slice(0, 300));
   }
 }
 
