@@ -4,7 +4,7 @@ import { DATA_SUPABASE_KEY, DATA_SUPABASE_URL } from "./env";
 import { FONCTIONS_SOCIETES, paramExclusionMvts } from "./exclusions";
 import { siglesDe } from "./familles";
 import { anonymiserLignes } from "./publicationCollab";
-import { traduire } from "./d1Requete";
+import { normaliserBooleens, traduire } from "./d1Requete";
 
 // Lecture des données publiques (base dataparl, RLS : select ouvert).
 
@@ -64,7 +64,7 @@ async function requeteD1(table: string, requete: string): Promise<{ rows: unknow
   const base = env.DATAPARL_DATA;
   if (!base) throw new Error("dataparl " + table + " : liaison DATAPARL_DATA absente du worker (wrangler.jsonc)");
   const reponse = await base.prepare(sql).bind(...params).all();
-  const lignes = (reponse.results ?? []) as Record<string, unknown>[];
+  const lignes = normaliserBooleens((reponse.results ?? []) as Record<string, unknown>[]);
   const total = lignes.length ? Number(lignes[0]["__total"] ?? 0) : 0;
   for (const l of lignes) delete l["__total"];
   return { rows: lignes, total };

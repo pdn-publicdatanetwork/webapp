@@ -13,10 +13,13 @@
 // src/d1.js du jorf-bot).
 //
 // Booléens : l'import à l'identique a laissé les deux représentations en
-// base (parlementaires.actif = TEXT "true"/"false", periodes.en_cours =
-// INTEGER 1/0). eq.true cherche donc les deux par un IN (?, ?) ; SQLite
-// convertit l'opérande texte selon l'affinité de la colonne, chaque
-// représentation trouve la sienne.
+// base (actif, en_cours, debut_connu, fin_connue : TEXT "true"/"false" ;
+// is_anonymized, prevent_republication : INTEGER 1/0). eq.true cherche
+// donc les deux par un IN (?, ?) ; SQLite convertit l'opérande texte selon
+// l'affinité de la colonne, chaque représentation trouve la sienne. Côté
+// lecture, normaliserBooleens (ci-dessous) rend les TEXT de vrais booléens
+// JS : la chaîne "false" est vraie en JavaScript, elle affichait « En
+// poste aujourd'hui » sur toutes les fiches (constat du 23/12/2026).
 //
 // ilike : Postgres ILIKE ignorait la casse pour toutes les lettres ; SQLite
 // LIKE ne l'ignore que pour l'ASCII. Pour les mots accentués, la requête
@@ -232,4 +235,24 @@ export function traduire(table: string, requete: string): { sql: string; params:
   const sql = "SELECT " + select + ', COUNT(*) OVER () AS "__total" FROM ' + table + where + ordre +
     " LIMIT " + limite + " OFFSET " + offset;
   return { sql, params };
+}
+
+// Colonnes booléennes importées en TEXT : SQLite retourne les chaînes
+// "true" / "false", toutes deux vraies en JavaScript. Sans ce passage, la
+// fiche de tout collaborateur parti affichait « En poste aujourd'hui » et
+// toutes ses périodes apparaissaient comme en cours (constat du 23/12/2026,
+// au lendemain de la bascule SOURCE_DONNEES=d1 du 13/12). Les colonnes
+// INTEGER 0/1 restent telles quelles : 0 est bien falsy. Aucune colonne
+// texte du schéma ne vaut littéralement "true" ou "false" (statuts,
+// sources, confiances : mots distincts), la conversion est donc sans
+// risque de collision.
+export function normaliserBooleens<T extends Record<string, unknown>>(lignes: T[]): T[] {
+  for (const l of lignes) {
+    const e = l as Record<string, unknown>;
+    for (const k in e) {
+      if (e[k] === "true") e[k] = true;
+      else if (e[k] === "false") e[k] = false;
+    }
+  }
+  return lignes;
 }
