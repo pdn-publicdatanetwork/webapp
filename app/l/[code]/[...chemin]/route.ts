@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { appareilDe, CODE, masquerIp, sourceDe } from "@/lib/liens";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import { CODE } from "@/lib/liens";
+import { journaliserClic, lienParCode } from "@/lib/liensD1";
 
 export const dynamic = "force-dynamic";
 
@@ -19,22 +19,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
   }
   const accueil = NextResponse.redirect("https://www.dataparl.fr/", 302);
   if (!CODE.test(code) || !chemin.length) return accueil;
-  const db = authAdmin();
-  const { data } = await db.from("liens").select("destination, actif").eq("code", code).maybeSingle();
-  if (!data?.actif) return accueil;
+  const lien = await lienParCode(code);
+  if (!lien?.actif) return accueil;
   const u = new URL(req.url);
-  const h = req.headers;
-  {
-    const { error } = await db.from("liens_clics").insert({
-      code, ip: masquerIp(h.get("x-forwarded-for")), pays: h.get("x-vercel-ip-country"),
-      source: sourceDe(h.get("referer"), u.searchParams.get("utm_source")), referent: (h.get("referer") ?? "").slice(0, 300) || null,
-      utm_source: u.searchParams.get("utm_source")?.slice(0, 60) ?? null, appareil: appareilDe(h.get("user-agent")),
-    });
-    if (error) console.error("lien tracé", error.message);
-  }
+  await journaliserClic(code, req);
   let destination: URL;
   try {
-    destination = new URL(data.destination as string);
+    destination = new URL(lien.destination);
   } catch {
     return accueil;
   }
