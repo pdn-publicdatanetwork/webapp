@@ -31,6 +31,10 @@ name: Deploy Cloudflare Workers
 # false, aucun timeout ne s'applique a un job jamais demarre). Remede : renommer
 # le groupe ci-dessous (suffixe date) via un push, la nouvelle file part vide et
 # le run du HEAD se declenche immediatement.
+# 2026-12-23 : 4 runs consecutifs (290-293) avec jobs jamais demarres
+# apres le squash #374, renommages de groupe sans effet. Condition des jobs
+# rendue explicite pour les push (inputs.domaine suspecte sur push) et
+# nouveau renommage (file7).
 # 2026-12-15 : nouveau cas observe apres le squash #359 (run cree, jobs jamais
 # demarres, page de checks du commit en "job was skipped") : meme remede.
 
@@ -49,12 +53,12 @@ permissions:
   issues: write
 
 concurrency:
-  group: deploy-cloudflare-file6
+  group: deploy-cloudflare-file7
   cancel-in-progress: false
 
 jobs:
   www:
-    if: inputs.domaine == ''
+    if: github.event_name != 'workflow_dispatch' || inputs.domaine == ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -204,7 +208,7 @@ jobs:
           fi
           gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
   jobs:
-    if: inputs.domaine == ''
+    if: github.event_name != 'workflow_dispatch' || inputs.domaine == ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -294,7 +298,7 @@ jobs:
           gh api repos/pdn-publicdatanetwork/webapp/issues/174/comments -F body=@verdict.txt || echo "publication verdict impossible"
 
   presse:
-    if: inputs.domaine == ''
+    if: github.event_name != 'workflow_dispatch' || inputs.domaine == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
