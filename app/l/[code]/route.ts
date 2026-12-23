@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { appareilDe, CODE, masquerIp, sourceDe } from "@/lib/liens";
-import { authAdmin } from "@/lib/supabaseAdmin";
+import { appareilDe, CODE } from "@/lib/liens";
+import { journaliserClic, lienParCode } from "@/lib/liensD1";
 
 export const dynamic = "force-dynamic";
 
@@ -66,43 +66,30 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
   const { code } = await params;
   const accueil = NextResponse.redirect("https://www.dataparl.fr/", 302);
   if (!CODE.test(code)) return accueil;
-  const db = authAdmin();
-  const { data } = await db
-    .from("liens")
-    .select("destination, actif, og_titre, og_description, og_image, og_image_alt, og_largeur, og_hauteur")
-    .eq("code", code)
-    .maybeSingle();
-  if (!data?.actif) return accueil;
-  const ogImage = typeof data.og_image === "string" ? data.og_image : "";
+  const lien = await lienParCode(code);
+  if (!lien?.actif) return accueil;
+  const ogImage = typeof lien.og_image === "string" ? lien.og_image : "";
   if (ogImage && appareilDe(req.headers.get("user-agent")) === "robot") {
     const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? new URL(req.url).host)
       .split(",")[0]
       .trim();
     return apercuSocial({
-      titre: typeof data.og_titre === "string" && data.og_titre ? data.og_titre : "DataParl' : le Parlement, pièce par pièce",
+      titre: typeof lien.og_titre === "string" && lien.og_titre ? lien.og_titre : "DataParl' : le Parlement, pièce par pièce",
       description:
-        typeof data.og_description === "string" && data.og_description
-          ? data.og_description
+        typeof lien.og_description === "string" && lien.og_description
+          ? lien.og_description
           : "Les équipes parlementaires en données ouvertes.",
       image: ogImage,
       url: "https://" + host + "/l/" + code,
-      destination: data.destination as string,
-      imageAlt: typeof data.og_image_alt === "string" && data.og_image_alt ? data.og_image_alt : undefined,
-      largeur: typeof data.og_largeur === "number" ? data.og_largeur : undefined,
-      hauteur: typeof data.og_hauteur === "number" ? data.og_hauteur : undefined,
+      destination: lien.destination,
+      imageAlt: typeof lien.og_image_alt === "string" && lien.og_image_alt ? lien.og_image_alt : undefined,
+      largeur: typeof lien.og_largeur === "number" ? lien.og_largeur : undefined,
+      hauteur: typeof lien.og_hauteur === "number" ? lien.og_hauteur : undefined,
     });
   }
   const u = new URL(req.url);
-  const h = req.headers;
-  {
-    const { error } = await db.from("liens_clics").insert({
-      code, ip: masquerIp(h.get("x-forwarded-for")), pays: h.get("x-vercel-ip-country"),
-      source: sourceDe(h.get("referer"), u.searchParams.get("utm_source")), referent: (h.get("referer") ?? "").slice(0, 300) || null,
-      utm_source: u.searchParams.get("utm_source")?.slice(0, 60) ?? null, appareil: appareilDe(h.get("user-agent")),
-    });
-    if (error) console.error("lien tracé", error.message);
-  }
-  let destination = data.destination as string;
+  await journaliserClic(code, req);
+  let destination = lien.destination;
   const utm = (["utm_source", "utm_medium", "utm_campaign"] as const)
     .map((k) => [k, u.searchParams.get(k)] as const)
     .filter(([, v]) => v);
