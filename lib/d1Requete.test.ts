@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { traduire, TABLES_D1 } from "./d1Requete.ts";
+import { normaliserBooleens, traduire, TABLES_D1 } from "./d1Requete.ts";
 
 const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
 const TOTAL = ', COUNT(*) OVER () AS "__total" ';
@@ -112,4 +112,18 @@ test("garde-fous : colonne invalide, condition inconnue, trop de paramètres", (
   assert.throws(() => traduire("mouvements", q({ select: "id", chambre: "csfr.toto" })), /Condition D1/);
   const gros = Array.from({ length: 95 }, (_, i) => "v" + i).join(",");
   assert.throws(() => traduire("mouvements", q({ select: "id", chambre: "in.(" + gros + ")" })), /Trop de paramètres/);
+});
+
+test("normaliserBooleens : TEXT false redevient false (la chaîne est vraie en JS)", () => {
+  const lignes = normaliserBooleens([
+    { actif: "false", en_cours: "true", n: 3, statut: "withdrawn" },
+    { actif: "true", en_cours: "false", n: 0, statut: "published" },
+  ]);
+  assert.equal(lignes[0].actif, false);
+  assert.equal(lignes[0].en_cours, true);
+  assert.equal(lignes[1].actif, true);
+  assert.equal(lignes[1].en_cours, false);
+  // Les nombres et les mots distincts ne bougent pas.
+  assert.equal(lignes[0].n, 3);
+  assert.equal(lignes[1].statut, "published");
 });
