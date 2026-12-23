@@ -52,9 +52,13 @@ permissions:
   contents: read
   issues: write
 
-concurrency:
-  group: deploy-cloudflare-file7
-  cancel-in-progress: false
+# 2026-12-23 : bloc concurrency retire temporairement. Symptome : 5 runs
+# consecutifs (290-294) avec jobs jamais demarres (page de checks en
+# "job was skipped"), renommages de groupe (file4-file7) sans effet, tandis
+# que le workflow Typecheck (sans groupe concurrency) demarre a chaque push.
+# Hypothese : incident GitHub sur la distribution des jobs des workflows a
+# groupe concurrency. Sans groupe, les deploys peuvent se chevaucher : ne
+# pousser sur main qu'un commit a la fois tant que le bloc n'est pas restaure.
 
 jobs:
   www:
