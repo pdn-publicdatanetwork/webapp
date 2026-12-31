@@ -6,6 +6,11 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Maintenance : la page de coupure lit l'etat dans la table maintenance_etat
+  // de la base services (meme source que la webapp et la console espace equipe).
+  "d1_databases": [
+    { "binding": "DATAPARL_SERVICES", "database_name": "dataparl-services", "database_id": "96cc6c7e-ce29-4aba-809f-724f4f7c1ddf" }
+  ],
   "observability": { "enabled": true },
   "triggers": { "crons": ["0 9 * * *"] }
 }

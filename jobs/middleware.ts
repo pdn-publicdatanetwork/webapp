@@ -1,37 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-// Mode maintenance : la webapp (www.dataparl.fr) coupe le site public via la
-// table maintenance_etat du projet Supabase dataparl-auth ; l'app Jobs dédiée
-// (projet Vercel separe, Root Directory jobs/) suit la meme regle : tout coupe,
-// sauf les IP exemptees (maintenance_etat.ips_autorisees, IPv4/IPv6 exactes ou
-// prefixe avec « * »). Cache 30 s : bascule sans redéploiement.
-// Sorties : dernier etat connu (defaut : site ouvert) ; le cron Vercel
+// Mode maintenance : l'état vit dans la table maintenance_etat de la base D1
+// dataparl-services, la même source que la webapp (www.dataparl.fr) : tout
+// coupe, sauf les IP exemptées (maintenance_etat.ips_autorisees, IPv4/IPv6
+// exactes ou préfixe avec « * »). Repli sur le REST du projet Supabase auth
+// tant qu'il répond. Cache 30 s : bascule sans redéploiement.
+// Sorties : dernier état connu (défaut : site ouvert) ; le cron
 // /api/stats/resume reste joignable (machine, pas un visiteur).
 const AUTH_SUPABASE_URL = process.env.NEXT_PUBLIC_AUTH_SUPABASE_URL ?? "https://kuywydrsfuixppchugpe.supabase.co";
 const AUTH_SUPABASE_KEY = process.env.NEXT_PUBLIC_AUTH_SUPABASE_KEY ?? "sb_publishable_oYCbgl4J2fz9RnwOmsEz9w_DMVp-rZ6";
 
-let cache: { le: number; active: boolean; ips: string[] } | null = null;
-const DUREE_MS = 30_000;
+type Etat = { active: boolean; ips: string[]; motif: string | null; retour: string | null };
 
-async function etatMaintenance(): Promise<{ active: boolean; ips: string[] }> {
-  if (cache && Date.now() - cache.le < DUREE_MS) return { active: cache.active, ips: cache.ips };
-  try {
-    const r = await fetch(
-      `${AUTH_SUPABASE_URL}/rest/v1/maintenance_etat?id=eq.1&select=active,ips_autorisees`,
-      {
-        headers: { apikey: AUTH_SUPABASE_KEY, Authorization: `Bearer ${AUTH_SUPABASE_KEY}` },
-        cache: "no-store",
-        signal: AbortSignal.timeout(1500),
-      },
-    );
-    if (!r.ok) throw new Error(String(r.status));
-    const l = (await r.json()) as { active: boolean; ips_autorisees: string[] | null }[];
-    cache = { le: Date.now(), active: l[0]?.active === true, ips: l[0]?.ips_autorisees ?? [] };
-  } catch {
-    cache = { le: Date.now() - DUREE_MS + 10_000, active: cache?.active ?? false, ips: cache?.ips ?? [] };
-  }
-  return { active: cache.active, ips: cache.ips };
-}
+let cache: (Etat & { le: number }) | null = null;
+const DUREE_MS = 30_000;
 
 function ipExemptee(ip: string, ips: string[]): boolean {
   if (!ip) return false;
@@ -43,10 +25,107 @@ function ipExemptee(ip: string, ips: string[]): boolean {
   });
 }
 
+type LiaisonServices = {
+  DATAPARL_SERVICES?: {
+    prepare(sql: string): {
+      bind(...params: unknown[]): { all<T = unknown>(): Promise<{ results?: T[] }> };
+    };
+  };
+};
+
+// Source 1 : D1 dataparl-services, celle qu'écrivent l'espace équipe et la
+// commande Slack de maintenance.
+async function lireD1(): Promise<Etat | null> {
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const { env } = getCloudflareContext() as unknown as { env: LiaisonServices };
+    const d1 = env.DATAPARL_SERVICES;
+    if (!d1) return null;
+    const r = await d1
+      .prepare("SELECT active, ips_autorisees, motif, retour_prevu_le FROM maintenance_etat WHERE id = 1")
+      .bind()
+      .all<{ active: unknown; ips_autorisees: string | null; motif: string | null; retour_prevu_le: string | null }>();
+    const l = (r.results ?? [])[0];
+    if (!l) return null;
+    // D1 rend les booléens en texte quand la colonne a été importée ainsi
+    // (même piège que les fiches collaborateurs) : « false » est vrai en JS.
+    const active = l.active === 1 || l.active === "1" || l.active === true || l.active === "true";
+    let ips: string[] = [];
+    try {
+      const v = JSON.parse(l.ips_autorisees ?? "[]");
+      if (Array.isArray(v)) ips = v.map(String);
+    } catch {
+      ips = [];
+    }
+    return { active, ips, motif: l.motif, retour: l.retour_prevu_le };
+  } catch {
+    return null;
+  }
+}
+
+// Source 2 : REST du projet Supabase auth (repli, même contrat qu'avant).
+async function lireSupabase(): Promise<Etat | null> {
+  try {
+    const r = await fetch(
+      AUTH_SUPABASE_URL + "/rest/v1/maintenance_etat?id=eq.1&select=active,ips_autorisees,motif,retour_prevu_le",
+      {
+        headers: { apikey: AUTH_SUPABASE_KEY, Authorization: "Bearer " + AUTH_SUPABASE_KEY },
+        cache: "no-store",
+        signal: AbortSignal.timeout(1500),
+      },
+    );
+    if (!r.ok) throw new Error(String(r.status));
+    const l = (await r.json()) as {
+      active: boolean;
+      ips_autorisees: string[] | null;
+      motif: string | null;
+      retour_prevu_le: string | null;
+    }[];
+    if (!l[0]) return null;
+    return { active: l[0].active === true, ips: l[0].ips_autorisees ?? [], motif: l[0].motif, retour: l[0].retour_prevu_le };
+  } catch {
+    return null;
+  }
+}
+
+async function etatMaintenance(): Promise<Etat> {
+  if (cache && Date.now() - cache.le < DUREE_MS) return cache;
+  const lu = (await lireD1()) ?? (await lireSupabase());
+  cache = lu
+    ? { le: Date.now(), ...lu }
+    : {
+        le: Date.now() - DUREE_MS + 10_000, // nouvel essai dans 10 s
+        active: cache?.active ?? false,
+        ips: cache?.ips ?? [],
+        motif: cache?.motif ?? null,
+        retour: cache?.retour ?? null,
+      };
+  return cache;
+}
+
+// « lundi 4 janvier à 8 h », heure de Paris ; null si vide ou illisible.
+function dateRetour(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const jour = d.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
+  const heure = d
+    .toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "numeric", minute: "2-digit" })
+    .replace(":00", " h");
+  return jour + " à " + heure;
+}
+
+function echapper(t: string): string {
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
 // Page de maintenance (design maison, 10/11/2026) : autonome, aucune requête
 // externe (pas de CDN, pas de webfonts) pour respecter « sans pistage ».
 // Le formulaire « M'avertir » passe par /maintenance/prevenir ci-dessous.
-const PAGE_MAINTENANCE = `<!doctype html>
+function pageMaintenance(motif: string | null, retour: string | null): string {
+  const date = dateRetour(retour);
+  const sujet = echapper(motif?.trim() || "Maintenance programmée");
+  const note = date ? "Réouverture prévue le " + date : "Réouverture dès que possible";
+  return `<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -75,10 +154,6 @@ h2{font-family:Georgia,"Times New Roman",serif;font-size:2rem;font-weight:700;co
 h2 span{background:var(--violetBg);padding:.15rem .7rem;border-radius:1rem;font-style:italic;display:inline-block}
 .intro{color:#475569;max-width:42rem;margin:0 auto 2rem;line-height:1.7}
 .avancement{max-width:28rem;margin:0 auto 2.5rem;background:#f8fafc;border:1px solid #f1f5f9;border-radius:1rem;padding:1rem}
-.avancement .lignes{display:flex;justify-content:space-between;font-size:.75rem;font-weight:600;color:#475569;margin-bottom:.5rem}
-.avancement .pct{color:var(--violet);font-weight:700}
-.barre{background:#e2e8f0;height:.6rem;border-radius:1rem;overflow:hidden}
-.barre div{background:linear-gradient(90deg,#a855f7,#6366f1);height:100%;width:75%;border-radius:1rem}
 .note{font-size:.75rem;color:#94a3b8;margin:.5rem 0 0}
 .previens{max-width:28rem;margin:0 auto 2rem;background:rgba(240,244,253,.5);border:1px solid rgba(148,163,184,.3);border-radius:1rem;padding:1.5rem}
 .previens h3{font-size:.875rem;font-weight:600;color:var(--encre);margin:0 0 .25rem}
@@ -111,13 +186,11 @@ footer{padding:1.5rem;text-align:center;font-size:.75rem;color:var(--muet)}
 </header>
 <main>
 <div class="carte">
-<div class="badge">✨ Mettre à jour la plateforme</div>
+<div class="badge">${sujet}</div>
 <h2>Maintenance <span>en cours</span></h2>
-<p class="intro">Notre plateforme dédiée aux offres de collaborateurs parlementaires et talents du secteur public fait peau neuve. L'accès aux offres et aux espaces de candidature sera rapidement rétabli.</p>
+<p class="intro">Les offres et les espaces de candidature restent enregistrés. Aucune annonce n'est perdue : l'accès revient dès la réouverture.</p>
 <div class="avancement">
-<div class="lignes"><span>Avancement de la mise à jour</span><span class="pct">75%</span></div>
-<div class="barre"><div></div></div>
-<p class="note">Réouverture : mercredi 11 novembre à 17 h</p>
+<p class="note">${note}</p>
 </div>
 <div class="previens">
 <h3>Être averti de la réouverture</h3>
@@ -158,6 +231,7 @@ document.getElementById("f").addEventListener("submit", async (ev) => {
 </script>
 </body>
 </html>`;
+}
 
 // Relais serveur du formulaire « M'avertir » vers le double opt-in de la
 // webapp (le proxy www refuse les POST cross-site, on poste donc serveur à
@@ -214,7 +288,7 @@ export async function middleware(requete: NextRequest) {
   const hote = (requete.headers.get("host") ?? "").toLowerCase();
   if (hote.endsWith(".vercel.app")) return NextResponse.next();
 
-  const { active, ips } = await etatMaintenance();
+  const { active, ips, motif, retour } = await etatMaintenance();
   if (active) {
     const xff = requete.headers.get("x-forwarded-for") ?? "";
     const ip = (xff.split(",")[0] || requete.headers.get("x-real-ip") || "").trim();
@@ -223,7 +297,7 @@ export async function middleware(requete: NextRequest) {
       // en 200 ; les Deployment Checks Vercel refusent tout statut d'erreur
       // et bloquaient la promotion des déploiements jobs tant que la
       // maintenance était active. noindex dans la page.
-      return new NextResponse(PAGE_MAINTENANCE, {
+      return new NextResponse(pageMaintenance(motif, retour), {
         status: 200,
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
       });
